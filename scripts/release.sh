@@ -4,6 +4,7 @@
 #   scripts/release.sh 0.2.0                 # notes generated from commits
 #   scripts/release.sh 0.2.0 notes.md        # notes from a Markdown file
 #   DRY_RUN=1 scripts/release.sh 0.2.0       # build + verify only, then undo the bump
+#   DRY_RUN=1 INSTALL=1 scripts/release.sh 0.2.0  # preview: build + install to /Applications, nothing committed
 #   INSTALL=1 scripts/release.sh 0.2.0       # also replace /Applications/ZenTask.app
 #   PUBLISH=0 scripts/release.sh 0.2.0       # commit + tag locally, no push / GitHub release
 #   SKIP_TESTS=1 ...                         # skip Gradle + Xcode tests
@@ -111,7 +112,29 @@ if [[ -n "${ANDROID_HOME:-}" || -f local.properties ]]; then
     APKS=("build/ZenTask-$VERSION-android.apk" "build/ZenTask-$VERSION-wear.apk")
 fi
 
+# Replaces the copy in /Applications with the build. Used by a real release and by a preview
+# (DRY_RUN=1 INSTALL=1).
+install_app() {
+    step "Installing to /Applications"
+    # Match the installed copy by path: a Debug build (.dev bundle id) has the same process name.
+    INSTALLED_BIN="/Applications/ZenTask.app/Contents/MacOS/ZenTask"
+    osascript -e "quit app id \"$BUNDLE_ID\"" >/dev/null 2>&1 || true
+    for _ in $(seq 1 20); do pgrep -fq "$INSTALLED_BIN" || break; sleep 0.5; done
+    pgrep -fq "$INSTALLED_BIN" && die "installed ZenTask is still running; quit it and run: ditto $APP /Applications/ZenTask.app"
+    rm -rf /Applications/ZenTask.app
+    ditto "$APP" /Applications/ZenTask.app
+    # ditto updates files inside an existing bundle but not the bundle's own date, which macOS uses to
+    # notice a new icon; touch it and re-register so Finder/LaunchServices pick up icon changes.
+    touch /Applications/ZenTask.app
+    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/ZenTask.app || true
+    xattr -dr com.apple.quarantine /Applications/ZenTask.app 2>/dev/null || true
+    open -a /Applications/ZenTask.app
+    return 0
+}
+
 if [[ "$DRY_RUN" == "1" ]]; then
+    # DRY_RUN=1 INSTALL=1 = preview: the owner tries this build in /Applications before deciding to release.
+    if [[ "${INSTALL:-0}" == "1" ]]; then install_app; step "Preview installed (version bump reverted, nothing committed)."; fi
     step "Dry run — stopping before commit; version bump reverted. Artifacts are in build/."
     exit 0
 fi
@@ -132,22 +155,7 @@ if [[ "$PUBLISH" == "1" ]]; then
     fi
 fi
 
-if [[ "${INSTALL:-0}" == "1" ]]; then
-    step "Installing to /Applications"
-    # Match the installed copy by path: a Debug build (.dev bundle id) has the same process name.
-    INSTALLED_BIN="/Applications/ZenTask.app/Contents/MacOS/ZenTask"
-    osascript -e "quit app id \"$BUNDLE_ID\"" >/dev/null 2>&1 || true
-    for _ in $(seq 1 20); do pgrep -fq "$INSTALLED_BIN" || break; sleep 0.5; done
-    pgrep -fq "$INSTALLED_BIN" && die "installed ZenTask is still running; quit it and run: ditto $APP /Applications/ZenTask.app"
-    rm -rf /Applications/ZenTask.app
-    ditto "$APP" /Applications/ZenTask.app
-    # ditto updates files inside an existing bundle but not the bundle's own date, which macOS uses to
-    # notice a new icon; touch it and re-register so Finder/LaunchServices pick up icon changes.
-    touch /Applications/ZenTask.app
-    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/ZenTask.app || true
-    xattr -dr com.apple.quarantine /Applications/ZenTask.app 2>/dev/null || true
-    open -a /Applications/ZenTask.app
-fi
+if [[ "${INSTALL:-0}" == "1" ]]; then install_app; fi
 
 step "Released ZenTask $VERSION"
 [[ "$PUBLISH" == "1" ]] && echo "    https://github.com/$REPO/releases/tag/$TAG"
