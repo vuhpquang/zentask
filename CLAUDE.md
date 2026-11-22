@@ -8,6 +8,7 @@ Server: `zentask-api.vuhpquang.com` on vps1 (Docker, Cloudflare Tunnel → `127.
 
 Read first: `docs/superpowers/specs/2026-11-08-zentask-design.md` (the spec), the current phase plan
 in `docs/superpowers/plans/`, and `docs/setup-guide.md` (steps only the owner can do).
+Design system: `DESIGN.md` (look, tokens, components, render recipe, known gaps). Read it before UI work.
 Platforms come in order macOS → Android → Windows → Galaxy Watch; Android started in P7.
 
 ## Commands
