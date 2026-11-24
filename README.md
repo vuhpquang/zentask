@@ -20,3 +20,7 @@ scripts/build-mac.sh Release        # → build/ZenTask.app
 
 Design: [`docs/superpowers/specs/2026-11-08-zentask-design.md`](docs/superpowers/specs/2026-11-08-zentask-design.md) ·
 Setup: [`docs/setup-guide.md`](docs/setup-guide.md)
+
+## License
+
+MIT. See [LICENSE](LICENSE).
