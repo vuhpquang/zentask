@@ -228,6 +228,7 @@ final class TasksModel {
         await recomputeTask?.value
         offerDayPlan()
         WidgetFeed.update(core: core, index: idx)
+        CalSlideFeed.update(core: core, index: idx)
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil { files.syncSoon() }
         if let reminders { await reminders.reschedule(core.plannedReminders(index: idx, limit: 60)) }
     }

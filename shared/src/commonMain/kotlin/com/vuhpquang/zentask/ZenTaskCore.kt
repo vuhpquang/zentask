@@ -168,6 +168,12 @@ class ZenTaskCore(
     fun productivity(index: TaskIndex): com.vuhpquang.zentask.tasks.ProductivityStats =
         com.vuhpquang.zentask.tasks.ProductivityStats.of(store.list(EntityTypes.task), index.projects, store.list(EntityTypes.focusRecord), now(), zone())
 
+    /** Dated tasks for CalSlide's local feed file (lists + items, 90 days back to 365 ahead). */
+    fun calendarFeed(index: TaskIndex): com.vuhpquang.zentask.calendar.CalendarFeed.Feed {
+        val z = zone()
+        return com.vuhpquang.zentask.calendar.CalendarFeed.build(index.allTasks, index.projects, now().toLocalDateTime(z).date, z)
+    }
+
     /** Number of open tasks dated before today. */
     fun overdueCount(index: TaskIndex): Int = index.overdue(now(), zone()).size
 

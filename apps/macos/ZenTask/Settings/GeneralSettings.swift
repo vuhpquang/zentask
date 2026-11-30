@@ -7,6 +7,7 @@ struct GeneralSettings: View {
     @AppStorage("quickadd.dates") private var recogniseDates = true
     @AppStorage(TasksModel.planDayAutoKey) private var planDayAuto = true
     @AppStorage(Theme.MenuBar.showKey) private var showMenuBar = true
+    @AppStorage(CalSlideFeed.settingKey) private var shareWithCalSlide = true
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
 
@@ -33,6 +34,13 @@ struct GeneralSettings: View {
                 Toggle("Offer \"Plan my day\" each morning", isOn: $planDayAuto)
             } footer: {
                 Text("The first time you open Today each day, pick overdue and upcoming tasks to do today. Also in Today's … menu.")
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Share tasks with CalSlide on this Mac", isOn: $shareWithCalSlide)
+                    .onChange(of: shareWithCalSlide) { _, _ in CalSlideFeed.settingChanged() }
+            } footer: {
+                Text("The file stays on this Mac.")
                     .foregroundStyle(.secondary)
             }
             Section("Show in the sidebar rail") {

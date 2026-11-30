@@ -294,6 +294,11 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   compiled into both targets. `release.sh` signs the .appex with its entitlements first, then the app WITHOUT `--deep`
   (`--deep` drops the extension's sandbox and WidgetKit won't load it) and checks the entitlement survived.
   The app loads its data at launch (`MenuBarController.start`) so widgets and the menu bar are fresh with no window open.
+- CalSlide feed: the Mac app also writes `~/Library/Application Support/ZenTask[-dev]/calendar-feed.json` (`Services/CalSlideFeed.swift`,
+  after each reload, only on change, atomic) for CalSlide, the owner's read-only calendar viewer (never advertised). Content from the
+  shared `calendar/CalendarFeed.build` (dated tasks + repeat occurrences, 90 days back to 365 ahead, lists with colours). Settings →
+  General "Share tasks with CalSlide on this Mac" = UserDefaults `calslide.feed` (default on; off deletes the file). The format
+  (`version: 1`, `lists`, `items`) is a file format: add fields, never rename (spec in the CalSlide repo, 0.2.0 design).
 - Motion: curves in `Theme.Anim`, always through `Motion.rows` / `.fade` / `.pop` (nil with Reduce Motion). A ticked
   task shows its check for `completeDelay` before `complete` runs (`TasksModel.completing`; tests await
   `finishCompleting()`). Rows animate only within one list and up to 300 rows; another list fades in (`listShown`).
