@@ -584,18 +584,20 @@ func entryColor(_ entry: CalendarEntry) -> Color {
     return Color(hex: entry.color) ?? .themeAccent
 }
 
-/// Fill, text and edge of an entry in the chosen style. Classic: solid with white text. Modern: a tint with a
-/// coloured edge and normal text. Done items fade.
+/// Fill, text and edge of an entry in the chosen style. Classic: a solid pastel of the colour with text in its deep
+/// shade (`Tone`), so a week of blocks stays calm. Modern: a tint with a coloured edge and normal text. Done items fade.
 private struct EntryLook: ViewModifier {
+    @Environment(\.self) private var env
     let entry: CalendarEntry
     let modern: Bool
 
     func body(content: Content) -> some View {
         let color = entryColor(entry)
+        let tone = Tone(color, in: env)
         let shape = RoundedRectangle(cornerRadius: Theme.Calendar.eventRadius, style: .continuous)
         content
-            .foregroundStyle(modern ? AnyShapeStyle(.primary) : AnyShapeStyle(Color.white))
-            .background(color.opacity(modern ? Theme.Calendar.modernFill : Theme.Calendar.classicFill), in: shape)
+            .foregroundStyle(modern ? AnyShapeStyle(.primary) : AnyShapeStyle(tone.ink))
+            .background(modern ? color.opacity(Theme.Calendar.modernFill) : tone.fill, in: shape)
             .overlay(alignment: .leading) { if modern { RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 3) } }
             .clipShape(shape)
             .opacity(entry.done || entry.kind == "repeat" ? 0.6 : 1)

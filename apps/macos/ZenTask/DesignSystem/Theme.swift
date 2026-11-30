@@ -83,8 +83,7 @@ enum Theme {
         static let optionsHeight: CGFloat = 640
         static let swatch: CGFloat = 18
         static let stylePreview: CGFloat = 130
-        /// Block fills: Classic is solid, Modern a tint with a coloured edge.
-        static let classicFill: Double = 0.9
+        /// Modern blocks: a tint with a coloured edge. Classic blocks are a solid `Tone`.
         static let modernFill: Double = 0.2
         /// Blocks shorter than this show title and time on one line.
         static let compactBlock: CGFloat = 34
@@ -109,6 +108,34 @@ enum Theme {
         static let workEndKey = "calendar.workEnd"
         static let workStart = 8
         static let workEnd = 21
+    }
+
+    /// How `Tone` calms a content colour: each step keeps the hue, scales the saturation (capped) and sets the
+    /// brightness, so blocks of different colours sit at one lightness. Light: pastel fills, deep ink. Dark: muted
+    /// fills, pale ink.
+    enum Tone {
+        struct Step {
+            let saturation: CGFloat
+            let maxSaturation: CGFloat
+            let brightness: CGFloat
+        }
+
+        struct Levels {
+            let fill: Step
+            let fillStrong: Step
+            let ink: Step
+        }
+
+        static let light = Levels(fill: Step(saturation: 0.3, maxSaturation: 0.3, brightness: 0.97),
+                               fillStrong: Step(saturation: 0.45, maxSaturation: 0.42, brightness: 0.93),
+                               ink: Step(saturation: 1, maxSaturation: 0.7, brightness: 0.36))
+        static let dark = Levels(fill: Step(saturation: 0.5, maxSaturation: 0.42, brightness: 0.34),
+                              fillStrong: Step(saturation: 0.6, maxSaturation: 0.5, brightness: 0.42),
+                              ink: Step(saturation: 0.35, maxSaturation: 0.3, brightness: 0.96))
+        /// Circles and capsules on a toned card: the ink at this opacity.
+        static let wash: Double = 0.1
+        /// Hairline around a toned card, so a pale one still has an edge.
+        static let edge: Double = 0.08
     }
 
     enum Opacity {
@@ -306,9 +333,6 @@ enum Theme {
         static let cardHeight: CGFloat = 190
         static let icon: CGFloat = 36
         static let number: CGFloat = 44
-        static let iconFill: Double = 0.22
-        static let scrim: Double = 0.28
-        static let shadow: Double = 0.3
         static let sheetWidth: CGFloat = 460
     }
 

@@ -1,0 +1,26 @@
+import AppKit
+import SwiftUI
+
+/// Calm versions of a content colour (calendar, list, priority, habit and countdown colours), so a screen full of
+/// them stays easy on the eyes: a pastel `fill` to put text on, a slightly stronger `fillStrong` (gradient end, a
+/// done day) and a deep `ink` of the same hue for that text. Built from hue/saturation/brightness, so every colour
+/// lands at the same lightness and a pale one (white, light yellow) still gets readable ink.
+struct Tone: Equatable {
+    let fill: Color
+    let fillStrong: Color
+    let ink: Color
+
+    /// `env` resolves dynamic colours (the theme accent, `.secondary`) for the current appearance.
+    init(_ color: Color, in env: EnvironmentValues) {
+        let resolved = NSColor(Color(color.resolve(in: env))).usingColorSpace(.sRGB) ?? .gray
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        resolved.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        let t = env.colorScheme == .dark ? Theme.Tone.dark : Theme.Tone.light
+        func make(_ step: Theme.Tone.Step) -> Color {
+            Color(hue: h, saturation: min(s * step.saturation, step.maxSaturation), brightness: step.brightness)
+        }
+        fill = make(t.fill)
+        fillStrong = make(t.fillStrong)
+        ink = make(t.ink)
+    }
+}

@@ -6,6 +6,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 
 /** ZenTask's own palette: blue → violet (accent #5B5FE9 light / #8B8CFF dark), never TickTick's. */
 object ZenColors {
@@ -60,3 +62,30 @@ fun ZenTaskTheme(mode: String, content: @Composable () -> Unit) {
     }
     MaterialTheme(colorScheme = if (darkMode) dark else light, content = content)
 }
+
+/**
+ * Calm versions of a content colour (calendar, list, habit, countdown colours): a pastel [fill] to put text on, a
+ * slightly stronger [fillStrong] and a deep [ink] of the same hue for that text. Same steps as the Mac's `Tone`
+ * (`Theme.Tone`): hue kept, saturation scaled and capped, brightness fixed, so every colour lands at one lightness.
+ */
+data class Tone(val fill: Color, val fillStrong: Color, val ink: Color)
+
+private class ToneStep(val saturation: Float, val max: Float, val brightness: Float)
+
+private val toneLight = listOf(ToneStep(0.3f, 0.3f, 0.97f), ToneStep(0.45f, 0.42f, 0.93f), ToneStep(1f, 0.7f, 0.36f))
+private val toneDark = listOf(ToneStep(0.5f, 0.42f, 0.34f), ToneStep(0.6f, 0.5f, 0.42f), ToneStep(0.35f, 0.3f, 0.96f))
+
+/** Ink at this alpha for circles and capsules on a toned card. */
+const val TONE_WASH = 0.1f
+
+fun tone(color: Color, dark: Boolean): Tone {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    val steps = if (dark) toneDark else toneLight
+    fun make(s: ToneStep) = Color.hsv(hsv[0], minOf(hsv[1] * s.saturation, s.max), s.brightness)
+    return Tone(make(steps[0]), make(steps[1]), make(steps[2]))
+}
+
+/** [tone] for the current appearance (the theme's background decides, so a forced light/dark theme wins). */
+@Composable
+fun tone(color: Color): Tone = tone(color, MaterialTheme.colorScheme.background.luminance() < 0.5f)

@@ -208,16 +208,17 @@ fun CountdownScreen(app: ZenApp) {
         }
         LazyVerticalGrid(GridCells.Adaptive(160.dp), Modifier.padding(padding).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(cards, key = { it.countdown.id }) { card ->
-                val color = ZenColors.hex(card.countdown.color) ?: MaterialTheme.colorScheme.primary
+                val t = tone(ZenColors.hex(card.countdown.color) ?: MaterialTheme.colorScheme.primary)
+                val ink = t.ink
                 val date = Instant.ofEpochMilli(card.dateMillis).atZone(zone).toLocalDate()
                 Column(
                     Modifier.aspectRatio(1.1f).clip(RoundedCornerShape(16.dp)).clickable { acting = card.countdown }
-                        .background(Brush.verticalGradient(listOf(color, color.copy(alpha = 0.75f).compositeOver(Color.Black)))).padding(14.dp),
+                        .background(Brush.verticalGradient(listOf(t.fill, t.fillStrong))).padding(14.dp),
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(card.countdown.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(card.countdown.name, color = ink, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.Bottom) {
-                        if (card.daysLeft != 0) Text("${kotlin.math.abs(card.daysLeft)}", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+                        if (card.daysLeft != 0) Text("${kotlin.math.abs(card.daysLeft)}", color = ink, fontSize = 40.sp, fontWeight = FontWeight.Bold)
                         Text(
                             when {
                                 card.daysLeft == 0 -> "Today"
@@ -226,20 +227,15 @@ fun CountdownScreen(app: ZenApp) {
                                 card.daysLeft > 0 -> " days left"
                                 else -> " days ago"
                             },
-                            color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp),
+                            color = ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp),
                             fontSize = if (card.daysLeft == 0) 32.sp else 14.sp,
                         )
                     }
-                    Text(date.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")) + if (card.years > 0) " · ${card.years}" else "", color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelMedium)
+                    Text(date.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")) + if (card.years > 0) " · ${card.years}" else "", color = ink, style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
     }
-}
-
-private fun Color.compositeOver(background: Color): Color {
-    val a = alpha
-    return Color(red * a + background.red * (1 - a), green * a + background.green * (1 - a), blue * a + background.blue * (1 - a), 1f)
 }
 
 // MARK: Focus

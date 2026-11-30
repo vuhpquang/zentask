@@ -274,6 +274,7 @@ private struct FixedColorRow: View {
 
 /// A small preview of the Classic or Modern block style.
 private struct StyleChoice: View {
+    @Environment(\.self) private var env
     let title: String
     let modern: Bool
     let selected: Bool
@@ -301,10 +302,10 @@ private struct StyleChoice: View {
             Text(name).font(.caption.weight(.semibold))
             Text(time).font(.caption2).opacity(0.8)
         }
-        .foregroundStyle(modern ? AnyShapeStyle(.primary) : AnyShapeStyle(Color.white))
+        .foregroundStyle(modern ? AnyShapeStyle(.primary) : AnyShapeStyle(Tone(color, in: env).ink))
         .padding(.horizontal, Theme.Space.s).padding(.vertical, Theme.Space.xs)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(color.opacity(modern ? Theme.Calendar.modernFill : Theme.Calendar.classicFill), in: RoundedRectangle(cornerRadius: Theme.Calendar.eventRadius, style: .continuous))
+        .background(modern ? color.opacity(Theme.Calendar.modernFill) : Tone(color, in: env).fill, in: RoundedRectangle(cornerRadius: Theme.Calendar.eventRadius, style: .continuous))
         .overlay(alignment: .leading) { if modern { RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 3) } }
         .clipShape(RoundedRectangle(cornerRadius: Theme.Calendar.eventRadius, style: .continuous))
     }

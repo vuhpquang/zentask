@@ -67,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -330,9 +331,11 @@ private fun TimeGrid(app: ZenApp, days: List<CalendarDay>, options: CalendarView
 private fun Block(e: CalendarEntry, height: Dp, options: CalendarViewOptions, onClick: () -> Unit) {
     val color = entryColor(e)
     val modern = options.itemStyle == "modern"
-    val fill = if (modern) color.copy(alpha = 0.2f) else color.copy(alpha = if (e.done) 0.45f else 0.9f)
-    val text = if (modern) MaterialTheme.colorScheme.onSurface else Color.White
-    Row(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).background(fill).clickable(onClick = onClick)) {
+    // Classic: a solid pastel with deep text (Tone); Modern: a tint with a coloured edge. Done items fade.
+    val t = tone(color)
+    val fill = if (modern) color.copy(alpha = 0.2f) else t.fill
+    val text = if (modern) MaterialTheme.colorScheme.onSurface else t.ink
+    Row(Modifier.fillMaxSize().alpha(if (e.done) 0.6f else 1f).clip(RoundedCornerShape(6.dp)).background(fill).clickable(onClick = onClick)) {
         if (modern) Box(Modifier.width(3.dp).fillMaxHeight().background(color))
         Column(Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
             Text(
@@ -347,11 +350,11 @@ private fun Block(e: CalendarEntry, height: Dp, options: CalendarViewOptions, on
 
 @Composable
 private fun EntryChip(e: CalendarEntry, compact: Boolean, onClick: () -> Unit) {
-    val color = entryColor(e)
+    val t = tone(entryColor(e))
     Text(
-        e.title.ifEmpty { "Untitled" }, color = Color.White, fontSize = if (compact) 10.sp else 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        e.title.ifEmpty { "Untitled" }, color = t.ink, fontSize = if (compact) 10.sp else 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         textDecoration = if (e.done) TextDecoration.LineThrough else null,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(color.copy(alpha = if (e.done) 0.45f else 0.9f))
+        modifier = Modifier.fillMaxWidth().alpha(if (e.done) 0.6f else 1f).clip(RoundedCornerShape(4.dp)).background(t.fill)
             .clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 2.dp),
     )
 }
@@ -398,10 +401,10 @@ private fun MonthView(app: ZenApp, days: List<CalendarDay>, selected: LocalDate,
                         // Three fit; with more, two and a "+N" line.
                         val shown = if (entries.size <= 3) entries else entries.take(2)
                         for (e in shown) {
-                            val c = entryColor(e)
-                            Text(e.title, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Clip, color = Color.White,
+                            val t = tone(entryColor(e))
+                            Text(e.title, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Clip, color = t.ink,
                                 textDecoration = if (e.done) TextDecoration.LineThrough else null,
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)).background(c.copy(alpha = if (e.done) 0.45f else 0.85f)).padding(horizontal = 2.dp))
+                                modifier = Modifier.fillMaxWidth().alpha(if (e.done) 0.6f else 1f).clip(RoundedCornerShape(3.dp)).background(t.fill).padding(horizontal = 2.dp))
                         }
                         if (entries.size > shown.size) Text("+${entries.size - shown.size}", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

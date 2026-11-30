@@ -88,15 +88,17 @@ struct CountdownsView: View {
 
 private struct CountdownCardView: View {
     @Environment(CountdownsModel.self) private var countdowns
+    @Environment(\.self) private var env
     let card: CountdownCard
 
     var body: some View {
         let c = card.countdown
+        let tone = Tone(CountdownLook.color(c), in: env)
         let date = Date(timeIntervalSince1970: Double(card.dateMillis) / 1000)
         VStack(alignment: .leading, spacing: Theme.Space.s) {
             HStack(alignment: .top) {
                 ZStack {
-                    Circle().fill(.white.opacity(Theme.Countdown.iconFill))
+                    Circle().fill(tone.ink.opacity(Theme.Tone.wash))
                     if let emoji = HabitLook.emoji(c.icon) {
                         Text(emoji).font(.title3)
                     } else {
@@ -110,7 +112,7 @@ private struct CountdownCardView: View {
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, Theme.Space.s)
                         .padding(.vertical, Theme.Space.xxs)
-                        .background(Capsule().fill(.white.opacity(Theme.Countdown.iconFill)))
+                        .background(Capsule().fill(tone.ink.opacity(Theme.Tone.wash)))
                 }
             }
             Text(c.name).font(.title3.weight(.semibold)).lineLimit(2)
@@ -129,19 +131,16 @@ private struct CountdownCardView: View {
             }
             .font(.callout)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(tone.ink)
         .padding(Theme.Space.l)
         .frame(maxWidth: .infinity, minHeight: Theme.Countdown.cardHeight, alignment: .leading)
         .background {
-            let color = CountdownLook.color(c)
-            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                .fill(color.gradient)
-                // Darkens the lower half so white text stays readable on light colours (amber, pink).
-                .overlay(
-                    LinearGradient(colors: [.clear, .black.opacity(Theme.Countdown.scrim)], startPoint: .top, endPoint: .bottom)
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                )
-                .shadow(color: color.opacity(Theme.Countdown.shadow), radius: Theme.Space.s, y: Theme.Space.xs)
+            // A soft gradient of the countdown's colour with text in its deep shade: calm on a wall of cards,
+            // readable whatever the colour (a white or yellow card too).
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+            shape
+                .fill(LinearGradient(colors: [tone.fill, tone.fillStrong], startPoint: .top, endPoint: .bottom))
+                .overlay(shape.strokeBorder(tone.ink.opacity(Theme.Tone.edge), lineWidth: 1))
         }
         .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .onTapGesture(count: 2) { countdowns.sheet = .edit(c.id) }

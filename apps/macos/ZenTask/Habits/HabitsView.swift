@@ -395,8 +395,10 @@ private struct HabitDetail: View {
 /// The big check-in button for today (yes/no), or the amount logger (number habits).
 private struct CheckInCard: View {
     @Environment(HabitsModel.self) private var habits
+    @Environment(\.self) private var env
     let row: HabitRow
     let color: Color
+    private var tone: Tone { Tone(color, in: env) }
     @State private var amount = ""
     @State private var amountInvalid = false
 
@@ -433,17 +435,17 @@ private struct CheckInCard: View {
                     HStack(spacing: Theme.Space.m) {
                         Image(systemName: row.doneToday ? "checkmark.circle.fill" : "circle")
                             .font(.system(size: Theme.Habits.checkSymbol, weight: .semibold))
-                            .foregroundStyle(row.doneToday ? AnyShapeStyle(.white) : AnyShapeStyle(color))
+                            .foregroundStyle(row.doneToday ? AnyShapeStyle(tone.ink) : AnyShapeStyle(color))
                         Text(row.doneToday ? "Done today" : "Check in today").font(.title3.weight(.semibold))
                         Spacer()
                         if row.doneToday { Text("Click to undo").font(.callout) }
                     }
                     .padding(.horizontal, Theme.Space.l)
                     .frame(height: Theme.Habits.checkInHeight)
-                    .foregroundStyle(row.doneToday ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                    .foregroundStyle(row.doneToday ? AnyShapeStyle(tone.ink) : AnyShapeStyle(.primary))
                     .background(
                         RoundedRectangle(cornerRadius: Theme.Detail.cardRadius, style: .continuous)
-                            .fill(row.doneToday ? AnyShapeStyle(color.gradient) : AnyShapeStyle(color.opacity(Theme.Opacity.chip)))
+                            .fill(row.doneToday ? AnyShapeStyle(LinearGradient(colors: [tone.fill, tone.fillStrong], startPoint: .leading, endPoint: .trailing)) : AnyShapeStyle(color.opacity(Theme.Opacity.chip)))
                     )
                     .contentShape(RoundedRectangle(cornerRadius: Theme.Detail.cardRadius, style: .continuous))
                 }
@@ -491,8 +493,10 @@ private struct StatCard: View {
 /// The month heatmap: done days filled, partly logged days tinted, today ringed; click to check in.
 private struct MonthMap: View {
     @Environment(HabitsModel.self) private var habits
+    @Environment(\.self) private var env
     let row: HabitRow
     let color: Color
+    private var tone: Tone { Tone(color, in: env) }
 
     var body: some View {
         @Bindable var habits = habits
@@ -534,9 +538,9 @@ private struct MonthMap: View {
         return Button { habits.tap(row, on: day) } label: {
             Text("\(habits.calendar.component(.day, from: day))")
                 .font(.callout.weight(done || isToday ? .semibold : .regular).monospacedDigit())
-                .foregroundStyle(done ? AnyShapeStyle(.white) : future ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
+                .foregroundStyle(done ? AnyShapeStyle(tone.ink) : future ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
                 .frame(width: Theme.Habits.monthDot, height: Theme.Habits.monthDot)
-                .background(Circle().fill(done ? AnyShapeStyle(color) : partial ? AnyShapeStyle(color.opacity(Theme.Opacity.partial)) : AnyShapeStyle(.clear)))
+                .background(Circle().fill(done ? AnyShapeStyle(tone.fillStrong) : partial ? AnyShapeStyle(color.opacity(Theme.Opacity.partial)) : AnyShapeStyle(.clear)))
                 .overlay(Circle().strokeBorder(color, lineWidth: isToday && !done ? Theme.Habits.ringStrong : 0))
                 .contentShape(Circle())
         }

@@ -21,7 +21,7 @@ macOS app (and a matching Android app). The Mac window has no title bar; an alwa
 rail** on the left (Tasks, Calendar, Habits, Countdown, Matrix, Focus, Search, sync, Settings) sits
 under the traffic lights, then each area: Tasks is sidebar | list | detail, Calendar is a week grid
 with a task panel, Habits is cards with 7-day check rings | a detail with a gradient "Done today"
-button, stat tiles and a month map, Countdown is a grid of **saturated gradient cards** with big
+button, stat tiles and a month map, Countdown is a grid of **soft gradient cards** with big
 numbers. The brand is the blue→violet ensō: accent **#5B5FE9** light / **#8B8CFF** dark, and a
 blue→violet gradient on the few "celebrate" surfaces. Themes (Catppuccin, Dracula, Nord, Solarized,
 Rosé Pine) re-skin accent, background and surface through one `Themed()` modifier.
@@ -29,7 +29,10 @@ Rosé Pine) re-skin accent, background and surface through one `Themed()` modifi
 Load-bearing ideas:
 
 1. **Comfortable and colourful** (owner's direction): list colours, priority colours, habit colours,
-   countdown gradients — colour carries meaning and warmth; neutrals carry structure.
+   countdown gradients — colour carries meaning and warmth; neutrals carry structure. Big areas of
+   colour (calendar blocks, countdown cards, "Done today", done days) are **toned** (`Tone`): a pastel
+   fill with text in a deep shade of the same hue, never a saturated fill with white text (owner,
+   2026-11-30: "quá chói").
 2. **Every value is a token** in `Theme` (spacing 2/4/8/12/16/24/32, radii, opacity, sizes, motion);
    the views have almost no literals.
 3. **One theming path**: `Themed()` sets scheme, `.tint`, background, `themeColors` and the card
@@ -57,6 +60,7 @@ Android `ui/Theme.kt` (`ZenColors`, Material 3 light/dark schemes).
 | Brand gradient | `#5C5EE8 → #8C5CF5`, leading → trailing | `Theme.Habits.gradient` |
 | Priority | high `#E5484D`, medium `#F59E0B`, low `#3B82F6` (Android), Mac via `Theme.PriorityColor` | `Theme.PriorityColor`, `ZenColors` |
 | Done | `#10B981` | `ZenColors.done` |
+| Tone (calm colour) | light: fill S×0.3≤0.3 B0.97, strong S×0.45≤0.42 B0.93, ink S≤0.7 B0.36; dark: fill S×0.5≤0.42 B0.34, strong S×0.6≤0.5 B0.42, ink S×0.35≤0.3 B0.96; wash 0.1, edge 0.08 | `Theme.Tone` + `DesignSystem/Tone.swift`; Android `tone()` in `ui/Theme.kt` |
 | Calendar fixed colours | `#F2A65A #B8D45A #7FCF7A #5EC4B6 #6A9CF0 #A88BF2 #EE82B8 #EB6B6B`; focus `#8B7CF6` | `Theme.Calendar` |
 | Spacing | xxs 2 · xs 4 · s 8 · m 12 · l 16 · xl 24 · xxl 32 | `Theme.Space` |
 | Radii | card 16, tile 10, sidebar row 8, detail card 12, row pill 6, rail 12, event 6 | `Theme.Radius`, area enums |
@@ -83,7 +87,9 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
 - Calendar: week/day grid, month, year heatmap, `CalendarPanel`, `AgendaTimeline`, `TaskPanel`.
 - Habits: habit card (emoji tile, streak line, 7 check rings), detail (gradient "Done today", stat
   tiles, month map), `HabitEditor`, `EmojiPicker`.
-- Countdown: gradient card (icon tile, title, big number, date, repeat glyph, badge "turns 67").
+- Countdown: toned gradient card (`fill` → `fillStrong`, ink text, hairline edge; icon tile, title, big
+  number, date, repeat glyph, badge "turns 67").
+- Calendar blocks: Classic = solid `Tone.fill` + ink text; Modern = 0.2 tint + coloured edge + primary text.
 - `MenuBarPanel`, desktop widgets (`ZenTaskWidget`), `SearchOverlay` (⌘K), `PlanDayView`, `MatrixView`,
   Focus dial.
 - Android: bottom bar (Tasks/Calendar/Habits/Countdown/Focus), drawer, swipe rows, Glance widgets.
@@ -97,7 +103,7 @@ Calendar hour 52 pt (28–160, pinch/zoom). Comfortable, not dense — the owner
 ## 7. Depth, materials, glass
 
 Mostly flat: themed background and surface colours, cards filled with `.background` (mixed from the
-theme background). Countdown cards carry a soft coloured shadow (0.3). Search overlay dims the window
+theme background). Countdown cards have no shadow: a toned fill and an ink hairline (0.08). Search overlay dims the window
 (scrim 0.25). No glass on main surfaces.
 
 ## 8. Motion
@@ -132,8 +138,8 @@ Every animation goes through `Motion` (`DesignSystem/Motion.swift`): `Motion.row
   identity (the ensō logo), chosen by the owner.
 - *Emoji as icons* for habits (and countdown icons): user-picked content, like TickTick, via
   `EmojiPicker` — not decoration chosen by the app.
-- *Saturated gradient cards* in Countdown and several colours on screen: the owner asked for a
-  comfortable, colourful app; colours encode lists, priorities, habits and countdown kinds.
+- *Gradient cards* in Countdown (toned, not saturated) and several colours on screen: the owner asked for
+  a comfortable, colourful app; colours encode lists, priorities, habits and countdown kinds.
 
 ## 11. Render recipe
 

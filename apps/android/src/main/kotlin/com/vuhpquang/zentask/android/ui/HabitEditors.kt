@@ -345,6 +345,7 @@ private fun MonthGrid(month: YearMonth, done: Set<Int>, today: Int, color: Color
     val first = month.atDay(1)
     val lead = first.dayOfWeek.value - 1 // Monday first
     val cells = lead + month.lengthOfMonth()
+    val t = tone(color)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row {
             for (d in DayOfWeek.entries) Text(d.getDisplayName(TextStyle.NARROW, Locale.getDefault()), Modifier.weight(1f), textAlign = TextAlign.Center,
@@ -360,13 +361,13 @@ private fun MonthGrid(month: YearMonth, done: Set<Int>, today: Int, color: Color
                             val stamp = date.year * 10_000 + date.monthValue * 100 + date.dayOfMonth
                             val isDone = stamp in done
                             Box(
-                                Modifier.size(34.dp).clip(CircleShape).background(if (isDone) color else Color.Transparent)
+                                Modifier.size(34.dp).clip(CircleShape).background(if (isDone) t.fillStrong else Color.Transparent)
                                     .then(if (stamp == today) Modifier.border(2.dp, color, CircleShape) else Modifier)
                                     .clickable(enabled = stamp <= today) { tap(stamp) },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text("$dayNumber", color = when {
-                                    isDone -> Color.White
+                                    isDone -> t.ink
                                     stamp > today -> MaterialTheme.colorScheme.outline
                                     else -> MaterialTheme.colorScheme.onSurface
                                 }, style = MaterialTheme.typography.bodySmall)
