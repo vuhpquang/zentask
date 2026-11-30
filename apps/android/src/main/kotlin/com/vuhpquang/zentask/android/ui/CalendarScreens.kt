@@ -111,7 +111,7 @@ private fun workStart(context: Context): Int = context.getSharedPreferences("zen
 /** Colour of an entry: tasks by priority (or their list, per the view options), the rest by their own colour. */
 @Composable
 fun entryColor(e: CalendarEntry): Color = when (e.kind) {
-    "task", "repeat", "checklist" -> ZenColors.hex(e.color) ?: ZenColors.priority(e.priority, MaterialTheme.colorScheme.primary)
+    "task", "repeat", "checklist" -> ZenColors.hex(e.color) ?: ZenColors.priority(e.priority, ZenColors.noPriority)
     "focus" -> ZenColors.violet
     else -> ZenColors.hex(e.color) ?: MaterialTheme.colorScheme.primary
 }

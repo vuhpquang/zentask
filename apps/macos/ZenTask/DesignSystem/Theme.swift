@@ -118,7 +118,13 @@ enum Theme {
             let saturation: CGFloat
             let maxSaturation: CGFloat
             let brightness: CGFloat
+            /// Brightness for a grey (no-priority task, white countdown): a grey at the colours' brightness reads as
+            /// white, so neutrals sit lower to look as grey as the colours look coloured.
+            var neutralBrightness: CGFloat? = nil
         }
+
+        /// Below this saturation a colour counts as a grey.
+        static let neutralSaturation: CGFloat = 0.12
 
         struct Levels {
             let fill: Step
@@ -126,8 +132,8 @@ enum Theme {
             let ink: Step
         }
 
-        static let light = Levels(fill: Step(saturation: 0.5, maxSaturation: 0.45, brightness: 0.91),
-                                  fillStrong: Step(saturation: 0.65, maxSaturation: 0.58, brightness: 0.86),
+        static let light = Levels(fill: Step(saturation: 0.5, maxSaturation: 0.45, brightness: 0.91, neutralBrightness: 0.84),
+                                  fillStrong: Step(saturation: 0.65, maxSaturation: 0.58, brightness: 0.86, neutralBrightness: 0.78),
                                   ink: Step(saturation: 1, maxSaturation: 0.75, brightness: 0.32))
         static let dark = Levels(fill: Step(saturation: 0.5, maxSaturation: 0.42, brightness: 0.34),
                               fillStrong: Step(saturation: 0.6, maxSaturation: 0.5, brightness: 0.42),

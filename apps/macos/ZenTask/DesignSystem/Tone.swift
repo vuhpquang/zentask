@@ -16,8 +16,10 @@ struct Tone: Equatable {
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         resolved.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
         let t = env.colorScheme == .dark ? Theme.Tone.dark : Theme.Tone.light
+        let neutral = s < Theme.Tone.neutralSaturation
         func make(_ step: Theme.Tone.Step) -> Color {
-            Color(hue: h, saturation: min(s * step.saturation, step.maxSaturation), brightness: step.brightness)
+            let brightness = neutral ? (step.neutralBrightness ?? step.brightness) : step.brightness
+            return Color(hue: h, saturation: min(s * step.saturation, step.maxSaturation), brightness: brightness)
         }
         fill = make(t.fill)
         fillStrong = make(t.fillStrong)
