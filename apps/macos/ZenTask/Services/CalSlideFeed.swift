@@ -94,7 +94,12 @@ enum CalSlideFeed {
         } else {
             let writer = writer
             let url = fileURL()
-            pending = _Concurrency.Task.detached(priority: .utility) { await writer.remove(url: url) }
+            let previous = pending
+            // Runs after the job before it, so a write still in flight can't recreate the file afterwards.
+            pending = _Concurrency.Task.detached(priority: .utility) {
+                await previous?.value
+                await writer.remove(url: url)
+            }
         }
     }
 
@@ -103,7 +108,11 @@ enum CalSlideFeed {
         pending?.cancel()
         let writer = writer
         let url = fileURL()
+        let previous = pending
+        // Jobs run in order (a cancelled write returns at once; a removal always finishes first), so the
+        // last setting wins: off → on quickly ends with the file written.
         pending = _Concurrency.Task.detached(priority: .utility) {
+            await previous?.value
             if delay > .zero { try? await _Concurrency.Task.sleep(for: delay) }
             if _Concurrency.Task.isCancelled { return }
             await writer.write(core: core, index: index, url: url)
