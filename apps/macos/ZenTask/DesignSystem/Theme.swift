@@ -126,9 +126,9 @@ enum Theme {
             let ink: Step
         }
 
-        static let light = Levels(fill: Step(saturation: 0.3, maxSaturation: 0.3, brightness: 0.97),
-                               fillStrong: Step(saturation: 0.45, maxSaturation: 0.42, brightness: 0.93),
-                               ink: Step(saturation: 1, maxSaturation: 0.7, brightness: 0.36))
+        static let light = Levels(fill: Step(saturation: 0.5, maxSaturation: 0.45, brightness: 0.91),
+                                  fillStrong: Step(saturation: 0.65, maxSaturation: 0.58, brightness: 0.86),
+                                  ink: Step(saturation: 1, maxSaturation: 0.75, brightness: 0.32))
         static let dark = Levels(fill: Step(saturation: 0.5, maxSaturation: 0.42, brightness: 0.34),
                               fillStrong: Step(saturation: 0.6, maxSaturation: 0.5, brightness: 0.42),
                               ink: Step(saturation: 0.35, maxSaturation: 0.3, brightness: 0.96))

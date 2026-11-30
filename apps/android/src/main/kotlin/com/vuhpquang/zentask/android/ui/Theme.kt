@@ -72,7 +72,7 @@ data class Tone(val fill: Color, val fillStrong: Color, val ink: Color)
 
 private class ToneStep(val saturation: Float, val max: Float, val brightness: Float)
 
-private val toneLight = listOf(ToneStep(0.3f, 0.3f, 0.97f), ToneStep(0.45f, 0.42f, 0.93f), ToneStep(1f, 0.7f, 0.36f))
+private val toneLight = listOf(ToneStep(0.5f, 0.45f, 0.91f), ToneStep(0.65f, 0.58f, 0.86f), ToneStep(1f, 0.75f, 0.32f))
 private val toneDark = listOf(ToneStep(0.5f, 0.42f, 0.34f), ToneStep(0.6f, 0.5f, 0.42f), ToneStep(0.35f, 0.3f, 0.96f))
 
 /** Ink at this alpha for circles and capsules on a toned card. */

@@ -60,7 +60,7 @@ Android `ui/Theme.kt` (`ZenColors`, Material 3 light/dark schemes).
 | Brand gradient | `#5C5EE8 → #8C5CF5`, leading → trailing | `Theme.Habits.gradient` |
 | Priority | high `#E5484D`, medium `#F59E0B`, low `#3B82F6` (Android), Mac via `Theme.PriorityColor` | `Theme.PriorityColor`, `ZenColors` |
 | Done | `#10B981` | `ZenColors.done` |
-| Tone (calm colour) | light: fill S×0.3≤0.3 B0.97, strong S×0.45≤0.42 B0.93, ink S≤0.7 B0.36; dark: fill S×0.5≤0.42 B0.34, strong S×0.6≤0.5 B0.42, ink S×0.35≤0.3 B0.96; wash 0.1, edge 0.08 | `Theme.Tone` + `DesignSystem/Tone.swift`; Android `tone()` in `ui/Theme.kt` |
+| Tone (calm colour) | light: fill S×0.5≤0.45 B0.91, strong S×0.65≤0.58 B0.86, ink S≤0.75 B0.32; dark: fill S×0.5≤0.42 B0.34, strong S×0.6≤0.5 B0.42, ink S×0.35≤0.3 B0.96; wash 0.1, edge 0.08 | `Theme.Tone` + `DesignSystem/Tone.swift`; Android `tone()` in `ui/Theme.kt` |
 | Calendar fixed colours | `#F2A65A #B8D45A #7FCF7A #5EC4B6 #6A9CF0 #A88BF2 #EE82B8 #EB6B6B`; focus `#8B7CF6` | `Theme.Calendar` |
 | Spacing | xxs 2 · xs 4 · s 8 · m 12 · l 16 · xl 24 · xxl 32 | `Theme.Space` |
 | Radii | card 16, tile 10, sidebar row 8, detail card 12, row pill 6, rail 12, event 6 | `Theme.Radius`, area enums |
