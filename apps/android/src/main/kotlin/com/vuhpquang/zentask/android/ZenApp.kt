@@ -200,6 +200,16 @@ class ZenApp(private val context: Context) {
         reminders.sync(core.plannedReminders(index), force)
     }
 
+    /** Bottom-bar tabs turned off on this phone ([Area] names; Tasks is always on). Settings → Tabs. */
+    private val _hiddenTabs = MutableStateFlow(prefs.getStringSet("tabs.hidden", emptySet()).orEmpty().toSet())
+    val hiddenTabs: StateFlow<Set<String>> = _hiddenTabs.asStateFlow()
+
+    fun setTabHidden(name: String, hidden: Boolean) {
+        val next = if (hidden) _hiddenTabs.value + name else _hiddenTabs.value - name
+        prefs.edit().putStringSet("tabs.hidden", next).apply()
+        _hiddenTabs.value = next
+    }
+
     fun setThemeMode(mode: String) {
         prefs.edit().putString("theme.mode", mode).apply()
         _themeMode.value = mode

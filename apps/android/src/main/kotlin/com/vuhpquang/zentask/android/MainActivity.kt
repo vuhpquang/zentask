@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Area(val title: String, val icon: ImageVector) {
+internal enum class Area(val title: String, val icon: ImageVector) {
     Tasks("Tasks", Icons.Filled.CheckBox),
     Calendar("Calendar", Icons.Filled.CalendarMonth),
     Habits("Habits", Icons.Filled.TrackChanges),
@@ -121,9 +121,13 @@ private fun ZenTaskRoot(zen: ZenApp) {
         page == "search" -> { SearchScreen(zen, open = { page = "task:$it" }) { page = null }; return }
         page?.startsWith("task:") == true -> { TaskDetailScreen(zen, page!!.removePrefix("task:")) { page = null }; return }
     }
+    val hiddenTabs by zen.hiddenTabs.collectAsState()
+    val shown = Area.entries.filter { it == Area.Tasks || it.name !in hiddenTabs }
+    // Turning off the tab being shown goes back to Tasks ("Start focus" may still open a hidden Focus).
+    androidx.compose.runtime.LaunchedEffect(hiddenTabs) { if (area !in shown) area = Area.Tasks }
     Scaffold(bottomBar = {
-        NavigationBar {
-            for (a in Area.entries) {
+        if (shown.size > 1) NavigationBar {
+            for (a in shown) {
                 NavigationBarItem(selected = area == a, onClick = { area = a }, icon = { Icon(a.icon, null) }, label = { Text(a.title) })
             }
         }

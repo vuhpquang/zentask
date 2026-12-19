@@ -346,6 +346,7 @@ fun SettingsScreen(app: ZenApp, close: () -> Unit) {
                     FilterChip(selected = mode == key, onClick = { app.setThemeMode(key) }, label = { Text(label) })
                 }
             }
+            TabsSection(app)
             NotificationsSection(app)
             OutlinedButton(onClick = { app.showPlaces.value = true }) { Text("Places for location reminders…") }
             CalendarSettingsSection()
