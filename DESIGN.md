@@ -93,6 +93,8 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
 - `MenuBarPanel`, desktop widgets (`ZenTaskWidget`), `SearchOverlay` (⌘K), `PlanDayView`, `MatrixView`,
   Focus dial.
 - Android: bottom bar (Tasks/Calendar/Habits/Countdown/Focus), drawer, swipe rows, Glance widgets.
+- Android launcher shortcuts (long-press menu, "+ list" home icons): white glyph on the brand blue → violet tile, never
+  the app icon again (the launcher adds its own ZenTask badge, bottom right); a list adds a dot in its colour, top left.
 
 ## 6. Layout and density
 

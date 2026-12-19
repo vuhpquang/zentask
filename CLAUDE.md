@@ -263,7 +263,9 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   so `adb shell am start -n com.vuhpquang.zentask.dev/com.vuhpquang.zentask.android.QuickAddActivity` opens it.
 - Launcher shortcuts: `Shortcuts.kt` (pure `plan` / `stale`, tested in `src/test`): long-press = Add task, Today
   (`MainActivity.EXTRA_OPEN_LIST` → `ZenApp.openList`), then pinned lists (max 4). List "…" → Add to home screen pins
-  `list.<id>` ("+ name", launcher art + a dot in the list colour); refreshed with the index (renames, colour), deleted lists
+  `list.<id>` ("+ name"). All shortcut icons share one look (owner's pick, 2026-12-19): a white glyph on ZenTask's
+  blue → violet tile (`res/drawable/shortcut_tile.xml`); Add task = ensō + "+", Today = calendar, a list = Add task's glyph
+  drawn as a bitmap with a dot in the list colour at the top left (the launcher's ZenTask badge takes the bottom right); refreshed with the index (renames, colour), deleted lists
   are disabled. Check with `adb shell dumpsys shortcut`.
 - Tabs: Settings → Tabs (`ui/TabsSettings.kt`), prefs `zentask` key `tabs.hidden` (Area names); Tasks always on; only Tasks
   left = no bottom bar.

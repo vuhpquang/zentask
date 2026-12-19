@@ -3,10 +3,11 @@ package com.vuhpquang.zentask.android
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -15,6 +16,7 @@ import com.vuhpquang.zentask.model.Project
 /**
  * Launcher shortcuts: long-press the ZenTask icon for "Add task", "Today" and the lists put on the home screen
  * ("+ <list>" icons, list "…" → Add to home screen). Every add opens the floating [QuickAddActivity].
+ * All three share one look: a white glyph on ZenTask's gradient tile (`res/drawable/shortcut_tile.xml`).
  */
 object Shortcuts {
     /** One shortcut to publish; [projectId] for a list's. */
@@ -78,20 +80,33 @@ object Shortcuts {
         return ShortcutInfoCompat.Builder(c, s.id).setShortLabel(s.label).setLongLabel(s.label).setIcon(icon).setIntent(intent).build()
     }
 
-    /** The ZenTask icon with a dot in the list's colour, as an adaptive bitmap (108 dp, art inside the 72 dp middle). */
+    /**
+     * A list's icon (owner's pick, 2026-12-19: "brand tile"): ZenTask's blue → violet tile with a white ensō and "+",
+     * like Add task, and a dot in the list's colour at the top left (the launcher's ZenTask badge sits bottom right).
+     * Adaptive bitmap: 108 dp, art inside the 66 dp safe circle.
+     */
     private fun listIcon(c: Context, color: String?): Bitmap {
         val size = (108 * c.resources.displayMetrics.density).toInt()
+        val u = size / 108f
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        BitmapFactory.decodeResource(c.resources, R.mipmap.ic_launcher)?.let { logo ->
-            // The launcher art is a rounded square: grow it past the mask so no transparent corner shows.
-            val grow = size * 0.08f
-            canvas.drawBitmap(logo, null, RectF(-grow, -grow, size + grow, size + grow), Paint(Paint.FILTER_BITMAP_FLAG))
+        canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), Paint().apply {
+            shader = LinearGradient(0f, 0f, size.toFloat(), size.toFloat(), 0xFF6F74F2.toInt(), 0xFF8B5CF6.toInt(), Shader.TileMode.CLAMP)
+        })
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 3.75f * u; strokeCap = Paint.Cap.ROUND; this.color = android.graphics.Color.WHITE
         }
+        val r = 17.5f * u
+        val mid = 54f * u
+        // Open ring (ensō): 83 % of a circle from 2 o'clock round, its gap at the top, as in Add task's glyph.
+        canvas.drawArc(RectF(mid - r, mid - r, mid + r, mid + r), -60f, 299f, false, Paint(stroke).apply { alpha = 230 })
+        canvas.drawLine(mid, 45.75f * u, mid, 62.25f * u, stroke)
+        canvas.drawLine(45.75f * u, mid, 62.25f * u, mid, stroke)
         val dot = runCatching { android.graphics.Color.parseColor(color ?: "#5B5FE9") }.getOrDefault(0xFF5B5FE9.toInt())
-        val cx = size * 0.70f; val cy = size * 0.70f; val r = size * 0.085f
-        canvas.drawCircle(cx, cy, r * 1.3f, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = android.graphics.Color.WHITE })
-        canvas.drawCircle(cx, cy, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = dot })
+        // Top left, clear of the ring and inside the 72 dp the launcher shows.
+        val cx = 34.5f * u; val cy = 34.5f * u
+        canvas.drawCircle(cx, cy, 7f * u, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = android.graphics.Color.WHITE })
+        canvas.drawCircle(cx, cy, 4.75f * u, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = dot })
         return out
     }
 }
