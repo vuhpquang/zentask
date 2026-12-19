@@ -170,6 +170,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   catalog (App Depot doesn't run on watches). Install steps: `docs/wear-install-guide.md`.
   Standalone: its own `ZenTaskCore` + DB, signs in once with the server password and syncs itself (no phone Data Layer).
   Deliberately small (owner): **Today** and **Add task**, big buttons for a 40 mm Galaxy Watch7 (≈192 dp round).
+  Approved design (v3, 2026-12-19): https://claude.ai/artifact/6Hm2A9wF7FaU57t5PCix3u — prototype + tile/complication/reminder board.
   - `WearZen` (state + actions): `today` = overdue rows ("2 days ago") + today rows (time if timed) + `WearLists.pick`
     + done today; ticks wait `UNDO_MS` (3 s) in `pendingDone` before `actions.complete` (Undo pill; `flushPending` on
     `onStop`); `addSpoken` runs the shared `QuickAddParser` (VI/EN dates: "chiều mai 5 giờ") and adds straight away when
