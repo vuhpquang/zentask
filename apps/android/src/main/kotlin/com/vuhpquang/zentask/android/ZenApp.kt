@@ -36,6 +36,8 @@ class ZenApp(private val context: Context) {
     val quickAdd = MutableStateFlow(false)
     /** Text the floating card hands to the in-app quick-add sheet ("Open in ZenTask"). */
     val quickAddText = MutableStateFlow("")
+    /** A list to show (ListPick key, e.g. "smart:TODAY"), from the "Today" launcher shortcut. */
+    val openList = MutableStateFlow<String?>(null)
     /** Set to show the Focus area (from a task's "Start focus"). */
     val showFocus = MutableStateFlow(false)
     private val prefs = context.getSharedPreferences("zentask", Context.MODE_PRIVATE)
@@ -160,6 +162,7 @@ class ZenApp(private val context: Context) {
                     try {
                         reminders.sync(core.plannedReminders(index))
                         TodayWidget.refresh(context)
+                        Shortcuts.refresh(context, index.projects)
                         files.syncSoon()
                         LocationReminders.sync(context)
                     } catch (e: CancellationException) {

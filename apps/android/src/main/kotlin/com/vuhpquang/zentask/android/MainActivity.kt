@@ -78,6 +78,11 @@ class MainActivity : ComponentActivity() {
             (application as ZenTaskApplication).zen.quickAdd.value = true
             return
         }
+        intent?.getStringExtra(EXTRA_OPEN_LIST)?.let { key ->
+            intent.removeExtra(EXTRA_OPEN_LIST)
+            (application as ZenTaskApplication).zen.openList.value = key
+            return
+        }
         val id = intent?.getStringExtra(EXTRA_OPEN_TASK) ?: return
         intent.removeExtra(EXTRA_OPEN_TASK)
         (application as ZenTaskApplication).zen.openTask.value = id
@@ -85,6 +90,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN_TASK = "openTask"
+        /** A ListPick key to show in Tasks (launcher shortcut "Today"). */
+        const val EXTRA_OPEN_LIST = "openList"
         /** Set by the widgets' "+": open Tasks with the quick-add sheet. */
         const val EXTRA_QUICK_ADD = "quickAdd"
     }
@@ -110,6 +117,8 @@ private fun ZenTaskRoot(zen: ZenApp) {
     androidx.compose.runtime.LaunchedEffect(showPlaces) { if (showPlaces) { page = "places"; zen.showPlaces.value = false } }
     val quickAdd by zen.quickAdd.collectAsState()
     androidx.compose.runtime.LaunchedEffect(quickAdd) { if (quickAdd) { page = null; area = Area.Tasks } }
+    val openList by zen.openList.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(openList) { if (openList != null) { page = null; area = Area.Tasks } }
     val showFocus by zen.showFocus.collectAsState()
     androidx.compose.runtime.LaunchedEffect(showFocus) {
         if (showFocus) { page = null; area = Area.Focus; zen.showFocus.value = false }

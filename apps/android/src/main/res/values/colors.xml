@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tile behind launcher-shortcut glyphs (the glyph is the accent #5B5FE9). -->
+    <color name="shortcut_background">#EEF0FF</color>
+</resources>

@@ -220,6 +220,8 @@ fun TasksScreen(app: ZenApp, openSettings: () -> Unit, openSearch: () -> Unit, o
     var adding by remember { mutableStateOf(false) }
     val quickAddAsked by app.quickAdd.collectAsState()
     androidx.compose.runtime.LaunchedEffect(quickAddAsked) { if (quickAddAsked) { adding = true; app.quickAdd.value = false } }
+    val listAsked by app.openList.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(listAsked) { listAsked?.let { pickKey = it; app.openList.value = null } }
     val drawer = rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
@@ -299,6 +301,13 @@ private fun ListMenu(app: ZenApp, project: Project, left: () -> Unit) {
             DropdownMenuItem(text = { Text(if (kanban) "View as list" else "View as kanban") }, onClick = {
                 open = false
                 app.core.listActions.setViewMode(project.id, if (kanban) "list" else "kanban")
+            })
+            val context = androidx.compose.ui.platform.LocalContext.current
+            DropdownMenuItem(text = { Text("Add to home screen") }, onClick = {
+                open = false
+                if (!com.vuhpquang.zentask.android.Shortcuts.pinList(context, project)) {
+                    android.widget.Toast.makeText(context, "This home screen can't add shortcuts", android.widget.Toast.LENGTH_SHORT).show()
+                }
             })
             DropdownMenuItem(text = { Text("Move to Trash") }, onClick = { open = false; trashing = true })
         }
