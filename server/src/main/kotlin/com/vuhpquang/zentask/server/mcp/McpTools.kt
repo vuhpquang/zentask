@@ -128,6 +128,10 @@ object McpTools {
                     "end" to str("ISO date-time the task ends (makes due…end a time block)"),
                     "reminders" to strArray("Replace the reminders. " + REMINDERS_HELP + " [] = none"),
                     "repeat" to nullable(REPEAT_HELP + " null stops repeating"),
+                    "remind_from" to int(
+                        "Start reminding for weekly/monthly repeats: from this weekday (1=Mon … 7=Sun) or day of the month (1–31), " +
+                            "or 101–107 = the month's first Mon … Sun; then daily until done. 0 clears",
+                    ),
                     "timezone" to str("IANA zone for dates, default Asia/Ho_Chi_Minh"),
                     required = listOf("id"),
                 ),
@@ -573,6 +577,12 @@ object McpTools {
                 schema(
                     "id" to str("Task id"), "place" to nullable("Place name or id; null removes the location reminder"),
                     "when" to enumStr("Arrive or leave (default arrive)", "arrive", "leave"),
+                    "mode" to enumStr(
+                        "or (default): the time reminder or the place, whichever comes first, reminds that day. " +
+                            "and: only at the place inside the from–to window", "or", "and",
+                    ),
+                    "from" to str("Window start HH:mm for mode=and (default: the task's reminder time)"),
+                    "to" to str("Window end HH:mm for mode=and (default 23:59)"),
                     required = listOf("id", "place"),
                 ),
                 writes = true,
@@ -586,7 +596,11 @@ object McpTools {
                     val p = places.firstOrNull { it.id == key || it.name.equals(key, ignoreCase = true) || it.kind == key.lowercase() }
                         ?: throw ToolError("No place named \"$key\". Places: ${places.joinToString { it.name }.ifEmpty { "none yet (set them in the app)" }}")
                     val trigger = when (a.str("when") ?: "arrive") { "leave" -> com.vuhpquang.zentask.model.Place.LEAVE; else -> com.vuhpquang.zentask.model.Place.ARRIVE }
-                    ctx.actions.setLocationReminder(t.id, p.id, trigger)
+                    val mode = a.str("mode")?.lowercase()
+                    if (mode != null && mode != "or" && mode != "and") throw ToolError("mode must be or / and")
+                    val from = a.str("from")?.also { if (com.vuhpquang.zentask.tasks.PlaceWindow.minutes(it) == null) throw ToolError("from must be HH:mm") }
+                    val to = a.str("to")?.also { if (com.vuhpquang.zentask.tasks.PlaceWindow.minutes(it) == null) throw ToolError("to must be HH:mm") }
+                    ctx.actions.setLocationReminder(t.id, p.id, trigger, mode, from, to)
                 }
                 ToolResult(json(brief(ctx.store.get(EntityTypes.task, t.id)!!, ctx, zone)), changed = listOf(t.id))
             },
@@ -979,6 +993,7 @@ object McpTools {
         a.str("repeat")?.takeIf { it.isNotBlank() }?.let(::repeatRule)
         if (a.containsKey("reminders")) a.strings("reminders").forEach { triggerOf(it, if (dueGiven) due?.second ?: false else t.isAllDay) }
         a.str("end")?.let { date(it, zone) }
+        val remindFrom = a.int("remind_from")?.also { if (it != 0 && it !in 1..31 && it !in 101..107) throw ToolError("remind_from must be 1–31, 101–107 or 0") }
 
         newTitle?.let { ctx.actions.rename(t.id, it) }
         newNotes?.let { ctx.actions.setContent(t.id, it) }
@@ -987,6 +1002,7 @@ object McpTools {
         if (tags != t.tags) ctx.actions.setTags(t.id, tags)
         list?.let { ctx.actions.move(t.id, it.id) }
         applyTimeFields(a, ctx, zone, ctx.store.get(EntityTypes.task, t.id)!!)
+        remindFrom?.let { ctx.actions.setRemindFrom(t.id, it.takeIf { d -> d != 0 }) }
         return ToolResult(json(brief(ctx.store.get(EntityTypes.task, t.id)!!, ctx, zone)), changed = listOf(t.id))
     }
 

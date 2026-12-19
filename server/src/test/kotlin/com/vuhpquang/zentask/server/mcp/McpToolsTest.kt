@@ -491,4 +491,36 @@ class McpToolsTest {
         assertTrue(client.tool(token, "create_from_template", """{"template":"Trip"}""").second)
         assertTrue(obj(client.tool(token, "list_places").first)["places"]!!.jsonArray.isEmpty())
     }
+
+    @Test
+    fun setLocationReminderAcceptsModeAndWindow() = testApplication {
+        server()
+        val ai = client.loginToken("Claude Code")
+        val macToken = client.loginToken("Mac")
+        val mac = ZenStore(createSqlDriver(null), wall = { wall })
+        val engine = SyncEngine(mac, SyncApi(client, "", token = { macToken }), wall = { wall })
+        com.vuhpquang.zentask.tasks.PlaceActions(mac, wall = { wall }).create("Home", com.vuhpquang.zentask.model.Place.KIND_HOME, 10.77, 106.70)
+        assertIs<SyncStatus.Synced>(engine.syncOnce())
+        val id = obj(client.tool(ai, "create_task", """{"title":"Water plants"}""").first)["id"]!!.jsonPrimitive.content
+        val r = client.tool(ai, "set_location_reminder", """{"id":"$id","place":"Home","mode":"and","from":"18:00","to":"22:00"}""")
+        assertFalse(r.second, r.first)
+        assertIs<SyncStatus.Synced>(engine.syncOnce())
+        val t = mac.get(EntityTypes.task, id)!!
+        assertEquals("and", t.placeMode); assertEquals("18:00", t.placeFrom); assertEquals("22:00", t.placeTo)
+        assertTrue(client.tool(ai, "set_location_reminder", """{"id":"$id","place":"Home","mode":"sometimes"}""").second)
+    }
+
+    @Test
+    fun updateTaskSetsRemindFrom() = testApplication {
+        server()
+        val ai = client.loginToken("Claude Code")
+        val macToken = client.loginToken("Mac")
+        val mac = ZenStore(createSqlDriver(null), wall = { wall })
+        val engine = SyncEngine(mac, SyncApi(client, "", token = { macToken }), wall = { wall })
+        val id = obj(client.tool(ai, "create_task", """{"title":"Pay rent","due":"2027-01-25","repeat":"monthly"}""").first)["id"]!!.jsonPrimitive.content
+        assertFalse(client.tool(ai, "update_task", """{"id":"$id","remind_from":20}""").second)
+        assertIs<SyncStatus.Synced>(engine.syncOnce())
+        assertEquals(20, mac.get(EntityTypes.task, id)!!.remindFrom)
+        assertTrue(client.tool(ai, "update_task", """{"id":"$id","remind_from":40}""").second)
+    }
 }
