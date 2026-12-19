@@ -203,12 +203,12 @@ fun QuickAddCard(app: ZenApp, projectId: String?, today: Boolean, close: () -> U
                         // Priority
                         Box {
                             IconButton(onClick = { menu = "priority" }) {
-                                Icon(Icons.Filled.Flag, "Priority", tint = if (priority == 0) MaterialTheme.colorScheme.onSurfaceVariant else ZenColors.priority(priority, MaterialTheme.colorScheme.primary))
+                                Icon(Icons.Filled.Flag, "Priority", tint = if (priority == 0) MaterialTheme.colorScheme.onSurfaceVariant else Zen.priority(priority, MaterialTheme.colorScheme.primary))
                             }
                             DropdownMenu(expanded = menu == "priority", onDismissRequest = { menu = null }) {
                                 for ((label, p) in listOf("High" to 5, "Medium" to 3, "Low" to 1, "None" to 0)) {
                                     DropdownMenuItem(text = { Text(label) }, onClick = { priority = p; menu = null }, leadingIcon = {
-                                        Icon(Icons.Filled.Flag, null, tint = if (p == 0) MaterialTheme.colorScheme.onSurfaceVariant else ZenColors.priority(p, MaterialTheme.colorScheme.primary))
+                                        Icon(Icons.Filled.Flag, null, tint = if (p == 0) MaterialTheme.colorScheme.onSurfaceVariant else Zen.priority(p, MaterialTheme.colorScheme.primary))
                                     })
                                 }
                             }

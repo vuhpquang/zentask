@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import com.vuhpquang.zentask.ZenTaskCore
+import com.vuhpquang.zentask.appearance.ThemePalettes
 import com.vuhpquang.zentask.sync.SyncStatus
 import com.vuhpquang.zentask.tasks.TaskIndex
 import kotlinx.coroutines.CancellationException
@@ -60,6 +61,12 @@ class ZenApp(private val context: Context) {
     /** "system", "light" or "dark". */
     private val _themeMode = MutableStateFlow(prefs.getString("theme.mode", "system") ?: "system")
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
+
+    /** Settings → Look: the light and the dark colours (shared `ThemePalettes` ids; Graphite and Dim by default). */
+    private val _themeLight = MutableStateFlow(ThemePalettes.light(prefs.getString("theme.light", null)).id)
+    val themeLight: StateFlow<String> = _themeLight.asStateFlow()
+    private val _themeDark = MutableStateFlow(ThemePalettes.dark(prefs.getString("theme.dark", null)).id)
+    val themeDark: StateFlow<String> = _themeDark.asStateFlow()
 
     // ---- Focus timer: kept here (and in preferences) so it survives leaving the tab and a restart ----
 
@@ -218,6 +225,16 @@ class ZenApp(private val context: Context) {
     fun setThemeMode(mode: String) {
         prefs.edit().putString("theme.mode", mode).apply()
         _themeMode.value = mode
+    }
+
+    fun setThemeLight(id: String) {
+        prefs.edit().putString("theme.light", id).apply()
+        _themeLight.value = id
+    }
+
+    fun setThemeDark(id: String) {
+        prefs.edit().putString("theme.dark", id).apply()
+        _themeDark.value = id
     }
 
     private companion object {

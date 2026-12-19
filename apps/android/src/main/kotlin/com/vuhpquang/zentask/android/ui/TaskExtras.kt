@@ -93,13 +93,13 @@ fun SwipeTaskRow(app: ZenApp, task: Task, enabled: Boolean, trashed: (Task) -> U
         state = state,
         backgroundContent = {
             val toEnd = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
-            val color = if (toEnd) ZenColors.done else ZenColors.high
+            val color = if (toEnd) Zen.done else Zen.high
             Box(
                 Modifier.fillMaxSize().background(color.copy(alpha = 0.85f)).padding(horizontal = 24.dp),
                 contentAlignment = if (toEnd) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
                 if (state.dismissDirection != SwipeToDismissBoxValue.Settled) {
-                    Icon(if (toEnd) Icons.Filled.Check else Icons.Filled.Delete, if (toEnd) "Complete" else "Move to Trash", tint = Color.White)
+                    Icon(if (toEnd) Icons.Filled.Check else Icons.Filled.Delete, if (toEnd) "Complete" else "Move to Trash", tint = Zen.onAccent)
                 }
             }
         },

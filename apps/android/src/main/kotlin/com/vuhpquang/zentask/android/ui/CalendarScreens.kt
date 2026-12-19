@@ -112,7 +112,7 @@ private fun workStart(context: Context): Int = context.getSharedPreferences("zen
 /** Colour of an entry: tasks by priority (or their list, per the view options), the rest by their own colour. */
 @Composable
 fun entryColor(e: CalendarEntry): Color = when (e.kind) {
-    "task", "repeat", "checklist" -> ZenColors.hex(e.color) ?: ZenColors.priority(e.priority, ZenColors.noPriority)
+    "task", "repeat", "checklist" -> ZenColors.hex(e.color) ?: Zen.priority(e.priority, ZenColors.noPriority)
     "focus" -> ZenColors.violet
     else -> ZenColors.hex(e.color) ?: MaterialTheme.colorScheme.primary
 }
@@ -374,7 +374,7 @@ private fun TimeGrid(app: ZenApp, days: List<CalendarDay>, options: CalendarView
                         }
                         if (Instant.ofEpochMilli(d.dayStart).atZone(zone).toLocalDate() == today) {
                             val minutes = Instant.ofEpochMilli(now).atZone(zone).toLocalTime().let { it.hour * 60 + it.minute }.toFloat()
-                            Box(Modifier.offset(y = hourHeight * (minutes / 60f)).fillMaxWidth().height(2.dp).background(ZenColors.high))
+                            Box(Modifier.offset(y = hourHeight * (minutes / 60f)).fillMaxWidth().height(2.dp).background(Zen.high))
                         }
                     }
                 }

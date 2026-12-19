@@ -1,7 +1,7 @@
 ---
 name: ZenTask
 platform: macos+android
-appearance: light+dark      # plus themes: Default, Catppuccin, Dracula, Nord, Solarized, Rosé Pine
+appearance: light+dark      # a light look (Graphite default, Slate, Warm paper, Sage, Plum, Classic) + a dark look (Dim default, Ocean, Mocha, Classic); Mac also Catppuccin, Dracula, Nord, Solarized, Rosé Pine
 tokens: apps/macos/ZenTask/DesignSystem/Theme.swift; apps/macos/ZenTask/DesignSystem/Appearance.swift; apps/android/src/main/kotlin/com/vuhpquang/zentask/android/ui/Theme.kt
 design_doc: docs/superpowers/specs/2026-11-08-zentask-design.md
 dials:
@@ -30,8 +30,9 @@ things the owner uses every day — calendar, adding/editing a task, reminders, 
   Lists; one icon-only "+" FAB.
 
 Accent **#5357D6** light / **#8F92EE** dark; captions over white cards with a 1 pt edge; icons instead of text
-where an icon is clear. Themes (Catppuccin, Dracula, Nord, Solarized, Rosé Pine) re-skin accent, background and
-surface through one `Themed()` modifier.
+where an icon is clear. Colours come from the shared `ThemePalettes` (2026-12-19 palettes: less white, darker text and lines,
+deeper accent, so long sessions don't glare); the light and dark looks are picked separately. The Mac's open themes
+(Catppuccin, Dracula, Nord, Solarized, Rosé Pine) re-skin accent, background and surface through the same `Themed()` modifier.
 
 Load-bearing ideas:
 
@@ -62,8 +63,8 @@ Android `ui/Theme.kt` (`ZenColors`, Material 3 light/dark schemes).
 
 | Role | Value | Where |
 |---|---|---|
-| Accent | `#5357D6` light / `#8F92EE` dark (Default theme; light background `#F3F3F8`, rail/sidebar `#EBEBF2`); per-theme accents | `AppTheme.all`, `ZenColors.accentLight/Dark` |
-| Palette | high `#D9534F`, medium `#CC8530`, low `#4F86D6`, done `#3E9D73`, overdue `#A93D40`, secondary text `#4F5163`, border `#DEDEE8`, selected row `#EFEFFB`, rail pill `#E3E4F8` / ink `#33378F`; dark values beside each | `DesignSystem/Palette.swift`; Android `ZenColors` + `Zen` in `ui/Theme.kt` |
+| Accent | per look: Graphite `#4044BE`, Slate `#2D62C8`, Warm paper `#4747B0`, Sage `#1E7A6C`, Plum `#8A3D78`, Dim `#8D91F2`, Ocean `#5FB0F0`, Mocha `#E3967C`; Classic `#5357D6` / `#8F92EE` | `ThemePalettes`, Mac `AppTheme.all` |
+| Palette | per look in shared `appearance/ThemePalettes.kt` (window, card, sidebar, chip, line, text, secondary, rail, faint, accent, accentInk, selected, selectedRow, onAccent, high, medium, low, done, overdue). Graphite: window `#E9E9EE`, card `#FBFBFC`, text `#121219`, secondary `#3D3F50`, accent `#4044BE`; Dim: window `#1B1C22`, card `#24262E`, accent `#8D91F2` on-accent `#17171D`. `ThemePalettesTest` checks text ≥ 7:1, secondary/overdue/on-accent ≥ 4.5:1 | Mac `Palette.role` / `ActivePalette`; Android `Zen` + `LocalPalette` |
 | Brand gradient | `#5C5EE8 → #8C5CF5`, leading → trailing (icon, Focus dial) | `Theme.Habits.gradient` |
 | Block tone | light fill S×0.15≤0.14 B0.97, bar S×0.75≤0.5 B0.85, ink S≤0.7 B0.43; dark fill S×0.6≤0.45 B0.32, bar B0.75, ink S×0.25 B0.95 | `Theme.Tone.blockLight/blockDark`; Android `blockTone()` |
 | Tone (cards) | light: fill S×0.5≤0.45 B0.91, strong S×0.65≤0.58 B0.86, ink S≤0.75 B0.32; dark: fill S×0.5≤0.42 B0.34, strong S×0.6≤0.5 B0.42, ink S×0.35≤0.3 B0.96 | `Theme.Tone` + `DesignSystem/Tone.swift`; Android `tone()` |
@@ -190,6 +191,7 @@ then `adb shell cmd uimode night no|yes` and `adb exec-out screencap -p > <file>
 - Android "Not scheduled" uses pick-then-tap instead of drag and drop.
 - Fixed `.font(.system(size:))`, `.opacity(0.x)` literals and `Color.white/gray` uses remain outside `DesignSystem/` in
   views the revamp didn't touch — move to tokens when touching those views.
-- Mac priority/list colours (`Palette`) vs Android `ZenColors` are defined twice; keep them in step by hand.
+- Theme colours are shared (`ThemePalettes`); list colours offered (`Palette.colors`) and Android `ZenColors` fixed colours
+  (habit day map, flame) are still defined per platform; keep them in step by hand.
 - Mac has no editor yet for the place condition (time or place / place in hours) or a task's "Start reminding"; it
   honours them (shared planners).

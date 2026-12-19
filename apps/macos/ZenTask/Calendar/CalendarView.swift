@@ -266,7 +266,7 @@ struct WeekGrid: View {
                     Text(date.formatted(.dateTime.weekday(.abbreviated))).foregroundStyle(.secondary)
                     Text(date.formatted(.dateTime.day()))
                         .fontWeight(.semibold)
-                        .foregroundStyle(isToday ? Color.white : Color.primary)
+                        .foregroundStyle(isToday ? Palette.onAccent : Color.primary)
                         .padding(.horizontal, Theme.Space.s)
                         .padding(.vertical, Theme.Space.xxs)
                         .background(isToday ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), in: Capsule())
@@ -535,7 +535,7 @@ private struct MonthCell: View {
             HStack {
                 Text(date.formatted(.dateTime.day()))
                     .font(.callout.weight(.semibold))
-                    .foregroundStyle(cal.calendar.isDateInToday(date) ? Color.white : (inMonth ? Color.primary : Color.secondary))
+                    .foregroundStyle(cal.calendar.isDateInToday(date) ? Palette.onAccent : (inMonth ? Color.primary : Color.secondary))
                     .padding(.horizontal, Theme.Space.s)
                     .padding(.vertical, Theme.Space.xxs)
                     .background(cal.calendar.isDateInToday(date) ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), in: Capsule())
@@ -933,7 +933,7 @@ private struct MiniMonth: View {
                         Text(date.formatted(.dateTime.day()))
                             .font(.caption)
                             .frame(width: Theme.Calendar.yearCell, height: Theme.Calendar.yearCell)
-                            .foregroundStyle(cal.calendar.isDateInToday(date) ? Color.white : (inMonth ? Color.primary : Color.secondary.opacity(0.4)))
+                            .foregroundStyle(cal.calendar.isDateInToday(date) ? Palette.onAccent : (inMonth ? Color.primary : Color.secondary.opacity(0.4)))
                             .background(cal.calendar.isDateInToday(date) ? AnyShapeStyle(.tint) : (count > 0 ? AnyShapeStyle(.tint.opacity(Self.heat(count))) : AnyShapeStyle(.clear)),
                                         in: RoundedRectangle(cornerRadius: Theme.Calendar.heatRadius, style: .continuous))
                     }

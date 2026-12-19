@@ -44,7 +44,7 @@ struct MonthPicker: View {
     private func cell(_ day: Date, inMonth: Bool) -> some View {
         let selected = cal.isDate(day, inSameDayAs: selection)
         let today = cal.isDateInToday(day)
-        let text: AnyShapeStyle = selected ? AnyShapeStyle(.white) : today ? AnyShapeStyle(.tint) : inMonth ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary)
+        let text: AnyShapeStyle = selected ? AnyShapeStyle(Palette.onAccent) : today ? AnyShapeStyle(.tint) : inMonth ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary)
         return Button { pick(day) } label: {
             Text("\(cal.component(.day, from: day))")
                 .font(.body.weight(selected || today ? .semibold : .regular).monospacedDigit())

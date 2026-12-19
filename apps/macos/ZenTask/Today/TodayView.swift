@@ -168,7 +168,7 @@ struct HabitRing: View {
         ZStack {
             if done {
                 Circle().fill(Palette.done)
-                Image(systemName: "checkmark").font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(.white)
+                Image(systemName: "checkmark").font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(Palette.onAccent)
             } else {
                 Circle().strokeBorder(.tint, lineWidth: Theme.Habits.ringStrong)
             }
@@ -279,7 +279,7 @@ struct TaskRing: View {
             ZStack {
                 if done {
                     Circle().fill(Palette.priority(task.priority == 0 ? 0 : task.priority).opacity(task.priority == 0 ? 0.5 : 1))
-                    Image(systemName: "checkmark").font(.system(size: Theme.Today.ringSize * 0.5, weight: .bold)).foregroundStyle(.white)
+                    Image(systemName: "checkmark").font(.system(size: Theme.Today.ringSize * 0.5, weight: .bold)).foregroundStyle(Palette.onAccent)
                 } else {
                     Circle().strokeBorder(task.priority == 0 ? Palette.secondaryText.opacity(Theme.Opacity.field) : Palette.priority(task.priority), lineWidth: Theme.Habits.ring)
                 }

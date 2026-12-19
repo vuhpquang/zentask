@@ -70,7 +70,7 @@ struct HabitEditor: View {
                                 Text(habits.calendar.shortWeekdaySymbols[d - 1])
                                     .font(.callout.weight(.medium))
                                     .frame(width: Theme.Habits.weekdayChip, height: Theme.Habits.weekdayChip)
-                                    .foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                                    .foregroundStyle(on ? AnyShapeStyle(Palette.onAccent) : AnyShapeStyle(.primary))
                                     .background(Circle().fill(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary)))
                                     .contentShape(Circle())
                             }

@@ -76,7 +76,7 @@ enum Snapshots {
             }
             both(AnyView(HotkeySettings().frame(width: Theme.Size.settingsWidth)), size: CGSize(width: 540, height: 560), name: "settings-hotkeys", dir: dir)
             both(AnyView(SearchOverlay(open: { _, _ in }, close: {})).environment(tasks), size: CGSize(width: 600, height: 340), name: "search", dir: dir)
-            both(AnyView(AppearanceSettings().frame(width: Theme.Size.settingsWidth)), size: CGSize(width: 540, height: 420), name: "settings-appearance", dir: dir)
+            both(AnyView(AppearanceSettings().frame(width: Theme.Size.settingsWidth)), size: CGSize(width: 540, height: 1000), name: "settings-appearance", dir: dir)
             both(AnyView(GeneralSettings().frame(width: Theme.Size.settingsWidth)).environment(CalendarModel(core: model.core)), size: CGSize(width: 540, height: 760), name: "settings-general", dir: dir)
             // The whole Settings window (app-shell's SettingsShell with ZenTask's style), incl. the shared panes.
             let shellCalendar = CalendarModel(core: model.core)
@@ -88,21 +88,27 @@ enum Snapshots {
             }
             UserDefaults.standard.set(SettingsPane.general.rawValue, forKey: SettingsPane.storageKey)
             let cal0 = CalendarModel(core: model.core)
-            for themeId in ["dracula", "catppuccin", "nord"] {
-                UserDefaults.standard.set(themeId, forKey: "appearance.theme")
+            // Light render = the light look, dark render = the dark look.
+            for (lightId, darkId) in [("slate", "ocean"), ("warm", "mocha"), ("sage", "dim"), ("plum", "ocean"), ("default", "default"), ("dracula", "dracula"), ("nord", "nord")] {
+                UserDefaults.standard.set(lightId, forKey: AppTheme.lightKey)
+                UserDefaults.standard.set(darkId, forKey: AppTheme.darkKey)
+                let themeId = lightId == darkId ? lightId : "\(lightId)-\(darkId)"
                 both(AnyView(MainWindow().modifier(Themed())).environment(model).environment(tasks).environment(panel).environment(focus), size: windowSize, name: "theme-\(themeId)", dir: dir)
                 both(AnyView(SettingsView().modifier(Themed())).environment(model).environment(tasks).environment(cal0), size: CGSize(width: Theme.Size.settingsSidebar + Theme.Size.settingsWidth, height: Theme.Size.settingsHeight), name: "settings-\(themeId)", dir: dir)
             }
-            UserDefaults.standard.removeObject(forKey: "appearance.theme")
+            UserDefaults.standard.removeObject(forKey: AppTheme.lightKey)
+            UserDefaults.standard.removeObject(forKey: AppTheme.darkKey)
             NSApp.appearance = nil
             tasks.sidebar = .smart(.all)
             wait { await tasks.settle() }
             if let checklist = tasks.sections.flatMap(\.rows).first(where: { $0.checklistTotal > 0 }) ?? tasks.sections.first?.rows.first {
                 tasks.selection = checklist.task.id
                 both(AnyView(MainWindow()).environment(model).environment(tasks).environment(panel).environment(focus), size: windowSize, name: "tasks-detail", dir: dir)
-                UserDefaults.standard.set("nord", forKey: "appearance.theme")
+                UserDefaults.standard.set("nord", forKey: AppTheme.lightKey)
+                UserDefaults.standard.set("nord", forKey: AppTheme.darkKey)
                 both(AnyView(MainWindow().modifier(Themed())).environment(model).environment(tasks).environment(panel).environment(focus), size: windowSize, name: "theme-nord-selected", dir: dir)
-                UserDefaults.standard.removeObject(forKey: "appearance.theme")
+                UserDefaults.standard.removeObject(forKey: AppTheme.lightKey)
+                UserDefaults.standard.removeObject(forKey: AppTheme.darkKey)
                 NSApp.appearance = nil
                 // List grouped by list with one group folded, and the calendar panel open.
                 let cal = CalendarModel(core: model.core)

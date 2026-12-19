@@ -2,6 +2,12 @@
 
 package com.vuhpquang.zentask.android.ui
 
+import com.vuhpquang.zentask.appearance.ThemePalette
+import com.vuhpquang.zentask.appearance.ThemePalettes
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -182,7 +188,7 @@ private fun HabitLine(app: ZenApp, row: HabitRow, days: List<LocalDate>, today: 
             Text(row.habit.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             val line = if (row.doneToday) "Done today" + (if (row.stats.currentStreak > 1) " · ${row.stats.currentStreak} ${row.stats.unit} in a row" else "")
                 else row.schedule + (if (row.habit.type == Habit.TYPE_REAL) " · ${fmt(row.todayValue)}/${fmt(row.habit.goal)} ${row.habit.unit}" else "")
-            Text(line, style = MaterialTheme.typography.bodySmall, color = if (row.doneToday) ZenColors.done else Zen.secondary, maxLines = 1,
+            Text(line, style = MaterialTheme.typography.bodySmall, color = if (row.doneToday) Zen.done else Zen.secondary, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         for (d in days) {
@@ -194,7 +200,7 @@ private fun HabitLine(app: ZenApp, row: HabitRow, days: List<LocalDate>, today: 
                     Modifier.size(18.dp).clip(CircleShape)
                         .then(
                             when {
-                                done -> Modifier.background(ZenColors.done)
+                                done -> Modifier.background(Zen.done)
                                 d == today -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
                                 missed -> Modifier.border(1.5.dp, Zen.missedRing, CircleShape)
                                 else -> Modifier.border(1.5.dp, Zen.border, CircleShape)
@@ -368,6 +374,8 @@ fun SettingsScreen(app: ZenApp, close: () -> Unit) {
     val signedIn by app.signedIn.collectAsState()
     val status by app.syncStatus.collectAsState()
     val mode by app.themeMode.collectAsState()
+    val lightId by app.themeLight.collectAsState()
+    val darkId by app.themeDark.collectAsState()
     val hidden by app.hiddenTabs.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { context.getSharedPreferences("zentask", android.content.Context.MODE_PRIVATE) }
@@ -398,28 +406,38 @@ fun SettingsScreen(app: ZenApp, close: () -> Unit) {
                             FilterChip(selected = mode == key, onClick = { app.setThemeMode(key) }, label = { Text(label) })
                         }
                     }
+                    Text("Follow system switches between your light and dark colours with the phone.",
+                        style = MaterialTheme.typography.bodySmall, color = Zen.secondary)
+                    Caption("Light colours", modifier = Modifier.padding(top = 10.dp))
+                    PaletteGrid(ThemePalettes.light, lightId) { app.setThemeLight(it) }
+                    Caption("Dark colours", modifier = Modifier.padding(top = 10.dp))
+                    PaletteGrid(ThemePalettes.dark, darkId) { app.setThemeDark(it) }
                 }
                 "about" -> { UpdatesSection(app.updater); AboutSection(app.updater.currentVersion) }
                 else -> {
                     CardBox {
-                        SettingsRow(Icons.Filled.Refresh, ZenColors.accentLight, if (signedIn) "Signed in" else "Not signed in",
+                        SettingsRow(Icons.Filled.Refresh, MaterialTheme.colorScheme.primary, if (signedIn) "Signed in" else "Not signed in",
                             if (signedIn) syncText(status) else "Sign in to sync with the Mac") { page = "account" }
                     }
                     Caption("Everyday", modifier = Modifier.padding(top = 10.dp))
                     CardBox {
                         val n = remember(page) { app.core.notificationPrefs() }
-                        SettingsRow(Icons.Filled.Notifications, ZenColors.high, "Reminders",
+                        SettingsRow(Icons.Filled.Notifications, Zen.high, "Reminders",
                             listOfNotNull("Tasks".takeIf { n.tasks }, "habits".takeIf { n.habits }, "countdowns".takeIf { n.countdowns }).joinToString(", ").ifEmpty { "Off" }) { page = "reminders" }
-                        SettingsRow(Icons.Filled.CalendarMonth, ZenColors.medium, "Calendar", "Day and week views, start hour") { page = "calendar" }
+                        SettingsRow(Icons.Filled.CalendarMonth, Zen.medium, "Calendar", "Day and week views, start hour") { page = "calendar" }
                         val showOnToday = remember(page) { prefs.getBoolean(SHOW_HABITS_KEY, true) }
-                        SettingsRow(Icons.Filled.Check, ZenColors.done, "Habits", if (showOnToday) "On Today" else "Not on Today") { page = "habits" }
-                        SettingsRow(Icons.Filled.Place, ZenColors.low, "Places", "For location reminders") { app.showPlaces.value = true }
+                        SettingsRow(Icons.Filled.Check, Zen.done, "Habits", if (showOnToday) "On Today" else "Not on Today") { page = "habits" }
+                        SettingsRow(Icons.Filled.Place, Zen.low, "Places", "For location reminders") { app.showPlaces.value = true }
                     }
                     Caption("Layout and look", modifier = Modifier.padding(top = 10.dp))
                     CardBox {
-                        SettingsRow(Icons.Filled.ViewAgenda, ZenColors.low, "Bottom tabs",
+                        SettingsRow(Icons.Filled.ViewAgenda, Zen.low, "Bottom tabs",
                             com.vuhpquang.zentask.android.Area.entries.filter { it.name !in hidden || it == com.vuhpquang.zentask.android.Area.Today }.joinToString(" · ") { it.title }) { page = "tabs" }
-                        SettingsRow(Icons.Filled.Palette, ZenColors.violet, "Look", when (mode) { "light" -> "Light"; "dark" -> "Dark"; else -> "Follow system" }) { page = "look" }
+                        SettingsRow(Icons.Filled.Palette, ZenColors.violet, "Look", when (mode) {
+                            "light" -> "Light · ${ThemePalettes.light(lightId).name}"
+                            "dark" -> "Dark · ${ThemePalettes.dark(darkId).name}"
+                            else -> "Follow system · ${ThemePalettes.light(lightId).name} / ${ThemePalettes.dark(darkId).name}"
+                        }) { page = "look" }
                     }
                     Caption("App", modifier = Modifier.padding(top = 10.dp))
                     CardBox {
@@ -609,4 +627,46 @@ fun durationText(minutes: Int): String = when {
     minutes < 60 -> "${minutes}m"
     minutes % 60 == 0 -> "${minutes / 60}h"
     else -> "${minutes / 60}h ${minutes % 60}m"
+}
+
+/** Settings → Look: the palettes for one appearance, two to a row; each tile is a tiny window in its colours. */
+@Composable
+private fun PaletteGrid(palettes: List<ThemePalette>, selected: String, pick: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (pair in palettes.chunked(2)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (p in pair) PaletteTile(p, p.id == selected, Modifier.weight(1f)) { pick(p.id) }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaletteTile(p: ThemePalette, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    fun hex(s: String) = ZenColors.hex(s) ?: Color.Gray
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else Zen.border, shape)
+            .clickable(onClickLabel = "Use ${p.name}", onClick = onClick)
+            .semantics { this.selected = selected }
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Zen.border, RoundedCornerShape(8.dp))) {
+            Box(Modifier.width(14.dp).fillMaxHeight().background(hex(p.sidebar)))
+            Box(Modifier.weight(1f).fillMaxHeight().background(hex(p.window)).padding(8.dp)) {
+                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp)).background(hex(p.card)).padding(start = 8.dp), contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.size(12.dp).clip(CircleShape).background(hex(p.accent)))
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(p.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            if (selected) Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        }
+    }
 }

@@ -120,10 +120,15 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   `TasksModel.drop(_:into:)`), `TimelineBoard` (dated tasks as bars, a week back to four weeks ahead),
   `SummaryView` (sidebar "Summary": done/open by list for a period, Copy as text). The view is picked in the list
   "…" menu (`TasksModel.viewMode`). The date popover has Date | Duration tabs (start–end, all day or timed); its month grid is `DesignSystem/MonthPicker.swift` (fills the width; the graphical `DatePicker` has a fixed small size).
-  Appearance (`DesignSystem/Appearance.swift`, Settings → Appearance): System/Light/Dark plus themes (Default,
-  Catppuccin, Dracula, Nord, Solarized, Rosé Pine) stored in UserDefaults `appearance.mode`/`appearance.theme`;
-  `Themed()` on each window sets the scheme, accent (`.tint`), background and `themeColors` (rail/sidebar surface);
-  lists use `themedListBackground`.
+  Appearance (`DesignSystem/Appearance.swift`, Settings → Look): System/Light/Dark (UserDefaults `appearance.mode`) plus a
+  light look and a dark look picked separately (`appearance.lightTheme`, default `graphite`; `appearance.darkTheme`, default
+  `dim`; the old `appearance.theme` is no longer read). ZenTask's own looks come from shared `appearance/ThemePalettes.kt`
+  (light: Graphite, Slate, Warm paper, Sage, Plum; dark: Dim, Ocean, Mocha; Classic = round 4, Mac id `default`), then the
+  open themes (Catppuccin, Dracula, Nord, Solarized, Rosé Pine). `Themed()` on each window sets the scheme, accent (`.tint`),
+  background, card, text and `themeColors`, and re-identifies the tree when the looks change (Palette roles are dynamic
+  NSColors read when drawn). `Palette` roles (priority, done, overdue, secondary text, borders, rail pill, on-accent…) come
+  from the active palette (`ActivePalette`; Classic for the open themes). Text/icons on an accent or done fill use
+  `Palette.onAccent` (dark on the dark looks' light accents), never `.white`. Lists use `themedListBackground`.
   `Hotkeys/HotKeys.swift`: global hotkeys via Carbon `RegisterEventHotKey` (Quick Add ⌃⌥N by default, show/hide
   window), stored in UserDefaults `hotkey.*`; Settings → Hotkeys records them and lists the app shortcuts.
   Task list chrome (`Tasks/ListChrome.swift`): `ListHeader` (☰ sidebar, list picker popover, `SortMenu` group/sort/
@@ -141,7 +146,8 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   pages `tool:<name>`), `ui/TodayScreen.kt` (shared `TodayBoard`; prefs `zentask` `today.showHabits`; `ProgressStrip` → `ui/ProgressScreen.kt`), `ui/TasksScreen.kt` (Lists
   home = `ListsHome`: tools, smart lists, lists, tags; a list with back; quick add; detail with icon rows), `ui/OtherScreens.kt`
   (Habits rows with day dots, Settings = rows with values → pages), `ui/Components.kt` (captions, cards, rings), `ui/Theme.kt`
-  (`ZenColors`, `Zen` light/dark colours, `blockTone`). Debug builds have `DebugSeedReceiver` (sample data). Detail text fields keep drafts with the value they
+  (`ZenColors`, `Zen` = the chosen palette's colours via `LocalPalette`, `colorScheme(palette)`, `blockTone`; Settings → Look picks
+  light/dark colours, prefs `zentask` `theme.light` / `theme.dark`, widgets follow via `widgetColors`). Debug builds have `DebugSeedReceiver` (sample data). Detail text fields keep drafts with the value they
   were loaded from and write only changed fields (debounced, on stop, on leave), so synced edits aren't reverted.
   `Reminders.kt`: exact alarms from `core.plannedReminders` (armed id=fireAt kept in prefs, only changes re-armed,
   a 12 h re-plan alarm, `BootReceiver` re-arms after reboot/update), notification with a Done action; also the

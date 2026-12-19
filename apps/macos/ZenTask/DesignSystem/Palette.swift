@@ -1,8 +1,10 @@
 import AppKit
 import SwiftUI
+import ZenTaskShared
 
-/// ZenTask's colours (revamp round 4, spec 2026-12-19 §4): moderate contrast — neither bright outlines nor
-/// pastel on pastel. Each colour resolves per appearance; views use these, never hex literals.
+/// ZenTask's colours. The roles that change with the look (priority, text, borders, rail pill…) come from the shared
+/// `ThemePalettes` of the chosen light or dark theme (Classic = round 4 for the other themes) and resolve when drawn;
+/// the rest are fixed per appearance. Views use these, never hex literals.
 enum Palette {
     /// Colours offered for lists, tags, habits and countdowns (stored as #RRGGBB).
     static let colors = ["#5357D6", "#5F8FE0", "#9479E0", "#DD78A8", "#D9534F", "#E39A52", "#4FB3A6", "#9DBA4C", "#6B7280"]
@@ -13,29 +15,42 @@ enum Palette {
         return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? d : l })
     }
 
-    static let high = dynamic("#D9534F", "#F07A76")
-    static let medium = dynamic("#CC8530", "#E8A65A")
-    static let low = dynamic("#4F86D6", "#7DA8EE")
-    static let done = dynamic("#3E9D73", "#4FB386")
+    /// A role of the chosen look's palette, resolved when drawn.
+    static func role(_ key: KeyPath<ThemePalette, String>) -> Color {
+        let name = ActivePalette.roleName(key)
+        return Color(nsColor: NSColor(name: nil) { appearance in
+            let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            return ActivePalette.color(name, dark: dark)
+        })
+    }
+
+    static let high = role(\.high)
+    static let medium = role(\.medium)
+    static let low = role(\.low)
+    static let done = role(\.done)
     /// Overdue dates and the Overdue caption.
-    static let overdue = dynamic("#A93D40", "#E8888A")
-    /// Secondary text on the background and on cards: darker than `.secondary` in light, so it reads for long.
-    static let secondaryText = dynamic("#4F5163", "#A9AABB")
+    static let overdue = role(\.overdue)
+    /// Secondary text on the background and on cards: darker than `.secondary`, so it reads for long.
+    static let secondaryText = role(\.secondary)
     /// Captions above cards ("SCHEDULE", "ANY TIME").
-    static let caption = dynamic("#4F5163", "#9FA0B2")
+    static let caption = role(\.secondary)
     /// Card edge and dividers inside cards.
-    static let border = dynamic("#DEDEE8", "#34343F")
-    /// White cards on the background (the theme may override through `.background`).
-    static let card = dynamic("#FFFFFF", "#1F1F26")
+    static let border = role(\.line)
+    /// Cards on the background (the theme may override through `.background`).
+    static let card = role(\.card)
     /// Selected row inside a card.
-    static let selectedRow = dynamic("#EFEFFB", "#2A2B45")
+    static let selectedRow = role(\.selectedRow)
     /// Accent-tinted pill behind the selected rail item, and its ink.
-    static let railSelected = dynamic("#E3E4F8", "#2B2D52")
-    static let railSelectedInk = dynamic("#33378F", "#C9CAF7")
+    static let railSelected = role(\.selected)
+    static let railSelectedInk = role(\.accentInk)
     /// Rail icons and labels that aren't selected.
-    static let railInk = dynamic("#4A4C5E", "#B4B5C6")
+    static let railInk = role(\.rail)
+    /// Text and icons on an accent fill (add buttons): white, or dark on a dark look's light accent.
+    static let onAccent = role(\.onAccent)
+    /// Placeholder text and decorative marks.
+    static let faint = role(\.faint)
     /// Week dots and month-map days: done, missed.
-    static let doneFill = dynamic("#3E9D73", "#3E9D73")
+    static let doneFill = role(\.done)
     static let missedRing = dynamic("#DDAAAC", "#8A4F52")
     static let doneDay = dynamic("#DDF0E5", "#21402F")
     static let missedDay = dynamic("#F7E6E6", "#46282A")
@@ -48,7 +63,7 @@ enum Palette {
     static let flameInk = dynamic("#B8641E", "#F3B57A")
     static let flameWash = dynamic("#FBE9D6", "#4A3018")
     /// Empty day dots and the goal picker's track.
-    static let track = dynamic("#EBEBF2", "#2C2C36")
+    static let track = role(\.chip)
 
     static func priority(_ p: Int32) -> Color {
         switch p {
@@ -57,5 +72,40 @@ enum Palette {
         case 1: low
         default: Color.secondary
         }
+    }
+}
+
+/// The palette of the chosen look, per appearance: a palette theme's own, Classic (round 4) for the other themes.
+enum ActivePalette {
+    /// Every palette's colours by "id|dark|role", made once and never written after, so any thread may read them.
+    private static let colours: [String: NSColor] = {
+        let shared = ThemePalettes.shared
+        let keys: [KeyPath<ThemePalette, String>] = [
+            \.window, \.card, \.sidebar, \.chip, \.line, \.text, \.secondary, \.rail, \.faint, \.accent, \.accentInk,
+            \.selected, \.selectedRow, \.onAccent, \.high, \.medium, \.low, \.done, \.overdue,
+        ]
+        var out: [String: NSColor] = [:]
+        for p in shared.light + shared.dark {
+            for key in keys {
+                out[cacheKey(p.id, p.isDark, roleName(key))] = NSColor(Color(hex: p[keyPath: key]) ?? .gray)
+            }
+        }
+        return out
+    }()
+
+    private static let ids: Set<String> = Set((ThemePalettes.shared.light + ThemePalettes.shared.dark).map(\.id))
+
+    static func roleName(_ key: KeyPath<ThemePalette, String>) -> String { String(describing: key) }
+
+    private static func cacheKey(_ id: String, _ dark: Bool, _ role: String) -> String { "\(id)|\(dark)|\(role)" }
+
+    /// The palette id in use for this appearance (Classic for themes without one).
+    static func paletteId(dark: Bool) -> String {
+        guard let id = AppTheme.active(dark ? .dark : .light).paletteId, ids.contains(id) else { return ThemePalettes.shared.CLASSIC }
+        return id
+    }
+
+    static func color(_ role: String, dark: Bool) -> NSColor {
+        colours[cacheKey(paletteId(dark: dark), dark, role)] ?? .gray
     }
 }

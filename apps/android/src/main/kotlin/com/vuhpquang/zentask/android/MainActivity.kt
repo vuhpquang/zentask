@@ -56,7 +56,9 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) handle(intent)
         setContent {
             val mode by zen.themeMode.collectAsState()
-            ZenTaskTheme(mode) { ZenTaskRoot(zen) }
+            val lightId by zen.themeLight.collectAsState()
+            val darkId by zen.themeDark.collectAsState()
+            ZenTaskTheme(mode, lightId, darkId) { ZenTaskRoot(zen) }
         }
     }
 

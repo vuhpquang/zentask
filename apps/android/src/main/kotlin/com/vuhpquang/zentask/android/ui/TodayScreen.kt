@@ -206,7 +206,7 @@ private fun Schedule(app: ZenApp, board: TodayBoard, openTask: (String) -> Unit)
 @Composable
 private fun ScheduleLine(app: ZenApp, item: ScheduleItem, openTask: (String) -> Unit) {
     val task = item.row?.task
-    val bar = task?.takeIf { it.priority > 0 }?.let { ZenColors.priority(it.priority, MaterialTheme.colorScheme.primary) }
+    val bar = task?.takeIf { it.priority > 0 }?.let { Zen.priority(it.priority, MaterialTheme.colorScheme.primary) }
         ?: ZenColors.hex(item.color) ?: MaterialTheme.colorScheme.primary
     val meta = when {
         item.row != null -> item.row!!.projectName.takeIf { it != "Inbox" }.orEmpty()
@@ -308,7 +308,7 @@ private fun PickForToday(app: ZenApp, board: TodayBoard, openTask: (String) -> U
 @Composable
 private fun DoneToday(app: ZenApp, board: TodayBoard, openTask: (String) -> Unit) {
     Column(Modifier.padding(top = 8.dp)) {
-        Caption(if (board.doneToday.isEmpty()) "Done today" else "Done today · ${board.doneToday.size}", color = if (board.doneToday.isEmpty()) Zen.secondary else ZenColors.done)
+        Caption(if (board.doneToday.isEmpty()) "Done today" else "Done today · ${board.doneToday.size}", color = if (board.doneToday.isEmpty()) Zen.secondary else Zen.done)
         CardBox {
             if (board.doneToday.isEmpty()) CardRow { Text("Nothing yet. Finish one to keep your streak", color = Zen.secondary) }
             for (task in board.doneToday.take(6)) {

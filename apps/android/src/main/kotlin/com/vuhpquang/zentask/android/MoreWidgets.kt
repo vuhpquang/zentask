@@ -36,8 +36,7 @@ import androidx.glance.material3.ColorProviders
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import com.vuhpquang.zentask.android.ui.dark
-import com.vuhpquang.zentask.android.ui.light
+import com.vuhpquang.zentask.android.ui.widgetColors
 
 private data class HabitItem(val id: String, val name: String, val done: Boolean, val detail: String)
 
@@ -49,7 +48,7 @@ class HabitsWidget : GlanceAppWidget() {
         provideContent {
             val revision by zen.revision.collectAsState()
             val rows by produceState(first, revision) { value = load(context) }
-            GlanceTheme(colors = ColorProviders(light = light, dark = dark)) { Content(rows) }
+            GlanceTheme(colors = widgetColors(zen)) { Content(rows) }
         }
     }
 
@@ -117,7 +116,7 @@ class CountdownWidget : GlanceAppWidget() {
         provideContent {
             val revision by zen.revision.collectAsState()
             val rows by produceState(first, revision) { value = load(context) }
-            GlanceTheme(colors = ColorProviders(light = light, dark = dark)) { Content(rows) }
+            GlanceTheme(colors = widgetColors(zen)) { Content(rows) }
         }
     }
 

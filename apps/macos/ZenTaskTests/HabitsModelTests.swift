@@ -218,14 +218,21 @@ final class HabitsModelTests: XCTestCase {
     }
 
     func testThemesResolveTheirScheme() {
-        let dracula = AppTheme.named("dracula")
-        XCTAssertEqual(dracula.forcedScheme(.light), .light, "Alucard is Dracula's light look")
-        XCTAssertNil(dracula.forcedScheme(.system))
-        let cat = AppTheme.named("catppuccin")
-        XCTAssertNil(cat.forcedScheme(.system))
-        XCTAssertEqual(cat.forcedScheme(.light), .light)
-        XCTAssertNotEqual(cat.colors(.light), cat.colors(.dark))
-        XCTAssertEqual(AppTheme.named("nope").id, "default")
+        XCTAssertNil(AppTheme.forcedScheme(.system))
+        XCTAssertEqual(AppTheme.forcedScheme(.light), .light)
+        XCTAssertEqual(AppTheme.forcedScheme(.dark), .dark)
+        // Defaults: Graphite in light, Dim in dark; unknown ids fall back to them, and a light-only look can't be dark.
+        XCTAssertEqual(AppTheme.look(.light, lightId: nil, darkId: nil).paletteId, "graphite")
+        XCTAssertEqual(AppTheme.look(.dark, lightId: nil, darkId: nil).paletteId, "dim")
+        XCTAssertEqual(AppTheme.look(.light, lightId: "nope", darkId: nil).paletteId, "graphite")
+        XCTAssertEqual(AppTheme.look(.dark, lightId: nil, darkId: "slate").paletteId, "dim")
+        XCTAssertEqual(AppTheme.look(.dark, lightId: "slate", darkId: "mocha").paletteId, "mocha")
+        XCTAssertEqual(AppTheme.look(.light, lightId: "default", darkId: nil).paletteId, "classic", "Classic keeps round 4")
+        XCTAssertNil(AppTheme.look(.light, lightId: "nord", darkId: nil).paletteId)
+        let cat = AppTheme.named("catppuccin")!
+        XCTAssertNotEqual(cat.light, cat.dark)
+        XCTAssertEqual(AppTheme.lightThemes.prefix(5).map(\.id), ["graphite", "slate", "warm", "sage", "plum"])
+        XCTAssertEqual(AppTheme.darkThemes.prefix(3).map(\.id), ["dim", "ocean", "mocha"])
         XCTAssertEqual(Set(AppTheme.all.map(\.id)).count, AppTheme.all.count)
     }
 }

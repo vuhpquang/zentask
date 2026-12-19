@@ -85,7 +85,7 @@ struct CalendarSideBar: View {
                         VStack(spacing: 0) {
                             Text("\(c.component(.day, from: date))")
                                 .font(.callout.weight(isToday ? .bold : .regular).monospacedDigit())
-                                .foregroundStyle(isToday ? AnyShapeStyle(.white) : inMonth ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+                                .foregroundStyle(isToday ? AnyShapeStyle(Palette.onAccent) : inMonth ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
                                 .frame(width: Theme.Calendar.miniDay, height: Theme.Calendar.miniDay)
                                 .background(Circle().fill(isToday ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear)))
                             if let lunar = cal.lunar(date) {

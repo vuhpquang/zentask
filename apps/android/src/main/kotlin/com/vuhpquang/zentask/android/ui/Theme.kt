@@ -1,13 +1,20 @@
 package com.vuhpquang.zentask.android.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import com.vuhpquang.zentask.appearance.ThemePalette
+import com.vuhpquang.zentask.appearance.ThemePalettes
 
 /** ZenTask's own palette (revamp round 4, spec 2026-12-19 §4): moderate contrast, accent #5357D6 / #8F92EE. */
 object ZenColors {
@@ -58,58 +65,94 @@ object ZenColors {
     }
 }
 
-/** Colours that depend on light/dark, read from the theme's background. */
+/** The palette of the look in use (Settings → Look), provided by [ZenTaskTheme]. */
+val LocalPalette = staticCompositionLocalOf { ThemePalettes.graphite }
+
+private fun c(hex: String): Color = ZenColors.hex(hex) ?: Color.Gray
+
+/** Colours that depend on the chosen look (light/dark and its palette). */
 object Zen {
-    val dark: Boolean @Composable get() = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val secondary: Color @Composable get() = if (dark) ZenColors.secondaryDark else ZenColors.secondaryLight
-    val border: Color @Composable get() = if (dark) ZenColors.borderDark else ZenColors.borderLight
-    val selected: Color @Composable get() = if (dark) ZenColors.selectedDark else ZenColors.selectedLight
-    val overdue: Color @Composable get() = if (dark) ZenColors.overdueDark else ZenColors.overdueLight
+    private val p: ThemePalette @Composable get() = LocalPalette.current
+    val dark: Boolean @Composable get() = p.isDark
+    val secondary: Color @Composable get() = c(p.secondary)
+    val border: Color @Composable get() = c(p.line)
+    val selected: Color @Composable get() = c(p.selectedRow)
+    val overdue: Color @Composable get() = c(p.overdue)
+    val high: Color @Composable get() = c(p.high)
+    val medium: Color @Composable get() = c(p.medium)
+    val low: Color @Composable get() = c(p.low)
+    val done: Color @Composable get() = c(p.done)
+    /** Text and icons on an accent (or done) fill: white, or dark on a dark look's light accent. */
+    val onAccent: Color @Composable get() = c(p.onAccent)
+    /** Quiet fills on a card: empty day dots, tracks. */
+    val chip: Color @Composable get() = c(p.chip)
     val doneDay: Color @Composable get() = if (dark) ZenColors.doneDayDark else ZenColors.doneDayLight
     val doneDayInk: Color @Composable get() = if (dark) ZenColors.doneDayInkDark else ZenColors.doneDayInkLight
     val missedDay: Color @Composable get() = if (dark) ZenColors.missedDayDark else ZenColors.missedDayLight
     val missedDayInk: Color @Composable get() = if (dark) ZenColors.missedDayInkDark else ZenColors.missedDayInkLight
     val missedRing: Color @Composable get() = if (dark) ZenColors.missedRingDark else ZenColors.missedRingLight
+
+    @Composable
+    fun priority(priority: Int, fallback: Color): Color = when (priority) {
+        5 -> high
+        3 -> medium
+        1 -> low
+        else -> fallback
+    }
 }
 
-internal val light = lightColorScheme(
-    primary = ZenColors.accentLight,
-    secondary = ZenColors.violet,
-    tertiary = Color(0xFF2E9E88),
-    background = Color(0xFFF3F3F8),
-    surface = Color(0xFFF3F3F8),
-    surfaceContainer = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFFFFFF),
-    surfaceContainerHigh = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFE3E4F8),
-    onSecondaryContainer = Color(0xFF33378F),
-    onSurfaceVariant = ZenColors.secondaryLight,
-    outlineVariant = ZenColors.borderLight,
-)
+/** A Material scheme from a shared palette: background = window, containers = cards, outline = lines. */
+fun colorScheme(p: ThemePalette): ColorScheme {
+    val accent = c(p.accent)
+    val base = if (p.isDark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = accent,
+        onPrimary = c(p.onAccent),
+        primaryContainer = c(p.selected),
+        onPrimaryContainer = c(p.accentInk),
+        secondary = c(p.accentInk),
+        tertiary = c(p.done),
+        background = c(p.window),
+        onBackground = c(p.text),
+        surface = c(p.window),
+        onSurface = c(p.text),
+        surfaceVariant = c(p.chip),
+        onSurfaceVariant = c(p.secondary),
+        surfaceContainerLowest = c(p.card),
+        surfaceContainerLow = c(p.card),
+        surfaceContainer = c(p.card),
+        surfaceContainerHigh = c(p.card),
+        surfaceContainerHighest = c(p.chip),
+        secondaryContainer = c(p.selected),
+        onSecondaryContainer = c(p.accentInk),
+        outline = c(p.faint),
+        outlineVariant = c(p.line),
+        error = c(p.high),
+    )
+}
 
-internal val dark = darkColorScheme(
-    primary = ZenColors.accentDark,
-    secondary = Color(0xFFB59CFF),
-    tertiary = Color(0xFF5CC8B0),
-    background = Color(0xFF121218),
-    surface = Color(0xFF121218),
-    surfaceContainer = Color(0xFF1F1F26),
-    surfaceContainerLow = Color(0xFF1F1F26),
-    surfaceContainerHigh = Color(0xFF24242C),
-    secondaryContainer = Color(0xFF2B2D52),
-    onSecondaryContainer = Color(0xFFC9CAF7),
-    onSurfaceVariant = ZenColors.secondaryDark,
-    outlineVariant = ZenColors.borderDark,
-)
+/** Widgets follow the chosen looks too (light and dark; the launcher picks by the system's mode). */
+@Composable
+fun widgetColors(zen: com.vuhpquang.zentask.android.ZenApp): androidx.glance.color.ColorProviders {
+    val lightId by zen.themeLight.collectAsState()
+    val darkId by zen.themeDark.collectAsState()
+    return androidx.glance.material3.ColorProviders(
+        light = colorScheme(ThemePalettes.light(lightId)),
+        dark = colorScheme(ThemePalettes.dark(darkId)),
+    )
+}
 
 @Composable
-fun ZenTaskTheme(mode: String, content: @Composable () -> Unit) {
+fun ZenTaskTheme(mode: String, lightId: String?, darkId: String?, content: @Composable () -> Unit) {
     val darkMode = when (mode) {
         "light" -> false
         "dark" -> true
         else -> isSystemInDarkTheme()
     }
-    MaterialTheme(colorScheme = if (darkMode) dark else light, content = content)
+    val palette = if (darkMode) ThemePalettes.dark(darkId) else ThemePalettes.light(lightId)
+    CompositionLocalProvider(LocalPalette provides palette) {
+        MaterialTheme(colorScheme = colorScheme(palette), content = content)
+    }
 }
 
 /**

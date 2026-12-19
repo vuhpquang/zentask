@@ -60,9 +60,9 @@ fun CardBox(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -
 fun HabitRing(done: Boolean, size: Dp, modifier: Modifier = Modifier) {
     Box(
         modifier.size(size).clip(CircleShape)
-            .then(if (done) Modifier.background(ZenColors.done) else Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)),
+            .then(if (done) Modifier.background(Zen.done) else Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)),
         contentAlignment = Alignment.Center,
-    ) { if (done) Icon(Icons.Filled.Check, "Done", tint = Color.White, modifier = Modifier.size(size * 0.5f)) }
+    ) { if (done) Icon(Icons.Filled.Check, "Done", tint = Zen.onAccent, modifier = Modifier.size(size * 0.5f)) }
 }
 
 /** One line in a card: [leading], text, [trailing]; at least 48 dp tall. */
@@ -87,7 +87,7 @@ fun ColorBar(color: Color, height: Dp = 20.dp) {
 @Composable
 fun AddFab(label: String, onClick: () -> Unit) {
     FloatingActionButton(onClick = onClick, shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.primary) {
-        Icon(Icons.Filled.Add, label, tint = Color.White)
+        Icon(Icons.Filled.Add, label, tint = Zen.onAccent)
     }
 }
 

@@ -140,10 +140,10 @@ private struct RailItem: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// The default theme uses its own pill colours; other themes tint with their accent.
-    private var isDefaultTheme: Bool { (UserDefaults.standard.string(forKey: "appearance.theme") ?? "default") == "default" }
-    private var railPill: Color { isDefaultTheme ? Palette.railSelected : themeColors.accent.opacity(Theme.Opacity.pill) }
-    private var railInk: Color { isDefaultTheme ? Palette.railSelectedInk : themeColors.accent }
+    /// ZenTask's own looks (palette themes, Classic) use their palette's pill colours; other themes tint with their accent.
+    private var hasPalette: Bool { themeColors.paletteId != nil }
+    private var railPill: Color { hasPalette ? Palette.railSelected : themeColors.accent.opacity(Theme.Opacity.pill) }
+    private var railInk: Color { hasPalette ? Palette.railSelectedInk : themeColors.accent }
 }
 
 /// A tool (or the sync warning): icon only, with a tooltip.

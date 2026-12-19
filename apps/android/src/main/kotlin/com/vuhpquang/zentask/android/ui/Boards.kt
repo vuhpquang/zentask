@@ -86,7 +86,7 @@ private fun BoardTaskRow(app: ZenApp, index: TaskIndex?, row: TaskRow, open: (St
                 val day = index?.let { app.core.taskDayMillis(it, task) }
                 if (day != null) {
                     Text(dateText(day, task), style = MaterialTheme.typography.labelSmall,
-                        color = if (row.overdue) ZenColors.high else MaterialTheme.colorScheme.onSurfaceVariant)
+                        color = if (row.overdue) Zen.high else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

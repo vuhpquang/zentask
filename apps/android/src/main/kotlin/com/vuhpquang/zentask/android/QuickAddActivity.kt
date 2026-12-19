@@ -27,7 +27,9 @@ class QuickAddActivity : ComponentActivity() {
         val today = intent.getStringExtra(EXTRA_TODAY) != null || intent.getBooleanExtra(EXTRA_TODAY, false)
         setContent {
             val mode by zen.themeMode.collectAsState()
-            ZenTaskTheme(mode) {
+            val lightId by zen.themeLight.collectAsState()
+            val darkId by zen.themeDark.collectAsState()
+            ZenTaskTheme(mode, lightId, darkId) {
                 QuickAddCard(zen, projectId, today, close = { finish() }, expand = { text ->
                     zen.quickAddText.value = text
                     startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_QUICK_ADD, "1")

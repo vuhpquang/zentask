@@ -601,7 +601,7 @@ fun PlanDayDialog(app: ZenApp, index: TaskIndex, close: () -> Unit) {
                                 Text(row.task.title.ifEmpty { "Untitled" }, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 val day = app.core.taskDayMillis(index, row.task)
                                 if (day != null) Text(dateText(day, row.task), style = MaterialTheme.typography.labelSmall,
-                                    color = if (row.overdue) ZenColors.high else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    color = if (row.overdue) Zen.high else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -620,7 +620,7 @@ fun PlanDayDialog(app: ZenApp, index: TaskIndex, close: () -> Unit) {
 @Composable
 fun CheckCircleButton(task: Task, onToggle: () -> Unit) {
     val wontDo = task.status == TaskStatus.WONT_DO
-    val color = if (wontDo) MaterialTheme.colorScheme.outline else ZenColors.priority(task.priority, MaterialTheme.colorScheme.outline)
+    val color = if (wontDo) MaterialTheme.colorScheme.outline else Zen.priority(task.priority, MaterialTheme.colorScheme.outline)
     // Ticking shows the check first, then completes (the row leaves the list a moment later).
     var ticked by remember(task.id, task.isDone) { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -640,8 +640,8 @@ fun CheckCircleButton(task: Task, onToggle: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.animation.AnimatedVisibility(done, enter = androidx.compose.animation.scaleIn() + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
-            if (wontDo) Icon(Icons.Filled.Close, "Won't do", tint = Color.White, modifier = Modifier.size(16.dp))
-            else Icon(Icons.Filled.Check, "Done", tint = Color.White, modifier = Modifier.size(16.dp))
+            if (wontDo) Icon(Icons.Filled.Close, "Won't do", tint = Zen.onAccent, modifier = Modifier.size(16.dp))
+            else Icon(Icons.Filled.Check, "Done", tint = Zen.onAccent, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -836,12 +836,12 @@ fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
                     }
                 }
                 Box {
-                    val pc = ZenColors.priority(task.priority, Zen.secondary)
+                    val pc = Zen.priority(task.priority, Zen.secondary)
                     DetailRow(if (task.priority > 0) Icons.Filled.Flag else Icons.Outlined.Flag, if (task.priority > 0) priorityTitle(task.priority) else "No priority",
                         onClick = { picking = "priority" }, placeholder = task.priority == 0, tint = pc.takeIf { task.priority > 0 }, iconTint = pc, bold = task.priority > 0)
                     DropdownMenu(expanded = picking == "priority", onDismissRequest = { picking = null }) {
                         for ((p, name) in listOf(5 to "High", 3 to "Medium", 1 to "Low", 0 to "None")) {
-                            DropdownMenuItem(text = { Text(name) }, leadingIcon = { Icon(Icons.Filled.Flag, null, tint = ZenColors.priority(p, MaterialTheme.colorScheme.outline)) },
+                            DropdownMenuItem(text = { Text(name) }, leadingIcon = { Icon(Icons.Filled.Flag, null, tint = Zen.priority(p, MaterialTheme.colorScheme.outline)) },
                                 onClick = { app.core.actions.setPriority(task.id, p); picking = null })
                         }
                     }

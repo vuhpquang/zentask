@@ -155,7 +155,7 @@ struct DailyGoal: View {
                     Button { tasks.setDailyGoal(n) } label: {
                         Text("\(n)")
                             .font(.callout.weight(on ? .semibold : .regular))
-                            .foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(Palette.secondaryText))
+                            .foregroundStyle(on ? AnyShapeStyle(Palette.onAccent) : AnyShapeStyle(Palette.secondaryText))
                             .frame(maxWidth: .infinity, minHeight: Theme.Progress.pickerHeight)
                             .background(on ? AnyShapeStyle(Palette.done) : AnyShapeStyle(.clear), in: Capsule())
                             .contentShape(Capsule())
@@ -180,7 +180,7 @@ struct GoalRing: View {
         ZStack {
             if done >= goal {
                 Circle().fill(Palette.done)
-                Image(systemName: "checkmark").font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(.white)
+                Image(systemName: "checkmark").font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(Palette.onAccent)
             } else {
                 Circle().strokeBorder(Palette.track, lineWidth: Theme.Progress.ringWidth)
                 Circle().trim(from: 0, to: CGFloat(done) / CGFloat(max(goal, 1)))

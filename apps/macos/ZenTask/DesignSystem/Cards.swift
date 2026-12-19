@@ -48,7 +48,7 @@ struct AddButton: View {
         Button(action: action) {
             Image(systemName: "plus")
                 .font(.system(size: Theme.AddButton.icon, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Palette.onAccent)
                 .frame(width: Theme.AddButton.size, height: Theme.AddButton.size)
                 .background(.tint, in: RoundedRectangle(cornerRadius: Theme.AddButton.radius, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: Theme.AddButton.radius, style: .continuous))

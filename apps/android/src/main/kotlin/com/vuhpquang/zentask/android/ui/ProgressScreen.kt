@@ -63,12 +63,10 @@ private val flameInkLight = Color(0xFFB8641E)
 private val flameInkDark = Color(0xFFF3B57A)
 private val flameWashLight = Color(0xFFFBE9D6)
 private val flameWashDark = Color(0xFF4A3018)
-private val trackLight = Color(0xFFEBEBF2)
-private val trackDark = Color(0xFF2C2C36)
 
 private val flameInk: Color @Composable get() = if (Zen.dark) flameInkDark else flameInkLight
 private val flameWash: Color @Composable get() = if (Zen.dark) flameWashDark else flameWashLight
-private val track: Color @Composable get() = if (Zen.dark) trackDark else trackLight
+private val track: Color @Composable get() = Zen.chip
 
 /** The slim strip on Today: streak, this week's days, today's goal ring. Tap = Progress. */
 @Composable
@@ -108,12 +106,12 @@ private fun WeekDot(d: ProgressDay, size: Dp) {
 @Composable
 private fun GoalRing(done: Int, goal: Int, size: Dp) {
     if (done >= goal) {
-        Box(Modifier.size(size).clip(CircleShape).background(ZenColors.done), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Check, "Goal reached", tint = Color.White, modifier = Modifier.size(size * 0.55f))
+        Box(Modifier.size(size).clip(CircleShape).background(Zen.done), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.Check, "Goal reached", tint = Zen.onAccent, modifier = Modifier.size(size * 0.55f))
         }
     } else {
         androidx.compose.material3.CircularProgressIndicator(
-            progress = { done.toFloat() / goal.coerceAtLeast(1) }, modifier = Modifier.size(size), color = ZenColors.done, trackColor = track,
+            progress = { done.toFloat() / goal.coerceAtLeast(1) }, modifier = Modifier.size(size), color = Zen.done, trackColor = track,
             strokeWidth = 4.dp, strokeCap = StrokeCap.Round,
         )
     }
@@ -178,7 +176,7 @@ fun ProgressScreen(app: ZenApp, close: () -> Unit) {
                         Column {
                             Text("${p.doneToday} of ${p.goal} done today", fontWeight = FontWeight.SemiBold)
                             Text(if (p.goalMet) "Goal reached" else "${p.goal - p.doneToday} more to keep your streak",
-                                style = MaterialTheme.typography.bodySmall, color = if (p.goalMet) ZenColors.done else Zen.secondary)
+                                style = MaterialTheme.typography.bodySmall, color = if (p.goalMet) Zen.done else Zen.secondary)
                         }
                     }
                     Text("Tasks to finish each day", style = MaterialTheme.typography.bodySmall, color = Zen.secondary)
@@ -186,10 +184,10 @@ fun ProgressScreen(app: ZenApp, close: () -> Unit) {
                         for (n in DailyProgress.GOALS) {
                             val on = n == p.goal
                             Box(
-                                Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) ZenColors.done else Color.Transparent)
+                                Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Zen.done else Color.Transparent)
                                     .clickable { app.core.setDailyGoal(n); goalVersion++ },
                                 contentAlignment = Alignment.Center,
-                            ) { Text("$n", fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) Color.White else Zen.secondary) }
+                            ) { Text("$n", fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) Zen.onAccent else Zen.secondary) }
                         }
                     }
                 }
@@ -245,7 +243,7 @@ private fun MonthGrid(p: DailyProgress, month: LocalDate) {
                                 Text("${d.stamp % 100}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
                                     color = if (d.future) Zen.secondary.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurface)
                                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    repeat(minOf(d.done, 3)) { Box(Modifier.size(4.dp).clip(CircleShape).background(ZenColors.done)) }
+                                    repeat(minOf(d.done, 3)) { Box(Modifier.size(4.dp).clip(CircleShape).background(Zen.done)) }
                                 }
                             }
                         }
@@ -263,7 +261,7 @@ private fun Bars(days: List<ProgressDay>, height: Dp) {
         for (d in days) {
             Box(
                 Modifier.weight(1f).height(if (d.done > 0) maxOf(6.dp, height * (d.done.toFloat() / top)) else 2.dp)
-                    .clip(RoundedCornerShape(2.dp)).background(if (d.done > 0) ZenColors.done else if (d.future) track else Zen.border),
+                    .clip(RoundedCornerShape(2.dp)).background(if (d.done > 0) Zen.done else if (d.future) track else Zen.border),
             )
         }
     }

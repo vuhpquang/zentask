@@ -37,9 +37,8 @@ import androidx.glance.material3.ColorProviders
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import com.vuhpquang.zentask.android.ui.dark
 import com.vuhpquang.zentask.android.ui.dateText
-import com.vuhpquang.zentask.android.ui.light
+import com.vuhpquang.zentask.android.ui.widgetColors
 import com.vuhpquang.zentask.tasks.SmartList
 import com.vuhpquang.zentask.tasks.TaskFilter
 import com.vuhpquang.zentask.tasks.isOpen
@@ -59,7 +58,7 @@ open class TodayWidget(private val list: SmartList = SmartList.TODAY, private va
             // The session stays alive between updates: reload on every data change, not just once.
             val revision by zen.revision.collectAsState()
             val rows by produceState(first, revision) { value = load(context) }
-            GlanceTheme(colors = ColorProviders(light = light, dark = dark)) { Content(rows) }
+            GlanceTheme(colors = widgetColors(zen)) { Content(rows) }
         }
     }
 
