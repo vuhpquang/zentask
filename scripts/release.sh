@@ -101,15 +101,15 @@ rm -f "$ZIP"
 ditto -c -k --keepParent "$APP" "$ZIP"
 echo "    signed by release certificate, arm64, $ZIP sha256 $(shasum -a 256 "$ZIP" | awk '{print $1}')"
 
-# Android phone + Wear OS APKs ride along on the same GitHub release (download on the phone to install,
-# setup-guide §7–8). Only where an Android SDK is installed; the Mac release doesn't depend on it.
+# The Android phone APK rides along on the same GitHub release (download on the phone to install, setup-guide §7).
+# Only where an Android SDK is installed; the Mac release doesn't depend on it. The Wear OS app has its own
+# version line and release: scripts/release-wear.sh (tags wear-vX.Y.Z).
 APKS=()
 if [[ -n "${ANDROID_HOME:-}" || -f local.properties ]]; then
-    step "Building Android APKs"
-    ./gradlew -q :android:assembleRelease :wear:assembleRelease || die "Android build failed"
+    step "Building the Android APK"
+    ./gradlew -q :android:assembleRelease || die "Android build failed"
     cp apps/android/build/outputs/apk/release/android-release.apk "build/ZenTask-$VERSION-android.apk"
-    cp apps/wear/build/outputs/apk/release/wear-release.apk "build/ZenTask-$VERSION-wear.apk"
-    APKS=("build/ZenTask-$VERSION-android.apk" "build/ZenTask-$VERSION-wear.apk")
+    APKS=("build/ZenTask-$VERSION-android.apk")
 fi
 
 # Replaces the copy in /Applications with the build. Used by a real release and by a preview

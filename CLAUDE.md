@@ -21,7 +21,8 @@ scripts/build-shared.sh [debug|release]         # → shared/build/XCFrameworks/
 scripts/build-mac.sh [Debug|Release]            # xcodegen + xcodebuild → build/ZenTask.app (ad-hoc signed)
 (cd apps/macos && xcodegen generate && xcodebuild test -scheme ZenTask \
     -destination 'platform=macOS,arch=arm64' -derivedDataPath ../../build/DerivedData)
-INSTALL=1 scripts/release.sh X.Y.Z [notes.md]   # bump, test, build, sign, verify, tag, push, GitHub release (+ Android/Wear APKs), install
+INSTALL=1 scripts/release.sh X.Y.Z [notes.md]   # bump, test, build, sign, verify, tag, push, GitHub release (+ Android APK), install
+scripts/release-wear.sh X.Y.Z notes.md          # the Wear OS app (own version, tag wear-vX.Y.Z, not Latest)
 DRY_RUN=1 scripts/release.sh X.Y.Z              # build + verify only
 scripts/deploy.sh                               # server → vps1 (allowed without asking once tests pass)
 swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appiconset docs/brand/zentask-logo.png apps/macos/ZenTask/ZenTask.icon
@@ -161,21 +162,41 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   `UpdateInstallReceiver` shows the system confirm); checked on resume every 6 h; Settings → Updates.
   Build: `./gradlew :android:assembleDebug`; test on the emulator (`emulator -avd Medium_API37_1 -no-window`,
   drive with `adb shell input`, `adb exec-out screencap -p`). Install steps for the phone: setup-guide §7.
-- `apps/wear/` — Wear OS app (module `:wear`, same inclusion rule as `:android`; same applicationId). Standalone:
-  its own `ZenTaskCore` + DB, signs in once with the server password on the watch and syncs itself (no phone
-  Data Layer). Deliberately tiny (owner, 2026-12-19): only **Today** and **Add task**, with big buttons for a 40 mm
-  Galaxy Watch 7 (≈192 dp round; 60–64 dp tall, full width). `WearZen` (state: today's open tasks + the lists Add task
-  offers; `addTask(title, listId, WearDay)`), `WearAdd.kt` (pure, tested in `src/test`: `WearLists.pick` = the open lists
-  whose name starts with "personal" / "work" ignoring emoji, else Inbox; `WearDay` → Today/Tomorrow filter or no date),
-  `WearActivity` (Wear Material 3 + `SwipeDismissableNavHost`: today → list → day; tapping a list launches
-  `RecognizerIntent` in vi-VN (Gboard on Wear answers it), falling back to Wear RemoteInput; day = Today | Tomorrow side
-  by side + Skip; then a `SuccessConfirmationDialog` "Added" over Today. List and day screens are fixed Columns,
-  not scrolling lists, so every button is on screen at once). Sign in shows at the bottom of Today when signed out,
-  Sign out when signed in. No habits on the watch any more. Debug seed (`.dev` only):
-  `adb shell am broadcast -n com.vuhpquang.zentask.dev/com.vuhpquang.zentask.wear.DebugSeedReceiver`.
-  Emulators: `Wear_API36` (large round, `-port 5556`), `Wear_Small_API36` (small round 384 px @320 = 192 dp, like the
-  40 mm watch; `hw.lcd.circular=true`, `-port 5558`).
-- In-app updates (every platform must have one, owner's rule 2026-11-09; not the watch yet): shared
+- `apps/wear/` — Wear OS app (module `:wear`, same inclusion rule as `:android`; same applicationId). **Own version line**
+  (owner, 2026-12-19): `apps/wear/VERSION`, released with `scripts/release-wear.sh X.Y.Z notes.md` (tests, release APK
+  signed with `~/.android/debug.keystore`, signer + version checked, tag `wear-vX.Y.Z`, GitHub release **not** Latest with
+  `ZenTask-Wear-X.Y.Z.apk`; DRY_RUN / PUBLISH=0 like release.sh). versionCode = 1_000_000 + version (above the codes it had
+  while it shared ZenTask's version). The main `release.sh` no longer builds or attaches a watch APK. Not in the App Depot
+  catalog (App Depot doesn't run on watches). Install steps: `docs/wear-install-guide.md`.
+  Standalone: its own `ZenTaskCore` + DB, signs in once with the server password and syncs itself (no phone Data Layer).
+  Deliberately small (owner): **Today** and **Add task**, big buttons for a 40 mm Galaxy Watch7 (≈192 dp round).
+  - `WearZen` (state + actions): `today` = overdue rows ("2 days ago") + today rows (time if timed) + `WearLists.pick`
+    + done today; ticks wait `UNDO_MS` (3 s) in `pendingDone` before `actions.complete` (Undo pill; `flushPending` on
+    `onStop`); `addSpoken` runs the shared `QuickAddParser` (VI/EN dates: "chiều mai 5 giờ") and adds straight away when
+    it found a date, else `addOnDay` (Today / Tomorrow / No date); `undoAdd` trashes + deletes the new task.
+  - `WearAdd.kt` (pure, tested in `src/test`): `WearLists.pick` (Personal + Work pinned by name ignoring emoji, then the
+    other open task lists by sortOrder, Inbox last), `WearDay`, `WearLabels` (due / time / overdue words).
+  - `WearActivity` (Wear Material 3 + `SwipeDismissableNavHost`: today → list → day → added). Voice = `RecognizerIntent`
+    vi-VN (Gboard on Wear answers it), fallback Wear RemoteInput. List screen centres Personal under an empty first row;
+    day screen is a fixed Column. Haptic `Confirm` on add and tick. Asks POST_NOTIFICATIONS once. `EXTRA_ADD` opens the
+    list picker (tile, complication).
+  - `WearUpdater` (port of the phone `AppUpdater`, no App Depot): `/releases` list → `AppUpdates.parseTagged(…, "wear-v",
+    WEAR)` → download → PackageInstaller (`WearUpdateInstallReceiver`); green Update button under Today's header, version
+    + Check for updates in the footer; checked on resume every 6 h. Debug: seed `--es pretend 0.0.1` makes `.dev` pretend
+    to be that version (`--es pretend ''` clears it).
+  - `WearReminders` (trimmed `Reminders`): task reminders only (`plannedReminders` kind task), exact alarms, Done /
+    Snooze 15 min / 1 hour, `WearBootReceiver` re-arms; phone notification bridging off (`BridgingManager`).
+  - `WearSurfaces.kt`: `TodayTileService` (protolayout-material3: count, next two, `textEdgeButton` "+ Add") and
+    `TodayComplicationService` (RANGED_VALUE done/total with the count as text, SHORT_TEXT); both redrawn from
+    `WearSurfaces.refresh` when `WearGlance` changes.
+  - Debug seed (`.dev`): `adb shell am broadcast -n com.vuhpquang.zentask.dev/com.vuhpquang.zentask.wear.DebugSeedReceiver`
+    (lists + tasks incl. overdue/timed; `--es remind "Title"` = task due in 70 s with an on-time reminder).
+    Tile/complication on the emulator: `am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation add-tile
+    --ecn component <pkg>/com.vuhpquang.zentask.wear.TodayTileService` (then `DEBUG_SYSUI … show-tile --ei index 0`);
+    `set-watchface` to `…rwf/…analogarc.AnalogArcWatchFaceService` then `set-complication … --ei slot 0 --ei type 5`.
+  - Emulators: `Wear_API36` (large round, `-port 5556`), `Wear_Small_API36` (small round 384 px @320 = 192 dp, like the
+    40 mm watch; `hw.lcd.circular=true`, `-port 5558`).
+- In-app updates (every platform must have one, owner's rule 2026-11-09; the watch has one since Wear 0.1.0): shared
   `update/AppUpdates.kt` parses the latest GitHub release and names each platform's asset. Mac:
   the shared **app-shell** kit (`Vendor/app-shell`, a git submodule pinned by commit, xcodegen `packages: AppShell`;
   fresh clone: `git submodule update --init`, build-mac.sh / release.sh do it). ZenTask's values for it are in

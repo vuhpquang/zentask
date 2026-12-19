@@ -37,4 +37,22 @@ class AppUpdatesTest {
         assertNull(AppUpdates.parse(release, Platform.ANDROID, "0.10.0"))
         assertNull(AppUpdates.parse(release, Platform.WINDOWS, "0.9.0"))
     }
+
+    private val releases = """
+        [
+          {"tag_name":"v0.21.0","body":"Mac","draft":false,"prerelease":false,"assets":[{"name":"ZenTask-0.21.0.zip","browser_download_url":"https://example.com/mac.zip"}]},
+          {"tag_name":"wear-v0.3.0","body":"Draft","draft":true,"prerelease":false,"assets":[{"name":"ZenTask-Wear-0.3.0.apk","browser_download_url":"https://example.com/w3.apk"}]},
+          {"tag_name":"wear-v0.2.0","body":"Watch notes","draft":false,"prerelease":false,"assets":[{"name":"ZenTask-Wear-0.2.0.apk","browser_download_url":"https://example.com/w2.apk"}]},
+          {"tag_name":"wear-v0.1.0","body":"Old","draft":false,"prerelease":false,"assets":[{"name":"ZenTask-Wear-0.1.0.apk","browser_download_url":"https://example.com/w1.apk"}]}
+        ]
+    """.trimIndent()
+
+    @Test fun watchReadsItsOwnTags() {
+        val update = AppUpdates.parseTagged(releases, AppUpdates.WEAR_TAG_PREFIX, Platform.WEAR, "0.1.0")!!
+        assertEquals("0.2.0", update.version)
+        assertEquals("https://example.com/w2.apk", update.downloadUrl)
+        assertEquals("Watch notes", update.notes)
+        assertNull(AppUpdates.parseTagged(releases, AppUpdates.WEAR_TAG_PREFIX, Platform.WEAR, "0.2.0"))
+        assertEquals("ZenTask-Wear-0.1.0.apk", AppUpdates.assetName(Platform.WEAR, "0.1.0"))
+    }
 }

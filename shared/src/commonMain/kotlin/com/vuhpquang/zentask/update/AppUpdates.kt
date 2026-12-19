@@ -15,13 +15,23 @@ object AppUpdates {
     const val REPO = "vuhpquang/zentask"
     const val LATEST_URL = "https://api.github.com/repos/$REPO/releases/latest"
 
-    enum class Platform { MAC, ANDROID, WINDOWS }
+    /** Recent releases, newest first: the watch looks for its own `wear-v…` tag among them. */
+    const val RELEASES_URL = "https://api.github.com/repos/$REPO/releases?per_page=30"
+
+    /**
+     * The Wear OS app has its own version line (owner, 2026-12-19: Watch app 0.1.0): tags `wear-vX.Y.Z`, never marked
+     * Latest, so the Mac and phone updaters (which read [LATEST_URL]) never see them.
+     */
+    const val WEAR_TAG_PREFIX = "wear-v"
+
+    enum class Platform { MAC, ANDROID, WINDOWS, WEAR }
 
     /** The release asset name for [platform] at [version]. */
     fun assetName(platform: Platform, version: String): String = when (platform) {
         Platform.MAC -> "ZenTask-$version.zip"
         Platform.ANDROID -> "ZenTask-$version-android.apk"
         Platform.WINDOWS -> "ZenTask-$version-windows.msi"
+        Platform.WEAR -> "ZenTask-Wear-$version.apk"
     }
 
     /** Numeric dotted comparison; anything after "-" is ignored. */
@@ -46,6 +56,22 @@ object AppUpdates {
         return AvailableUpdate(version, asset.url, release.body.orEmpty())
     }
 
+    /**
+     * The newest published release in [releasesJson] (the `/releases` list) whose tag starts with [tagPrefix] and that
+     * carries [platform]'s asset, if it is newer than [currentVersion]. Drafts and pre-releases are skipped.
+     */
+    fun parseTagged(releasesJson: String, tagPrefix: String, platform: Platform, currentVersion: String): AvailableUpdate? {
+        val releases = json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Release.serializer()), releasesJson)
+        val newest = releases
+            .filter { !it.draft && !it.prerelease && it.tag.startsWith(tagPrefix) }
+            .maxWithOrNull { a, b -> if (isNewer(a.tag.removePrefix(tagPrefix), b.tag.removePrefix(tagPrefix))) 1 else -1 }
+            ?: return null
+        val version = newest.tag.removePrefix(tagPrefix)
+        if (!isNewer(version, currentVersion)) return null
+        val asset = newest.assets.firstOrNull { it.name == assetName(platform, version) } ?: return null
+        return AvailableUpdate(version, asset.url, newest.body.orEmpty())
+    }
+
     private val json = Json { ignoreUnknownKeys = true }
 
     @Serializable
@@ -53,6 +79,8 @@ object AppUpdates {
         @SerialName("tag_name") val tag: String,
         val body: String? = null,
         val assets: List<Asset> = emptyList(),
+        val draft: Boolean = false,
+        val prerelease: Boolean = false,
     )
 
     @Serializable

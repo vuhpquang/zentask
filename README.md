@@ -5,7 +5,9 @@
 A personal, offline-first task manager with sync: tasks, tags, priorities, lists, a calendar that
 shows tasks next to Google Calendar events, habits and countdowns.
 
-- **macOS** (SwiftUI) first; Android, Windows and Wear OS later from the same Kotlin Multiplatform core.
+- **macOS** (SwiftUI) and **Android** (Compose) from the same Kotlin Multiplatform core.
+- **Wear OS** (Galaxy Watch): Today, voice Add task, tile, complication and reminders; its own releases (`wear-vX.Y.Z`,
+  [install guide](docs/wear-install-guide.md)).
 - **Own server** (Ktor + SQLite) for sync across devices.
 - **TickTick import**: one-way sync of tasks, lists, tags, habits and countdowns.
 

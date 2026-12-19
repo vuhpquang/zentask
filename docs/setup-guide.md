@@ -490,38 +490,7 @@ App tự kiểm tra lúc mở và mỗi 6 giờ. Bản 0.9.0 cũng chưa có nú
 
 ## 8. Cài ZenTask lên Galaxy Watch (Wear OS 5 trở lên)
 
-App trên đồng hồ chạy độc lập: tự sync với server, không cần app trên điện thoại đang mở.
-Chỉ có hai việc, nút to cho đồng hồ nhỏ (40 mm):
-- **Today**: task hôm nay, bấm ô để hoàn thành.
-- **Add task**: chọn list (Personal / Works) → nói tên task (tiếng Việt) → chọn Today / Tomorrow / Skip (không ngày) → "Added".
-  Không có máy nhận giọng nói thì đồng hồ mở màn nhập của Wear (giọng nói / bàn phím).
+Hướng dẫn đầy đủ (APK, gỡ lỗi qua Wi‑Fi, đăng nhập, tile, complication, cập nhật): **`docs/wear-install-guide.md`**.
+App đồng hồ có version riêng (`apps/wear/VERSION`, tag `wear-vX.Y.Z`, file `ZenTask-Wear-X.Y.Z.apk`); bản phát hành
+Mac/Android không còn kèm APK đồng hồ.
 
-### 8.1 Lấy file APK
-
-Tải `ZenTask-<phiên bản>-wear.apk` từ https://github.com/vuhpquang/zentask/releases/latest về Mac, hoặc tự build:
-
-```bash
-cd projects/zentask && source scripts/lib/env.sh
-./gradlew :wear:assembleRelease
-# → apps/wear/build/outputs/apk/release/wear-release.apk
-```
-
-### 8.2 Bật gỡ lỗi qua Wi-Fi trên đồng hồ
-
-1. Đồng hồ: Cài đặt → Thông tin đồng hồ → Thông tin phần mềm → bấm 7 lần vào "Phiên bản phần mềm".
-2. Cài đặt → Tuỳ chọn nhà phát triển → bật **Gỡ lỗi ADB** và **Gỡ lỗi qua Wi-Fi** (đồng hồ và Mac cùng mạng Wi-Fi).
-3. Trong "Gỡ lỗi qua Wi-Fi" → **Ghép nối thiết bị mới**: đồng hồ hiện địa chỉ `IP:cổng` và mã 6 số.
-
-### 8.3 Cài (trên Mac)
-
-```bash
-ADB=~/Library/Android/sdk/platform-tools/adb
-$ADB pair <IP>:<cổng ghép nối>        # nhập mã 6 số
-$ADB connect <IP>:<cổng gỡ lỗi>       # cổng hiện ở màn hình "Gỡ lỗi qua Wi-Fi" (khác cổng ghép nối)
-$ADB -s <IP>:<cổng gỡ lỗi> install -r apps/wear/build/outputs/apk/release/wear-release.apk
-```
-
-### 8.4 Đăng nhập
-
-Mở ZenTask trên đồng hồ → kéo xuống cuối → nhập mật khẩu server → Sign in. Đồng hồ là một thiết bị riêng
-(xem/thu hồi như bước 6.4). Xong thì tắt "Gỡ lỗi ADB" cho đỡ tốn pin.

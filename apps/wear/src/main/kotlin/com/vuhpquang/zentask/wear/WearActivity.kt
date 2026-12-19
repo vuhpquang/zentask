@@ -1,9 +1,11 @@
 package com.vuhpquang.zentask.wear
 
+import android.Manifest
 import android.app.Activity
 import android.app.RemoteInput
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
@@ -17,18 +19,26 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +49,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -46,6 +59,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.navigation.NavHostController
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.AppScaffold
@@ -53,121 +68,296 @@ import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CheckboxButton
 import androidx.wear.compose.material3.ColorScheme
-import androidx.wear.compose.material3.ConfirmationDialogDefaults
-import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
-import androidx.wear.compose.material3.SuccessConfirmationDialog
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.confirmationDialogCurvedText
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import androidx.wear.input.RemoteInputIntentHelper
+import com.vuhpquang.zentask.model.Project
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 class WearActivity : ComponentActivity() {
+    /** Set by the tile and the complication: open straight on the list picker. */
+    private val openAdd = MutableStateFlow(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val zen = (application as WearApplication).zen
+        openAdd.value = intent?.getBooleanExtra(EXTRA_ADD, false) == true
         setContent {
             // ZenTask's dark accent; watch faces are always dark.
-            MaterialTheme(colorScheme = ColorScheme(primary = Color(0xFF8B8CFF), onPrimary = Color(0xFF14143A))) {
-                AppScaffold { WearApp(zen) }
+            MaterialTheme(colorScheme = ColorScheme(primary = Accent, onPrimary = OnAccent)) {
+                AppScaffold { WearApp(zen, openAdd) }
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_ADD, false)) openAdd.value = true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val zen = (application as WearApplication).zen
+        zen.checkUpdatesIfDue()
+        zen.resumeUpdateAfterPermission()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Ticked tasks waiting for their Undo are completed now, before the app may be killed.
+        (application as WearApplication).zen.flushPending()
+    }
+
+    companion object {
+        const val EXTRA_ADD = "add"
+    }
 }
 
-/** Big targets: the owner's watch is a 40 mm Galaxy Watch, so every action is a full-width, tall button. */
+private val Accent = Color(0xFF8B8CFF)
+private val OnAccent = Color(0xFF14143A)
+private val Muted = Color(0xFFB9B7C6)
+private val OverdueRed = Color(0xFFFFB4A8)
+private val UpdateGreen = Color(0xFF1E3A2C)
+private val OnUpdateGreen = Color(0xFFCDEFD9)
+private val AddedTile = Color(0xFF191838)
+
+/** Big targets: the owner's watch is a 40 mm Galaxy Watch (≈192 dp round), so actions are full width and tall. */
 private val BigButtonHeight = 64.dp
 
-/** Today → Add task (pick a list → say the title → pick the day) → "Added" → back to Today. */
+/**
+ * Today → Add task (pick a list → say the title → pick the day, unless the sentence had one) → Added → Today.
+ * The tile and the complication open the list picker directly.
+ */
 @Composable
-private fun WearApp(zen: WearZen) {
+private fun WearApp(zen: WearZen, openAdd: MutableStateFlow<Boolean>) {
     val nav = rememberSwipeDismissableNavController()
+    val haptics = LocalHapticFeedback.current
     var draftList by remember { mutableStateOf<WearList?>(null) }
     var draftTitle by remember { mutableStateOf("") }
-    var added by remember { mutableStateOf(false) }
+    var added by remember { mutableStateOf<WearAdded?>(null) }
+    val wantsAdd by openAdd.collectAsState()
+
+    LaunchedEffect(wantsAdd) {
+        if (wantsAdd) {
+            nav.popBackStack("today", inclusive = false)
+            nav.navigate("list")
+            openAdd.value = false
+        }
+    }
+
+    fun showAdded(a: WearAdded) {
+        added = a
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        nav.navigate("added") { popUpTo("today") }
+    }
 
     SwipeDismissableNavHost(navController = nav, startDestination = "today") {
         composable("today") { TodayScreen(zen, onAdd = { nav.navigate("list") }) }
         composable("list") {
-            ListScreen(zen, onTitle = { list, title ->
+            ListScreen(zen, onTitle = { list, text ->
                 draftList = list
-                draftTitle = title
-                nav.navigate("day")
+                val spoken = zen.addSpoken(text, list.id)
+                if (spoken != null) {
+                    showAdded(spoken)
+                } else {
+                    draftTitle = text
+                    nav.navigate("day")
+                }
             })
         }
         composable("day") {
             DayScreen(draftTitle, draftList) { day ->
-                draftList?.let { zen.addTask(draftTitle, it.id, day) }
-                added = true
-                nav.popBackStack("today", inclusive = false)
+                draftList?.let { showAdded(zen.addOnDay(draftTitle, it.id, day)) }
             }
         }
+        composable("added") {
+            AddedScreen(added, onUndo = {
+                added?.let(zen::undoAdd)
+                backToToday(nav)
+            }, onTimeout = { backToToday(nav) })
+        }
     }
+}
 
-    val style = ConfirmationDialogDefaults.curvedTextStyle
-    SuccessConfirmationDialog(
-        visible = added,
-        onDismissRequest = { added = false },
-        curvedText = { confirmationDialogCurvedText("Added", style) },
-    )
+private fun backToToday(nav: NavHostController) {
+    if (nav.currentDestination?.route == "added") nav.popBackStack("today", inclusive = false)
 }
 
 @Composable
 private fun TodayScreen(zen: WearZen, onAdd: () -> Unit) {
     val today by zen.today.collectAsState()
     val signedIn by zen.signedIn.collectAsState()
+    val justDone by zen.justDone.collectAsState()
+    val update by zen.updater.state.collectAsState()
+    val haptics = LocalHapticFeedback.current
     val state = rememberScalingLazyListState(initialCenterItemIndex = 1)
-    ScreenScaffold(scrollState = state) { padding ->
-        ScalingLazyColumn(state = state, contentPadding = padding, modifier = Modifier.fillMaxWidth()) {
-            val tasks = today?.tasks.orEmpty()
-            item { ListHeader { Text(if (tasks.isEmpty()) "Today" else "Today · ${tasks.size}") } }
-            item {
-                Button(
-                    onClick = onAdd,
-                    modifier = Modifier.fillMaxWidth().height(BigButtonHeight),
-                    icon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(28.dp)) },
-                    label = { Text("Add task", style = MaterialTheme.typography.titleMedium) },
-                )
-            }
-            if (today != null && tasks.isEmpty()) {
+    AskForNotifications(zen)
+    Box(Modifier.fillMaxSize()) {
+        ScreenScaffold(scrollState = state) { padding ->
+            ScalingLazyColumn(state = state, contentPadding = padding, modifier = Modifier.fillMaxWidth()) {
+                val overdue = today?.overdue.orEmpty()
+                val tasks = today?.tasks.orEmpty()
+                val left = overdue.size + tasks.size
+                item { ListHeader { Text(if (left == 0) "Today" else "Today · $left") } }
+                updateButton(update)?.let { b -> item { UpdateButton(b, onClick = { zen.installUpdate() }) } }
                 item {
-                    Text(
-                        "Nothing left for today",
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp),
+                    Button(
+                        onClick = onAdd,
+                        modifier = Modifier.fillMaxWidth().height(BigButtonHeight),
+                        icon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(28.dp)) },
+                        label = { Text("Add task", style = MaterialTheme.typography.titleMedium) },
                     )
                 }
-            }
-            for (t in tasks) {
-                item(key = t.id) {
-                    CheckboxButton(
-                        checked = false,
-                        onCheckedChange = { zen.complete(t.id) },
-                        label = { Text(t.title.ifBlank { "Untitled" }, maxLines = 3, overflow = TextOverflow.Ellipsis) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                if (overdue.isNotEmpty()) {
+                    item { ListHeader { Text("Overdue · ${overdue.size}", color = OverdueRed) } }
+                    for (r in overdue) item(key = "o_" + r.task.id) {
+                        TaskRow(r, OverdueRed) { haptics.performHapticFeedback(HapticFeedbackType.Confirm); zen.complete(r.task) }
+                    }
+                    item {
+                        Button(
+                            onClick = { zen.moveOverdueToToday() },
+                            colors = ButtonDefaults.outlinedButtonColors(),
+                            border = ButtonDefaults.outlinedButtonBorder(enabled = true),
+                            modifier = Modifier.fillMaxWidth(),
+                            icon = { Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null) },
+                            label = { Text("Move to today") },
+                        )
+                    }
+                    item { ListHeader { Text("Today", color = Muted) } }
                 }
+                if (today != null && tasks.isEmpty()) {
+                    item {
+                        Text(
+                            if (overdue.isEmpty()) "Nothing left for today" else "Nothing else today",
+                            textAlign = TextAlign.Center, color = Muted, modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+                for (r in tasks) item(key = r.task.id) {
+                    TaskRow(r, Muted) { haptics.performHapticFeedback(HapticFeedbackType.Confirm); zen.complete(r.task) }
+                }
+                item { Footer(zen, update, signedIn) }
+                if (!signedIn) item { SignIn(zen) }
             }
-            if (signedIn) {
-                item { CompactButton(onClick = { zen.signOut() }, label = { Text("Sign out") }, colors = ButtonDefaults.outlinedButtonColors(), border = ButtonDefaults.outlinedButtonBorder(enabled = true), modifier = Modifier.padding(top = 12.dp)) }
-            } else {
-                item { ListHeader { Text("Sign in to sync") } }
-                item { SignIn(zen) }
-            }
+        }
+        if (justDone != null) UndoPill(onUndo = { zen.undoDone() }, modifier = Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+@Composable
+private fun TaskRow(row: WearRow, labelColor: Color, onTick: () -> Unit) {
+    CheckboxButton(
+        checked = false,
+        onCheckedChange = { onTick() },
+        label = { Text(row.task.title.ifBlank { "Untitled" }, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+        secondaryLabel = row.label?.let { l -> { Text(l, color = labelColor) } },
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** "Done · Undo" for [WearZen.UNDO_MS] after a tick, above the bottom edge of the round screen. */
+@Composable
+private fun UndoPill(onUndo: () -> Unit, modifier: Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = modifier
+            .padding(bottom = 18.dp)
+            .width(130.dp)
+            .height(44.dp)
+            .background(Color(0xFFE6E5EC), RoundedCornerShape(22.dp))
+            .padding(start = 16.dp, end = 4.dp),
+    ) {
+        Text("Done", color = Color(0xFF1E1D2A), style = MaterialTheme.typography.labelMedium)
+        Button(
+            onClick = onUndo,
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5357D6), contentColor = Color.White),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            modifier = Modifier.height(36.dp),
+            label = { Text("Undo", style = MaterialTheme.typography.labelMedium) },
+        )
+    }
+}
+
+private data class UpdateLook(val title: String, val subtitle: String, val enabled: Boolean)
+
+private fun updateButton(s: WearUpdater.State): UpdateLook? = when (s) {
+    is WearUpdater.State.Available -> UpdateLook("Update", "${s.update.version} is ready", true)
+    is WearUpdater.State.Downloading -> UpdateLook("Downloading ${s.percent}%", "Keep it on", false)
+    WearUpdater.State.Installing -> UpdateLook("Installing…", "Confirm next", false)
+    WearUpdater.State.NeedsPermission -> UpdateLook("Allow installs", "Then tap again", true)
+    else -> null
+}
+
+@Composable
+private fun UpdateButton(look: UpdateLook, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = look.enabled,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = UpdateGreen, contentColor = OnUpdateGreen, secondaryContentColor = OnUpdateGreen, iconColor = OnUpdateGreen,
+            disabledContainerColor = UpdateGreen, disabledContentColor = OnUpdateGreen, disabledSecondaryContentColor = OnUpdateGreen, disabledIconColor = OnUpdateGreen,
+        ),
+        modifier = Modifier.fillMaxWidth().height(56.dp),
+        icon = { Icon(Icons.Rounded.Download, contentDescription = null) },
+        label = { Text(look.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        secondaryLabel = { Text(look.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    )
+}
+
+/** Version, Check for updates, a failed check's reason, Sign out. */
+@Composable
+private fun Footer(zen: WearZen, update: WearUpdater.State, signedIn: Boolean) {
+    val line = when (update) {
+        WearUpdater.State.Checking -> "Checking…"
+        WearUpdater.State.UpToDate -> "ZenTask ${zen.updater.currentVersion} · up to date"
+        else -> "ZenTask ${zen.updater.currentVersion}"
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Text(line, color = Muted, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        (update as? WearUpdater.State.Failed)?.let { Text(it.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center) }
+        Button(
+            onClick = { zen.checkUpdates() },
+            colors = ButtonDefaults.outlinedButtonColors(),
+            border = ButtonDefaults.outlinedButtonBorder(enabled = true),
+            label = { Text("Check for updates", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (signedIn) {
+            Button(
+                onClick = { zen.signOut() },
+                colors = ButtonDefaults.outlinedButtonColors(),
+                label = { Text("Sign out", color = Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            Text("Sign in to sync", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
         }
     }
 }
 
+/** Reminders need the notification permission (asked once, the first time Today shows). */
+@Composable
+private fun AskForNotifications(zen: WearZen) {
+    val context = LocalContext.current
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { zen.askedNotifications = true }
+    LaunchedEffect(Unit) {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!granted && !zen.askedNotifications) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+}
+
 /**
- * Step 1: which list. Tapping one opens voice input straight away. A fixed layout (no scrolling, no header: the
- * clock sits on top) so both lists fit on a 40 mm watch at full size.
+ * Step 1: which list. Personal and Works on top (tall), then every other list, Inbox last. Tapping one opens
+ * voice input straight away.
  */
 @Composable
 private fun ListScreen(zen: WearZen, onTitle: (WearList, String) -> Unit) {
@@ -175,45 +365,54 @@ private fun ListScreen(zen: WearZen, onTitle: (WearList, String) -> Unit) {
     var pending by remember { mutableStateOf<WearList?>(null) }
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val list = pending ?: return@rememberLauncherForActivityResult
-        spokenTitle(result)?.let { onTitle(list, it) }
+        spokenTitle(result)?.let(zen::cleanTitle)?.let { onTitle(list, it) }
     }
     val keyboard = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val list = pending ?: return@rememberLauncherForActivityResult
-        typedTitle(result)?.let { onTitle(list, it) }
+        typedTitle(result)?.let(zen::cleanTitle)?.let { onTitle(list, it) }
     }
-    ScreenScaffold {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp),
-        ) {
-            for ((i, list) in today?.lists.orEmpty().withIndex()) {
-                Button(
-                    onClick = {
-                        pending = list
-                        try {
-                            speech.launch(speechIntent())
-                        } catch (_: ActivityNotFoundException) {
-                            keyboard.launch(keyboardIntent())
-                        }
-                    },
-                    colors = if (i == 0) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
-                    modifier = Modifier.fillMaxWidth().height(60.dp),
-                    icon = if (list.emoji.isNotEmpty()) ({ Text(list.emoji, fontSize = 22.sp) }) else null,
-                    label = { Text(list.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    secondaryLabel = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Text(" Speak")
-                        }
-                    },
-                )
+    val lists = today?.lists.orEmpty()
+    val state = rememberScalingLazyListState(initialCenterItemIndex = 1)
+    ScreenScaffold(scrollState = state) { padding ->
+        ScalingLazyColumn(state = state, contentPadding = padding, modifier = Modifier.fillMaxWidth()) {
+            // An empty first row: centring on Personal keeps it and Works clear of the clock at the top.
+            item { Spacer(Modifier.height(1.dp)) }
+            for ((i, list) in lists.withIndex()) {
+                if (!list.pinned && i > 0 && lists[i - 1].pinned) {
+                    item { ListHeader { Text("Other lists", color = Muted) } }
+                }
+                item(key = list.id) {
+                    Button(
+                        onClick = {
+                            pending = list
+                            try {
+                                speech.launch(speechIntent())
+                            } catch (_: ActivityNotFoundException) {
+                                keyboard.launch(keyboardIntent())
+                            }
+                        },
+                        colors = if (i == 0) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = if (list.pinned) 60.dp else 52.dp),
+                        icon = when {
+                            list.emoji.isNotEmpty() -> ({ Text(list.emoji, fontSize = if (list.pinned) 22.sp else 18.sp) })
+                            list.id == Project.INBOX_ID -> ({ Icon(Icons.Rounded.Inbox, contentDescription = null) })
+                            else -> null
+                        },
+                        label = {
+                            Text(
+                                list.name,
+                                style = if (list.pinned) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium,
+                                maxLines = if (list.pinned) 1 else 2, overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
+                }
             }
         }
     }
 }
 
-/** Step 3: when. Today and Tomorrow side by side, Skip (no date) below; the title on one line above. */
+/** Step 3 (only when the sentence had no date): Today and Tomorrow side by side, No date below. */
 @Composable
 private fun DayScreen(title: String, list: WearList?, onPick: (WearDay) -> Unit) {
     ScreenScaffold {
@@ -237,7 +436,7 @@ private fun DayScreen(title: String, list: WearList?, onPick: (WearDay) -> Unit)
                 colors = ButtonDefaults.outlinedButtonColors(),
                 border = ButtonDefaults.outlinedButtonBorder(enabled = true),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(52.dp),
-                label = { Text("Skip", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+                label = { Text("No date", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
             )
         }
     }
@@ -254,6 +453,36 @@ private fun DayButton(label: String, primary: Boolean, modifier: Modifier, onCli
     )
 }
 
+/** Step 4: where the task went, with Undo; back to Today by itself. */
+@Composable
+private fun AddedScreen(added: WearAdded?, onUndo: () -> Unit, onTimeout: () -> Unit) {
+    LaunchedEffect(added) {
+        delay(ADDED_MS)
+        onTimeout()
+    }
+    ScreenScaffold {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxSize().padding(top = 14.dp),
+        ) {
+            Box(Modifier.size(64.dp).background(AddedTile, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = Accent, modifier = Modifier.size(36.dp))
+            }
+            Text("Added", style = MaterialTheme.typography.titleMedium)
+            Text(added?.whenLabel.orEmpty(), color = Muted, style = MaterialTheme.typography.labelMedium)
+            Button(
+                onClick = onUndo,
+                colors = ButtonDefaults.filledTonalButtonColors(),
+                contentPadding = PaddingValues(horizontal = 18.dp),
+                modifier = Modifier.height(40.dp),
+                label = { Text("Undo") },
+            )
+        }
+    }
+}
+
+private const val ADDED_MS = 2_500L
 private const val TITLE_KEY = "title"
 
 /** System voice input, in Vietnamese (the owner's task titles are mostly Vietnamese). */
@@ -270,14 +499,11 @@ private fun keyboardIntent(): Intent = RemoteInputIntentHelper.createActionRemot
 
 private fun spokenTitle(result: ActivityResult): String? =
     if (result.resultCode != Activity.RESULT_OK) null
-    else result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.cleanTitle()
+    else result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
 
 private fun typedTitle(result: ActivityResult): String? =
     if (result.resultCode != Activity.RESULT_OK) null
-    else result.data?.let { RemoteInput.getResultsFromIntent(it)?.getCharSequence(TITLE_KEY)?.toString() }?.cleanTitle()
-
-/** Speech comes back lower-case; a task title starts with a capital. */
-private fun String.cleanTitle(): String? = trim().takeIf { it.isNotEmpty() }?.replaceFirstChar { it.uppercase() }
+    else result.data?.let { RemoteInput.getResultsFromIntent(it)?.getCharSequence(TITLE_KEY)?.toString() }
 
 @Composable
 private fun SignIn(zen: WearZen) {
