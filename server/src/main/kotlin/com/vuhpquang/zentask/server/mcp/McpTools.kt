@@ -600,7 +600,8 @@ object McpTools {
                     if (mode != null && mode != "or" && mode != "and") throw ToolError("mode must be or / and")
                     val from = a.str("from")?.also { if (com.vuhpquang.zentask.tasks.PlaceWindow.minutes(it) == null) throw ToolError("from must be HH:mm") }
                     val to = a.str("to")?.also { if (com.vuhpquang.zentask.tasks.PlaceWindow.minutes(it) == null) throw ToolError("to must be HH:mm") }
-                    ctx.actions.setLocationReminder(t.id, p.id, trigger, mode, from, to)
+                    // Arguments left out keep the task's current condition.
+                    ctx.actions.setLocationReminder(t.id, p.id, trigger, mode ?: t.placeMode, from ?: t.placeFrom, to ?: t.placeTo)
                 }
                 ToolResult(json(brief(ctx.store.get(EntityTypes.task, t.id)!!, ctx, zone)), changed = listOf(t.id))
             },

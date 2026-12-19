@@ -198,7 +198,7 @@ enum Snapshots {
         let weekly = core.habitActions.create(name: "Vào PMP mỗi tuần", icon: nil, color: nil, type: Habit.companion.TYPE_BOOLEAN, goal: 1, step: 1, unit: "", repeatRule: "RRULE:FREQ=MONTHLY;TT_TIMES=2")
         core.habitActions.setReminders(id: weekly.id, times: ["09:00", "10:00", "12:30", "18:00", "21:15"])
         core.habitActions.setRemindFrom(id: weekly.id, day: KotlinInt(value: 101))
-        core.habitActions.setPlace(id: weekly.id, placeId: gym.id, trigger: Place.companion.LEAVE)
+        core.habitActions.setPlace(id: weekly.id, placeId: gym.id, trigger: Place.companion.LEAVE, mode: nil, from: nil, to: nil)
         wait { await habits.reload() }
         both(env(AnyView(HabitEditor(editing: .edit(weekly.id), tasks: tasks))), size: CGSize(width: 560, height: 760), name: "sheet-habit-edit", dir: dir)
         both(env(AnyView(CountdownEditor(editing: .new))), size: CGSize(width: 500, height: 700), name: "sheet-countdown", dir: dir)

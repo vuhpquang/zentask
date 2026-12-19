@@ -508,6 +508,11 @@ class McpToolsTest {
         val t = mac.get(EntityTypes.task, id)!!
         assertEquals("and", t.placeMode); assertEquals("18:00", t.placeFrom); assertEquals("22:00", t.placeTo)
         assertTrue(client.tool(ai, "set_location_reminder", """{"id":"$id","place":"Home","mode":"sometimes"}""").second)
+        // Switching to "leave" without a mode keeps the window set on the phone.
+        assertFalse(client.tool(ai, "set_location_reminder", """{"id":"$id","place":"Home","when":"leave"}""").second)
+        assertIs<SyncStatus.Synced>(engine.syncOnce())
+        assertEquals("and", mac.get(EntityTypes.task, id)!!.placeMode)
+        assertEquals("18:00", mac.get(EntityTypes.task, id)!!.placeFrom)
     }
 
     @Test

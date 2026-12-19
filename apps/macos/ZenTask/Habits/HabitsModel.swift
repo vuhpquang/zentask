@@ -217,14 +217,16 @@ final class HabitsModel {
             if draft.reminders != original.reminders { a.setReminders(id: original.id, times: draft.reminders) }
             if draft.remindFrom != original.remindFrom?.intValue { a.setRemindFrom(id: original.id, day: draft.remindFrom.map { KotlinInt(value: Int32($0)) }) }
             if draft.placeId != original.placeId || (draft.placeId != nil && draft.placeTrigger != original.placeTrigger) {
-                a.setPlace(id: original.id, placeId: draft.placeId, trigger: draft.placeTrigger)
+                // The Mac has no editor for the place condition yet: keep what Android set.
+                a.setPlace(id: original.id, placeId: draft.placeId, trigger: draft.placeTrigger,
+                           mode: original.placeMode, from: original.placeFrom, to: original.placeTo)
             }
         } else {
             let h = a.create(name: draft.name, icon: draft.storedIcon, color: draft.color, type: draft.type,
                              goal: draft.goal, step: draft.step, unit: draft.unit, repeatRule: draft.repeatRule)
             if !draft.reminders.isEmpty { a.setReminders(id: h.id, times: draft.reminders) }
             if let from = draft.remindFrom { a.setRemindFrom(id: h.id, day: KotlinInt(value: Int32(from))) }
-            if let place = draft.placeId { a.setPlace(id: h.id, placeId: place, trigger: draft.placeTrigger) }
+            if let place = draft.placeId { a.setPlace(id: h.id, placeId: place, trigger: draft.placeTrigger, mode: nil, from: nil, to: nil) }
             selection = h.id
         }
     }

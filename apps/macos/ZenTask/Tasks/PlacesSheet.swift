@@ -184,14 +184,15 @@ struct LocationChip: View {
         Menu {
             ForEach(places, id: \.id) { p in
                 Menu(p.name) {
-                    Button("When I arrive") { tasks.core.actions.setLocationReminder(id: task.id, placeId: p.id, trigger: Place.companion.ARRIVE) }
-                    Button("When I leave") { tasks.core.actions.setLocationReminder(id: task.id, placeId: p.id, trigger: Place.companion.LEAVE) }
+                    // The Mac has no editor for the place condition yet: keep what Android set.
+                    Button("When I arrive") { tasks.core.actions.setLocationReminder(id: task.id, placeId: p.id, trigger: Place.companion.ARRIVE, mode: task.placeMode, from: task.placeFrom, to: task.placeTo) }
+                    Button("When I leave") { tasks.core.actions.setLocationReminder(id: task.id, placeId: p.id, trigger: Place.companion.LEAVE, mode: task.placeMode, from: task.placeFrom, to: task.placeTo) }
                 }
             }
             if places.isEmpty { Text("No places yet") }
             Divider()
             Button("Manage places…") { tasks.sheet = .places }
-            if current != nil { Button("No location reminder") { tasks.core.actions.setLocationReminder(id: task.id, placeId: nil, trigger: nil) } }
+            if current != nil { Button("No location reminder") { tasks.core.actions.setLocationReminder(id: task.id, placeId: nil, trigger: nil, mode: nil, from: nil, to: nil) } }
         } label: {
             Chip(text: current.map { (task.placeTrigger == Place.companion.LEAVE ? "Leaving " : "At ") + $0.name } ?? "Location",
                  symbol: current.map { PlacesSheet.symbol($0.kind) } ?? "mappin.and.ellipse", tint: .themeAccent, filled: current != nil)
