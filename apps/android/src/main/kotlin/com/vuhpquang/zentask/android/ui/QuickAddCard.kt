@@ -91,6 +91,13 @@ private class Draft(c: Context) {
     fun clear() = prefs.edit().clear().apply()
 }
 
+/** The chips a draft brings back: none without text (an empty card starts clean), and never a day already past. */
+internal data class RestoredChips(val listId: String?, val priority: Int, val tags: List<String>, val date: LocalDate?)
+
+internal fun restoreChips(text: String, listId: String?, priority: Int, tags: List<String>, date: LocalDate?, today: LocalDate): RestoredChips =
+    if (text.isBlank()) RestoredChips(null, 0, emptyList(), null)
+    else RestoredChips(listId, priority, tags, date?.takeIf { !it.isBefore(today) })
+
 /**
  * The floating quick-add card: a field, then Date / Priority / Tags / List / "…" chips, a mic and Add. Typed
  * quick-add words (`tomorrow 9am #work !high ~list`) still work and win over the chips. Tapping outside closes
@@ -98,17 +105,18 @@ private class Draft(c: Context) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QuickAddCard(app: ZenApp, projectId: String?, today: Boolean, close: () -> Unit, expand: (String) -> Unit) {
+fun QuickAddCard(app: ZenApp, projectId: String?, today: Boolean, close: () -> Unit, expand: (String) -> Unit, listening: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val draft = remember { Draft(context) }
     // The restored draft keeps the cursor at its end.
     var field by remember { mutableStateOf(TextFieldValue(draft.text, TextRange(draft.text.length))) }
     val text = field.text
-    // A "+ List" icon picks its list; the Today widget's "+" picks today; otherwise what was left last time.
-    var listId by remember { mutableStateOf(projectId ?: draft.projectId?.takeIf { draft.text.isNotBlank() }) }
-    var priority by remember { mutableStateOf(draft.priority) }
-    var tags by remember { mutableStateOf(draft.tags) }
-    var date by remember { mutableStateOf(if (today) LocalDate.now() else draft.date) }
+    // A "+ List" icon picks its list; the Today widget's "+" picks today; otherwise what was left with the text.
+    val restored = remember { restoreChips(draft.text, draft.projectId, draft.priority, draft.tags, draft.date, LocalDate.now()) }
+    var listId by remember { mutableStateOf(projectId ?: restored.listId) }
+    var priority by remember { mutableStateOf(restored.priority) }
+    var tags by remember { mutableStateOf(restored.tags) }
+    var date by remember { mutableStateOf(if (today) LocalDate.now() else restored.date) }
     var menu by remember { mutableStateOf<String?>(null) }
     var pickingDate by remember { mutableStateOf(false) }
     val index by app.index.collectAsState()
@@ -136,6 +144,7 @@ fun QuickAddCard(app: ZenApp, projectId: String?, today: Boolean, close: () -> U
     }
 
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        listening(false)
         val said = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (r.resultCode == Activity.RESULT_OK && !said.isNullOrBlank()) {
             val joined = listOf(text.trimEnd(), said).filter { it.isNotEmpty() }.joinToString(" ")
@@ -241,6 +250,7 @@ fun QuickAddCard(app: ZenApp, projectId: String?, today: Boolean, close: () -> U
                     }
                     IconButton(onClick = {
                         runCatching {
+                            listening(true)
                             speech.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
                         }
                     }) { Icon(Icons.Filled.Mic, "Speak", tint = MaterialTheme.colorScheme.primary) }

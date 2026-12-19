@@ -52,7 +52,10 @@ object Shortcuts {
             ShortcutManagerCompat.setDynamicShortcuts(c, plan(pinned, projects).map { info(c, it, byId[it.projectId]) })
             val valid = pinned.filter { it.startsWith(LIST) && it.removePrefix(LIST) in byId }
             if (valid.isNotEmpty()) {
-                ShortcutManagerCompat.enableShortcuts(c, valid.map { info(c, Spec(it, "+ ${byId.getValue(it.removePrefix(LIST)).name}", it.removePrefix(LIST)), byId[it.removePrefix(LIST)]) })
+                val infos = valid.map { info(c, Spec(it, "+ ${byId.getValue(it.removePrefix(LIST)).name}", it.removePrefix(LIST)), byId[it.removePrefix(LIST)]) }
+                ShortcutManagerCompat.enableShortcuts(c, infos)
+                // Renamed or recoloured lists: the pinned home icons follow.
+                ShortcutManagerCompat.updateShortcuts(c, infos)
             }
             stale(pinned, projects).takeIf { it.isNotEmpty() }?.let { ShortcutManagerCompat.disableShortcuts(c, it, "This list was deleted") }
         }

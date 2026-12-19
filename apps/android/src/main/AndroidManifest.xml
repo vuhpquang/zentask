@@ -42,7 +42,6 @@
             android:theme="@style/Theme.ZenTask.QuickAdd"
             android:excludeFromRecents="true"
             android:taskAffinity="com.vuhpquang.zentask.quickadd"
-            android:noHistory="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize|stateVisible" />
         <receiver android:name=".TodayWidgetReceiver" android:exported="true" android:label="@string/widget_today">

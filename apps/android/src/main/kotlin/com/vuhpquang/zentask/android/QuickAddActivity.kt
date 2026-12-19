@@ -16,6 +16,9 @@ import com.vuhpquang.zentask.android.ui.ZenTaskTheme
  * "+"). Translucent, out of Recents and in its own task, so adding a task never brings the full app forward.
  */
 class QuickAddActivity : ComponentActivity() {
+    /** The system speech screen is up: stay alive for its result. */
+    private var listening = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -30,9 +33,15 @@ class QuickAddActivity : ComponentActivity() {
                     startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_QUICK_ADD, "1")
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
                     finish()
-                })
+                }, listening = { listening = it })
             }
         }
+    }
+
+    /** Leaving (Home, another app) closes the card; the draft is already saved. Not while the speech screen is up. */
+    override fun onStop() {
+        super.onStop()
+        if (!listening && !isChangingConfigurations) finish()
     }
 
     override fun finish() {
