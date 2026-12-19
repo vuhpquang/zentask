@@ -201,11 +201,14 @@ fun HabitEditorDialog(app: ZenApp, editing: Habit?, close: () -> Unit) {
                 if (placeId != null) {
                     val defaultFrom = reminders.mapNotNull(com.vuhpquang.zentask.tasks.PlaceWindow::minutes).minOrNull() ?: 0
                     PlaceConditionEditor(placeCondition, defaultFrom) { placeCondition = it }
+                    if (!placeWindowValid(placeCondition)) {
+                        Text("The start must be before the end.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank() && (!amount || (goalValue != null && goalValue > 0)), onClick = {
+            TextButton(enabled = name.isNotBlank() && (!amount || (goalValue != null && goalValue > 0)) && (placeId == null || placeWindowValid(placeCondition)), onClick = {
                 val rule = when {
                     mode == 1 -> "RRULE:FREQ=WEEKLY;TT_TIMES=$times"
                     mode == 2 -> "RRULE:FREQ=MONTHLY;TT_TIMES=$times"

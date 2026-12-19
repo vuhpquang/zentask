@@ -73,13 +73,18 @@ fun PlaceConditionEditor(value: PlaceCondition, defaultFrom: Int, change: (Place
     }
 }
 
+/** An explicit From must be before To (a default From that isn't falls back to midnight, see LocationPlanner.inWindow). */
+fun placeWindowValid(c: PlaceCondition): Boolean {
+    if (!c.isAnd) return true
+    val from = PlaceWindow.minutes(c.from) ?: return true
+    return from < (PlaceWindow.minutes(c.to) ?: (23 * 60 + 59))
+}
+
 /** The task's version: a dialog from the Location chip, saved on Save. */
 @Composable
 fun PlaceConditionDialog(initial: PlaceCondition, defaultFrom: Int, close: () -> Unit, save: (PlaceCondition) -> Unit) {
     var value by remember { mutableStateOf(initial) }
-    val from = PlaceWindow.minutes(value.from) ?: defaultFrom
-    val to = PlaceWindow.minutes(value.to) ?: (23 * 60 + 59)
-    val valid = !value.isAnd || from < to
+    val valid = placeWindowValid(value)
     AlertDialog(
         onDismissRequest = close,
         title = { Text("Location reminder") },

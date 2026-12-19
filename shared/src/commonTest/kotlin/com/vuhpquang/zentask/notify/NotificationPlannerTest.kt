@@ -190,4 +190,12 @@ class NotificationPlannerTest {
         assertEquals(ms("2026-11-09T18:00"), r.first().fireAt)
         assertEquals(6, r.size)
     }
+
+    @Test
+    fun habitMutedByPlaceForAndOrMarkedDay() {
+        assertTrue(!NotificationPlanner.habitMutedByPlace(stretch, 20261108))
+        assertTrue(NotificationPlanner.habitMutedByPlace(stretch.copy(placeMode = "and"), 20261108))
+        assertTrue(NotificationPlanner.habitMutedByPlace(stretch.copy(placeRemindedOn = 20261108), 20261108))
+        assertTrue(!NotificationPlanner.habitMutedByPlace(stretch.copy(placeId = null, placeRemindedOn = 20261108), 20261108))
+    }
 }

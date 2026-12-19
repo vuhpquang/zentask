@@ -170,9 +170,18 @@ object LocationPlanner {
     /** Window start when [Habit.placeFrom] is unset: its earliest reminder time, else midnight. */
     fun defaultFrom(h: Habit): Int = h.reminders.mapNotNull(PlaceWindow::minutes).minOrNull() ?: 0
 
-    /** Whether [minuteOfDay] is inside [from]–[to] (both inclusive; unset from = [defaultFrom], unset to = 23:59). */
+    /**
+     * Whether [minuteOfDay] is inside [from]–[to] (both inclusive; unset from = [defaultFrom], unset to = 23:59). A
+     * default start at or after the end (reminder 20:00, To 19:00) starts at midnight instead of leaving no window.
+     */
     fun inWindow(from: String?, to: String?, defaultFrom: Int, minuteOfDay: Int): Boolean =
-        minuteOfDay in (PlaceWindow.minutes(from) ?: defaultFrom)..(PlaceWindow.minutes(to) ?: (23 * 60 + 59))
+        minuteOfDay in windowStart(from, to, defaultFrom)..(PlaceWindow.minutes(to) ?: (23 * 60 + 59))
+
+    /** Start of a window in minutes, see [inWindow]. */
+    fun windowStart(from: String?, to: String?, defaultFrom: Int): Int {
+        val end = PlaceWindow.minutes(to) ?: (23 * 60 + 59)
+        return (PlaceWindow.minutes(from) ?: defaultFrom).let { if (it >= end) 0 else it }
+    }
 
     /**
      * Habits reminding on [trigger] at [placeId] that are due on [today] and not done yet (same rules as their timed
@@ -220,13 +229,13 @@ object LocationPlanner {
             val stamp = Stamp.of(day)
             for (t in tasks) {
                 if (!waiting(t) || !t.isAndPlace() || t.placeTrigger != Place.ARRIVE || t.placeRemindedOn == stamp || !remindsToday(t, day, zone)) continue
-                add(t.placeId!!, day, PlaceWindow.minutes(t.placeFrom) ?: defaultFrom(t, zone, allDayMinutes))
+                add(t.placeId!!, day, windowStart(t.placeFrom, t.placeTo, defaultFrom(t, zone, allDayMinutes)))
             }
             for (h in habits) {
                 if (!watching(h) || !h.isAndPlace() || h.placeTrigger != Place.ARRIVE || h.placeRemindedOn == stamp) continue
                 val done = checkins.filter { !it.deleted && it.status == 2 && it.habitId == h.id }.mapTo(HashSet()) { it.stamp }
                 if (stamp in done || !HabitSchedule.isScheduled(h, day, zone, done) || !HabitSchedule.remindsOn(h, day)) continue
-                add(h.placeId!!, day, PlaceWindow.minutes(h.placeFrom) ?: defaultFrom(h))
+                add(h.placeId!!, day, windowStart(h.placeFrom, h.placeTo, defaultFrom(h)))
             }
         }
         return out.values.sortedBy { it.fireAt }

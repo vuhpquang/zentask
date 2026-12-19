@@ -65,18 +65,21 @@ object NotificationPlanner {
         if (h in 0..23 && min in 0..59) h * 60 + min else null
     }
 
+    /** Like [ReminderPlanner.mutedByPlace] for a habit's reminders on day [stamp]. */
+    fun habitMutedByPlace(h: Habit, stamp: Int): Boolean =
+        h.isAndPlace() || (h.placeId != null && h.placeRemindedOn == stamp)
+
     private fun habits(habits: List<Habit>, checkins: List<HabitCheckin>, today: LocalDate, zone: TimeZone, from: Long): List<PlannedReminder> {
         val doneByHabit = checkins.filter { !it.deleted && it.status == 2 }.groupBy({ it.habitId }, { it.stamp })
         val out = mutableListOf<PlannedReminder>()
         for (h in habits) {
             if (h.deleted || h.archivedAt != null || h.reminders.isEmpty() || h.isAndPlace()) continue
-            val quietDay = h.placeRemindedOn?.takeIf { h.placeId != null }
             val times = h.reminders.mapNotNull(::clockMinutes).distinct()
             val done = doneByHabit[h.id].orEmpty().toSet()
             for (i in 0 until HABIT_DAYS) {
                 val day = today.plus(i, DateTimeUnit.DAY)
                 val stamp = Stamp.of(day)
-                if (stamp in done || stamp == quietDay || !HabitSchedule.isScheduled(h, day, zone, done) || !HabitSchedule.remindsOn(h, day)) continue
+                if (stamp in done || habitMutedByPlace(h, stamp) || !HabitSchedule.isScheduled(h, day, zone, done) || !HabitSchedule.remindsOn(h, day)) continue
                 for (m in times) {
                     val fire = at(day, m, zone)
                     if (fire <= from) continue

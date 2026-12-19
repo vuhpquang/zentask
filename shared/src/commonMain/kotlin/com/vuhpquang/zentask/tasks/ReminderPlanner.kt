@@ -55,17 +55,21 @@ object ReminderPlanner {
         val until = from + days * 24 * HOUR
         val out = mutableListOf<PlannedReminder>()
         for (t in tasks) {
-            // At the place inside a window: the window replaces the time reminders.
-            if (t.isAndPlace()) continue
-            // Time or place: once the place reminded today, today's time reminders stay quiet.
-            val quietDay = t.placeRemindedOn?.takeIf { t.placeId != null }
             for ((id, fire) in fireTimes(t, zone, allDayMinutes, from + 1, until)) {
-                if (quietDay != null && Stamp.of(Instant.fromEpochMilliseconds(fire).toLocalDateTime(zone).date) == quietDay) continue
+                if (mutedByPlace(t, Stamp.of(Instant.fromEpochMilliseconds(fire).toLocalDateTime(zone).date))) continue
                 out += PlannedReminder(id, t.id, t.title, fire)
             }
         }
         return out.sortedBy { it.fireAt }.take(limit)
     }
+
+    /**
+     * Whether the place condition silences [t]'s time reminders on day [stamp] (yyyyMMdd): at the place inside a window
+     * (the window replaces them), or time or place once the place already reminded that day. Also checked when an armed
+     * alarm fires, in case the marker arrived after it was planned.
+     */
+    fun mutedByPlace(t: Task, stamp: Int): Boolean =
+        t.isAndPlace() || (t.placeId != null && t.placeRemindedOn == stamp)
 
     /**
      * Every time reminder of an open, live task firing in [from]..[until] (inclusive), as (id, fire millis): its

@@ -180,6 +180,15 @@ class PlacesAttachmentsTest {
     }
 
     @Test
+    fun andWindowWithDefaultFromAfterToStartsAtMidnight() {
+        // Reminder 20:00, To set to 19:00: the default From would make the window empty.
+        val t = atHome.copy(placeMode = Place.MODE_AND, placeTo = "19:00", dueDate = at("2026-12-19T20:00"), reminders = listOf("TRIGGER:PT0S"))
+        assertEquals(listOf("milk"), arriving(t, "2026-12-19T18:00"))
+        assertEquals(emptyList(), arriving(t, "2026-12-19T19:01"))
+        assertTrue(LocationPlanner.inWindow("21:00", null, 0, 22 * 60))
+    }
+
+    @Test
     fun andTaskOncePerDay() {
         val t = atHome.copy(placeMode = Place.MODE_AND, placeFrom = "18:00", placeRemindedOn = 20261219)
         assertEquals(emptyList(), arriving(t, "2026-12-19T19:00"))

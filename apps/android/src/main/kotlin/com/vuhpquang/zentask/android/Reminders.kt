@@ -184,6 +184,8 @@ class ReminderReceiver : BroadcastReceiver() {
                 // Planned earlier; skip if it has since been done, archived or deleted.
                 val habit = zen.core.habitRows().firstOrNull { it.habit.id == habitId }?.habit
                 if (habit == null || habit.archivedAt != null || zen.core.habitActions.checkins(habitId, day).any { it.status == 2 }) return
+                // The place condition may have changed since this was armed (marker synced from the Mac, AND set).
+                if (com.vuhpquang.zentask.notify.NotificationPlanner.habitMutedByPlace(habit, Stamp.of(day))) return
                 show(context, intent, habit.name.ifBlank { title }, body, prefs.sound, primary = "Check in" to Reminders.ACTION_CHECK_IN)
             }
             PlannedReminder.KIND_COUNTDOWN ->
@@ -197,6 +199,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 val taskId = intent.getStringExtra(Reminders.EXTRA_TASK) ?: return
                 val task = zen.core.task(taskId)
                 if (task == null || !task.isOpen || task.deleted || task.trashedAt != null) return
+                if (com.vuhpquang.zentask.tasks.ReminderPlanner.mutedByPlace(task, zen.core.todayStamp())) return
                 show(context, intent, task.title.ifBlank { title }, "Task reminder", prefs.sound, primary = "Done" to Reminders.ACTION_DONE)
             }
         }

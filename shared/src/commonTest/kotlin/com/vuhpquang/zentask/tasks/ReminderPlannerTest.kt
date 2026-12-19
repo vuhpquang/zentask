@@ -163,4 +163,14 @@ class ReminderPlannerTest {
         val t = rent.copy(dueDate = ms("2027-01-25T09:00"), placeId = "home", placeTrigger = "arrive", placeRemindedOn = 20261225)
         assertEquals(ms("2027-01-20T09:00"), ReminderPlanner.upcoming(listOf(t), at, zone).first().fireAt)
     }
+
+    @Test
+    fun mutedByPlaceForAndOrMarkedDay() {
+        val t = rent.copy(placeId = "home", placeTrigger = "arrive")
+        assertTrue(!ReminderPlanner.mutedByPlace(t, 20261219))
+        assertTrue(ReminderPlanner.mutedByPlace(t.copy(placeMode = "and"), 20261219))
+        assertTrue(ReminderPlanner.mutedByPlace(t.copy(placeRemindedOn = 20261219), 20261219))
+        assertTrue(!ReminderPlanner.mutedByPlace(t.copy(placeRemindedOn = 20261218), 20261219))
+        assertTrue(!ReminderPlanner.mutedByPlace(rent.copy(placeRemindedOn = 20261219), 20261219), "no place, no mute")
+    }
 }
