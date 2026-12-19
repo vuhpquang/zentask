@@ -226,9 +226,13 @@ class HabitActions(
     }
 
     /** Location reminder: remind on arriving at / leaving [placeId] while the habit is due and not done; null clears. */
-    fun setPlace(id: String, placeId: String?, trigger: String?) {
+    fun setPlace(id: String, placeId: String?, trigger: String?, mode: String? = null, from: String? = null, to: String? = null) {
         val t = if (placeId == null) null else if (trigger == com.vuhpquang.zentask.model.Place.LEAVE) trigger else com.vuhpquang.zentask.model.Place.ARRIVE
-        store.update(EntityTypes.habit, id) { it.copy(placeId = placeId, placeTrigger = t) }
+        val w = com.vuhpquang.zentask.tasks.PlaceWindow.clean(mode, from, to)
+        store.update(EntityTypes.habit, id) {
+            if (placeId != null) it.copy(placeId = placeId, placeTrigger = t, placeMode = w.mode, placeFrom = w.from, placeTo = w.to)
+            else it.copy(placeId = null, placeTrigger = null, placeMode = null, placeFrom = null, placeTo = null, placeRemindedOn = null)
+        }
     }
 
     fun archive(id: String) {

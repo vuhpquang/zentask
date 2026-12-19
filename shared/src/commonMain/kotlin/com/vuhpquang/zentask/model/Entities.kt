@@ -131,6 +131,19 @@ data class Task(
     /** Location reminder: a [Place] id and when to remind, [Place.ARRIVE] or [Place.LEAVE]. */
     val placeId: String? = null,
     val placeTrigger: String? = null,
+    /** [Place.MODE_OR] (null = or: time or place, whichever comes first, reminds that day) or [Place.MODE_AND] (place, inside the window). */
+    val placeMode: String? = null,
+    /** AND window start "HH:mm"; null = the earliest reminder time, else 00:00. */
+    val placeFrom: String? = null,
+    /** AND window end "HH:mm"; null = 23:59. */
+    val placeTo: String? = null,
+    /** yyyyMMdd of the day the location reminder last fired (synced, so other devices stay quiet that day). */
+    val placeRemindedOn: Int? = null,
+    /**
+     * Start reminding for `FREQ=WEEKLY` / `FREQ=MONTHLY` tasks, encoded like [Habit.remindFrom]: from this day of the
+     * cycle (latest one on or before the due day) the task reminds daily at its reminder time until done.
+     */
+    val remindFrom: Int? = null,
 ) : Entity {
     companion object {
         const val KIND_TEXT = "TEXT"
@@ -226,6 +239,14 @@ data class Habit(
     /** Location reminder: a [Place] id and [Place.ARRIVE] or [Place.LEAVE]; fires on days the habit is due and not done. */
     val placeId: String? = null,
     val placeTrigger: String? = null,
+    /** [Place.MODE_OR] (null = or: time or place, whichever comes first, reminds that day) or [Place.MODE_AND] (place, inside the window). */
+    val placeMode: String? = null,
+    /** AND window start "HH:mm"; null = the earliest reminder time, else 00:00. */
+    val placeFrom: String? = null,
+    /** AND window end "HH:mm"; null = 23:59. */
+    val placeTo: String? = null,
+    /** yyyyMMdd of the day the location reminder last fired (synced, so other devices stay quiet that day). */
+    val placeRemindedOn: Int? = null,
 ) : Entity {
     companion object {
         const val TYPE_BOOLEAN = "BOOLEAN"
@@ -337,6 +358,9 @@ data class Place(
         const val KIND_CUSTOM = "custom"
         const val ARRIVE = "arrive"
         const val LEAVE = "leave"
+        /** Place condition of a task or habit: time or place (default) / at the place inside a time window. */
+        const val MODE_OR = "or"
+        const val MODE_AND = "and"
     }
 }
 

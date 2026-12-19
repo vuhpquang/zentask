@@ -46,8 +46,12 @@ class PlaceActions(
     /** Deletes the place and clears it from the tasks and habits that reminded there. */
     fun delete(id: String) {
         store.inTransaction {
-            store.idsWhere(EntityTypes.task, "placeId", id).forEach { tid -> store.update(EntityTypes.task, tid) { it.copy(placeId = null, placeTrigger = null) } }
-            store.idsWhere(EntityTypes.habit, "placeId", id).forEach { hid -> store.update(EntityTypes.habit, hid) { it.copy(placeId = null, placeTrigger = null) } }
+            store.idsWhere(EntityTypes.task, "placeId", id).forEach { tid ->
+                store.update(EntityTypes.task, tid) { it.copy(placeId = null, placeTrigger = null, placeMode = null, placeFrom = null, placeTo = null, placeRemindedOn = null) }
+            }
+            store.idsWhere(EntityTypes.habit, "placeId", id).forEach { hid ->
+                store.update(EntityTypes.habit, hid) { it.copy(placeId = null, placeTrigger = null, placeMode = null, placeFrom = null, placeTo = null, placeRemindedOn = null) }
+            }
             store.delete(EntityTypes.place, id)
         }
     }
@@ -58,6 +62,32 @@ class PlaceActions(
         fun defaultName(kind: String) = when (kind) { Place.KIND_HOME -> "Home"; Place.KIND_WORK -> "Work"; else -> "Place" }
     }
 }
+
+/** A task's or habit's place condition, cleaned for storing: mode or/and, and a valid From < To window (else none). */
+data class PlaceWindow(val mode: String?, val from: String?, val to: String?) {
+    companion object {
+        private val CLOCK = Regex("""^(\d{1,2}):(\d{2})$""")
+
+        /** "HH:mm" → minutes after midnight, or null. */
+        fun minutes(text: String?): Int? = text?.let { CLOCK.matchEntire(it.trim()) }?.let { m ->
+            val h = m.groupValues[1].toInt(); val min = m.groupValues[2].toInt()
+            if (h in 0..23 && min in 0..59) h * 60 + min else null
+        }
+
+        fun text(minutes: Int): String = "${(minutes / 60).toString().padStart(2, '0')}:${(minutes % 60).toString().padStart(2, '0')}"
+
+        fun clean(mode: String?, from: String?, to: String?): PlaceWindow {
+            val m = mode?.takeIf { it == Place.MODE_AND || it == Place.MODE_OR }
+            // Unreadable times are dropped one by one; a window whose start isn't before its end is dropped whole.
+            val f = minutes(from); val t = minutes(to)
+            val ok = (f ?: 0) < (t ?: 23 * 60 + 59)
+            return PlaceWindow(m, f?.takeIf { ok }?.let(::text), t?.takeIf { ok }?.let(::text))
+        }
+    }
+}
+
+fun Task.isAndPlace(): Boolean = placeId != null && placeMode == Place.MODE_AND
+fun Habit.isAndPlace(): Boolean = placeId != null && placeMode == Place.MODE_AND
 
 /** What to watch and what to say when a place is reached or left. Pure. */
 object LocationPlanner {

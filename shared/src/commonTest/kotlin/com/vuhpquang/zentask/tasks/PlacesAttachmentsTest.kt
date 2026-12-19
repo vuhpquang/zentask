@@ -66,6 +66,67 @@ class PlacesAttachmentsTest {
         assertNull(store.get(EntityTypes.habit, h.id)!!.placeTrigger)
     }
 
+    private fun task(id: String) = store.get(EntityTypes.task, id)!!
+
+    @Test
+    fun locationReminderStoresModeAndWindow() {
+        val home = places.create("Home", Place.KIND_HOME, 10.77, 106.70)
+        val t = actions.create("Water plants", filter = null)
+        actions.setLocationReminder(t.id, home.id, Place.ARRIVE, Place.MODE_AND, "18:00", "22:00")
+        val got = task(t.id)
+        assertEquals(Place.MODE_AND, got.placeMode)
+        assertEquals("18:00", got.placeFrom)
+        assertEquals("22:00", got.placeTo)
+        assertTrue(got.isAndPlace())
+    }
+
+    @Test
+    fun clearingPlaceClearsModeWindowAndMarker() {
+        val home = places.create("Home", Place.KIND_HOME, 10.77, 106.70)
+        val t = actions.create("Water plants", filter = null)
+        actions.setLocationReminder(t.id, home.id, Place.ARRIVE, Place.MODE_AND, "18:00", "22:00")
+        store.update(EntityTypes.task, t.id) { it.copy(placeRemindedOn = 20261219) }
+        actions.setLocationReminder(t.id, null, null)
+        val got = task(t.id)
+        assertNull(got.placeId); assertNull(got.placeMode); assertNull(got.placeFrom); assertNull(got.placeTo); assertNull(got.placeRemindedOn)
+    }
+
+    @Test
+    fun windowWithFromAfterToIsDropped() {
+        val home = places.create("Home", Place.KIND_HOME, 10.77, 106.70)
+        val t = actions.create("Water plants", filter = null)
+        actions.setLocationReminder(t.id, home.id, Place.ARRIVE, Place.MODE_AND, "22:00", "18:00")
+        val got = task(t.id)
+        assertEquals(Place.MODE_AND, got.placeMode)
+        assertNull(got.placeFrom); assertNull(got.placeTo)
+        actions.setLocationReminder(t.id, home.id, Place.ARRIVE, Place.MODE_AND, "25:00", "18:00")
+        assertNull(task(t.id).placeFrom)
+    }
+
+    @Test
+    fun deletingPlaceClearsModeOnTasksAndHabits() {
+        val habits = com.vuhpquang.zentask.habits.HabitActions(store, wall = { wall })
+        val home = places.create("Home", Place.KIND_HOME, 10.77, 106.70)
+        val t = actions.create("Water plants", filter = null)
+        actions.setLocationReminder(t.id, home.id, Place.ARRIVE, Place.MODE_AND, "18:00", "22:00")
+        val h = habits.create("Stretch", null, null, com.vuhpquang.zentask.model.Habit.TYPE_BOOLEAN, 1.0, 1.0, "", "RRULE:FREQ=DAILY;INTERVAL=1")
+        habits.setPlace(h.id, home.id, Place.ARRIVE, Place.MODE_AND, "06:00", "09:00")
+        assertEquals("06:00", store.get(EntityTypes.habit, h.id)!!.placeFrom)
+        places.delete(home.id)
+        assertNull(task(t.id).placeMode); assertNull(task(t.id).placeFrom)
+        val hh = store.get(EntityTypes.habit, h.id)!!
+        assertNull(hh.placeMode); assertNull(hh.placeFrom); assertNull(hh.placeTo)
+    }
+
+    @Test
+    fun remindFromKeepsValidValuesOnly() {
+        val t = actions.create("Pay rent", filter = null)
+        actions.setRemindFrom(t.id, 5); assertEquals(5, task(t.id).remindFrom)
+        actions.setRemindFrom(t.id, 103); assertEquals(103, task(t.id).remindFrom)
+        actions.setRemindFrom(t.id, 40); assertNull(task(t.id).remindFrom)
+        actions.setRemindFrom(t.id, 5); actions.setRemindFrom(t.id, 0); assertNull(task(t.id).remindFrom)
+    }
+
     @Test
     fun insideSetChangesBecomeArrivalsAndDepartures() {
         assertEquals(listOf("work" to Place.ARRIVE, "home" to Place.LEAVE), LocationPlanner.changes(setOf("home"), setOf("work")))

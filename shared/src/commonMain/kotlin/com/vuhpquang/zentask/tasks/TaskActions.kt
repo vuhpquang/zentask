@@ -254,9 +254,19 @@ class TaskActions(
     }
 
     /** Location reminder: remind at [placeId] on [trigger] (Place.ARRIVE / Place.LEAVE); null clears it. */
-    fun setLocationReminder(id: String, placeId: String?, trigger: String?) {
+    fun setLocationReminder(id: String, placeId: String?, trigger: String?, mode: String? = null, from: String? = null, to: String? = null) {
         val t = trigger?.takeIf { it == com.vuhpquang.zentask.model.Place.ARRIVE || it == com.vuhpquang.zentask.model.Place.LEAVE }
-        store.update(tasks, id) { it.copy(placeId = placeId?.takeIf { t != null }, placeTrigger = t?.takeIf { placeId != null }) }
+        val on = placeId != null && t != null
+        val w = PlaceWindow.clean(mode, from, to)
+        store.update(tasks, id) {
+            if (on) it.copy(placeId = placeId, placeTrigger = t, placeMode = w.mode, placeFrom = w.from, placeTo = w.to)
+            else it.copy(placeId = null, placeTrigger = null, placeMode = null, placeFrom = null, placeTo = null, placeRemindedOn = null)
+        }
+    }
+
+    /** "Start reminding" of a weekly / monthly task (1–31 or 101–107, see [Task.remindFrom]); anything else clears it. */
+    fun setRemindFrom(id: String, day: Int?) {
+        store.update(tasks, id) { it.copy(remindFrom = day?.takeIf { d -> d in 1..31 || d in 101..107 }) }
     }
 
     /** A task getting its first date (with no reminders yet) gets the default reminder, like a new dated task. */
