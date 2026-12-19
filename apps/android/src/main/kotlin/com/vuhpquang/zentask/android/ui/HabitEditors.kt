@@ -133,6 +133,7 @@ fun HabitEditorDialog(app: ZenApp, editing: Habit?, close: () -> Unit) {
     var remindFrom by remember { mutableStateOf(editing?.remindFrom) }
     var placeId by remember { mutableStateOf(editing?.placeId) }
     var placeTrigger by remember { mutableStateOf(editing?.placeTrigger ?: com.vuhpquang.zentask.model.Place.ARRIVE) }
+    var placeCondition by remember { mutableStateOf(PlaceCondition(editing?.placeMode, editing?.placeFrom, editing?.placeTo)) }
     val keepsOddRule = editing != null && weekTarget == null && monthTarget == null && initialDays.isEmpty() && !isPlainDaily(editing.repeatRule)
     AlertDialog(
         onDismissRequest = close,
@@ -197,6 +198,10 @@ fun HabitEditorDialog(app: ZenApp, editing: Habit?, close: () -> Unit) {
                 }
                 if (mode != 0) RemindFromPicker(mode == 2, remindFrom) { remindFrom = it }
                 HabitPlacePicker(app, placeId, placeTrigger, { placeId = it }, { placeTrigger = it })
+                if (placeId != null) {
+                    val defaultFrom = reminders.mapNotNull(com.vuhpquang.zentask.tasks.PlaceWindow::minutes).minOrNull() ?: 0
+                    PlaceConditionEditor(placeCondition, defaultFrom) { placeCondition = it }
+                }
             }
         },
         confirmButton = {
@@ -221,7 +226,10 @@ fun HabitEditorDialog(app: ZenApp, editing: Habit?, close: () -> Unit) {
                 if (reminders.sorted() != editing?.reminders.orEmpty()) a.setReminders(id, reminders.toList())
                 val from = remindFrom.takeIf { mode != 0 }
                 if (from != editing?.remindFrom) a.setRemindFrom(id, from)
-                if (placeId != editing?.placeId || (placeId != null && placeTrigger != editing?.placeTrigger)) a.setPlace(id, placeId, placeTrigger)
+                val conditionChanged = placeCondition != PlaceCondition(editing?.placeMode, editing?.placeFrom, editing?.placeTo)
+                if (placeId != editing?.placeId || (placeId != null && (placeTrigger != editing?.placeTrigger || conditionChanged))) {
+                    a.setPlace(id, placeId, placeTrigger, placeCondition.mode, placeCondition.from, placeCondition.to)
+                }
                 close()
             }) { Text(if (editing == null) "Create" else "Save") }
         },
@@ -233,12 +241,7 @@ fun HabitEditorDialog(app: ZenApp, editing: Habit?, close: () -> Unit) {
 @Composable
 private fun RemindFromPicker(monthly: Boolean, value: Int?, change: (Int?) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    fun label(d: Int?): String = when {
-        d == null -> "Every day"
-        monthly && d > Habit.REMIND_FIRST_WEEKDAY -> "From the first " + DayOfWeek.of(d - Habit.REMIND_FIRST_WEEKDAY).getDisplayName(TextStyle.FULL, Locale.getDefault())
-        monthly -> "From day $d"
-        else -> "From " + DayOfWeek.of(d).getDisplayName(TextStyle.FULL, Locale.getDefault())
-    }
+    fun label(d: Int?): String = remindFromLabel(monthly, d)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Start reminding")
@@ -248,8 +251,7 @@ private fun RemindFromPicker(monthly: Boolean, value: Int?, change: (Int?) -> Un
             TextButton(onClick = { open = true }) { Text(label(value)) }
             androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 // Monthly: the month's first Monday … Sunday (101–107), then days 1–31.
-                val firsts = if (monthly) (1..7).map { Habit.REMIND_FIRST_WEEKDAY + it } else emptyList()
-                for (d in listOf<Int?>(null) + firsts + (1..(if (monthly) 31 else 7))) {
+                for (d in remindFromChoices(monthly)) {
                     androidx.compose.material3.DropdownMenuItem(text = { Text(label(d)) }, onClick = { change(d); open = false })
                 }
             }

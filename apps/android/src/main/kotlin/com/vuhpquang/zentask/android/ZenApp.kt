@@ -160,7 +160,7 @@ class ZenApp(private val context: Context) {
                 _revision.value += 1
                 launch(Dispatchers.Default) {
                     try {
-                        reminders.sync(core.plannedReminders(index))
+                        reminders.sync(core.plannedReminders(index) + core.windowOpenings())
                         TodayWidget.refresh(context)
                         Shortcuts.refresh(context, index.projects)
                         files.syncSoon()
@@ -202,7 +202,7 @@ class ZenApp(private val context: Context) {
     /** Reschedules every reminder now (after a reboot, when the app may be stopped again soon). */
     suspend fun rescheduleReminders(force: Boolean) {
         val index = core.loadIndex()
-        reminders.sync(core.plannedReminders(index), force)
+        reminders.sync(core.plannedReminders(index) + core.windowOpenings(), force)
     }
 
     /** Bottom-bar tabs turned off on this phone ([Area] names; Tasks is always on). Settings → Tabs. */

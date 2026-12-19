@@ -244,8 +244,16 @@ fun LocationChip(app: ZenApp, task: Task, expanded: Boolean, open: () -> Unit, c
     val places = remember(expanded) { app.core.placeActions.list() }
     val current = places.firstOrNull { it.id == task.placeId }
     var trigger by remember(task.placeTrigger) { mutableStateOf(task.placeTrigger ?: Place.ARRIVE) }
+    var editingCondition by remember { mutableStateOf(false) }
+    val condition = PlaceCondition(task.placeMode, task.placeFrom, task.placeTo)
+    val defaultFrom = remember(task) {
+        com.vuhpquang.zentask.tasks.LocationPlanner.defaultFrom(task, kotlinx.datetime.TimeZone.currentSystemDefault(), app.core.notificationPrefs().allDayMinutes)
+    }
+    val window = condition.windowText(defaultFrom)
     Box {
-        AssistChip(onClick = open, label = { Text(current?.let { LocationReminders.triggerTitle(task.placeTrigger) + " " + it.name } ?: "Location", maxLines = 1) },
+        AssistChip(onClick = open, label = {
+            Text(current?.let { LocationReminders.triggerTitle(task.placeTrigger) + " " + it.name + (window?.let { w -> " · $w" } ?: "") } ?: "Location", maxLines = 1)
+        },
             leadingIcon = { Icon(current?.let { kindIcon(it.kind) } ?: Icons.Filled.Place, null) })
         DropdownMenu(expanded = expanded, onDismissRequest = close) {
             Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -254,11 +262,17 @@ fun LocationChip(app: ZenApp, task: Task, expanded: Boolean, open: () -> Unit, c
             }
             for (p in places) {
                 DropdownMenuItem(text = { Text(p.name) }, leadingIcon = { Icon(kindIcon(p.kind), null) },
-                    onClick = { app.core.actions.setLocationReminder(task.id, p.id, trigger); close() })
+                    onClick = { app.core.actions.setLocationReminder(task.id, p.id, trigger, task.placeMode, task.placeFrom, task.placeTo); close() })
             }
             if (places.isEmpty()) DropdownMenuItem(text = { Text("No places yet") }, onClick = {}, enabled = false)
+            if (current != null) DropdownMenuItem(text = { Text("Remind when: " + (window ?: "time or place")) }, onClick = { close(); editingCondition = true })
             DropdownMenuItem(text = { Text("Manage places…") }, onClick = { close(); managePlaces() })
             if (current != null) DropdownMenuItem(text = { Text("No location reminder") }, onClick = { app.core.actions.setLocationReminder(task.id, null, null); close() })
+        }
+    }
+    if (editingCondition && current != null) {
+        PlaceConditionDialog(condition, defaultFrom, close = { editingCondition = false }) { c ->
+            app.core.actions.setLocationReminder(task.id, current.id, task.placeTrigger ?: Place.ARRIVE, c.mode ?: Place.MODE_OR, c.from, c.to)
         }
     }
 }

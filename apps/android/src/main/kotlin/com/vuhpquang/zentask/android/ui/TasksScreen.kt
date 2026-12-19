@@ -58,6 +58,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.outlined.NotificationsNone
@@ -799,6 +800,7 @@ fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
                 }
                 if (day != null) ReminderChip(app, task, expanded = picking == "reminder", open = { picking = "reminder" }, close = { picking = null })
                 if (day != null) RepeatChip(app, task, day, expanded = picking == "repeat", open = { picking = "repeat" }, close = { picking = null })
+                if (day != null) StartRemindingChip(app, task, expanded = picking == "remindFrom", open = { picking = "remindFrom" }, close = { picking = null })
                 LocationChip(app, task, expanded = picking == "location", open = { picking = "location" }, close = { picking = null }, managePlaces = { app.showPlaces.value = true })
                 TagChips(app, index, task)
             }
@@ -856,6 +858,32 @@ fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
         }
     }
     if (picking == "date") DueDialog(app, task) { picking = null }
+}
+
+/**
+ * "Start reminding" for a weekly / monthly repeating task: from a weekday, a day of the month or the month's first
+ * weekday, the task reminds daily at its reminder time until done. Hidden for other repeats.
+ */
+@Composable
+private fun StartRemindingChip(app: ZenApp, task: Task, expanded: Boolean, open: () -> Unit, close: () -> Unit) {
+    val rule = task.repeatRule.orEmpty()
+    val monthly = "FREQ=MONTHLY" in rule
+    if (!monthly && "FREQ=WEEKLY" !in rule) return
+    // A value meant for the other cycle (day 20 on a weekly task) means nothing: show it as unset.
+    val value = task.remindFrom?.takeIf { it in remindFromChoices(monthly) }
+    Box {
+        AssistChip(onClick = open, label = {
+            Text(if (value == null) "Start reminding" else "Remind " + remindFromLabel(monthly, value).replaceFirstChar { it.lowercase() }, maxLines = 1)
+        }, leadingIcon = {
+            Icon(Icons.Filled.EventRepeat, null)
+        })
+        DropdownMenu(expanded = expanded, onDismissRequest = close) {
+            if (task.reminders.isEmpty()) DropdownMenuItem(text = { Text("Add a reminder time first") }, onClick = {}, enabled = false)
+            for (d in remindFromChoices(monthly)) {
+                DropdownMenuItem(text = { Text(remindFromLabel(monthly, d, none = "Only on the day")) }, onClick = { app.core.actions.setRemindFrom(task.id, d); close() })
+            }
+        }
+    }
 }
 
 /** Repeat for a dated task: the same presets as the Mac app (based on the task's day), or none. */

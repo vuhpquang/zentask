@@ -131,6 +131,20 @@ object LocationReminders {
         }
     }
 
+    /** Places the phone is at now (geofences + Wi‑Fi). */
+    fun insidePlaces(c: Context): Set<String> {
+        val prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return prefs.getStringSet(INSIDE_GPS, emptySet()).orEmpty() + prefs.getStringSet(INSIDE_WIFI, emptySet()).orEmpty()
+    }
+
+    /** A window alarm fired ([com.vuhpquang.zentask.tasks.PlannedReminder.KIND_PLACE_WINDOW]): already there = remind now. */
+    fun windowOpened(c: Context, placeId: String) {
+        if (placeId.isEmpty() || placeId !in insidePlaces(c)) return
+        val zen = (c.applicationContext as ZenTaskApplication).zen
+        val (tasks, text) = zen.core.windowReminder(placeId) ?: return
+        notify(c, placeId + Place.ARRIVE, text.first, text.second, tasks.singleOrNull()?.id)
+    }
+
     @SuppressLint("MissingPermission")
     private fun notify(c: Context, key: String, title: String, body: String, taskId: String?) {
         Reminders.createChannel(c)

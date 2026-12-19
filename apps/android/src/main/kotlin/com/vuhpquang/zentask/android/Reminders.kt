@@ -107,6 +107,7 @@ class Reminders(private val context: Context) {
         const val EXTRA_HABIT = "habitId"
         const val EXTRA_STAMP = "stamp"
         const val EXTRA_COUNTDOWN = "countdownId"
+        const val EXTRA_PLACE = "placeId"
         const val EXTRA_SNOOZE = "snooze"
         /** The notification's own id (`zt.…`), carried to the snooze so it can be shown again. */
         const val EXTRA_ID = "id"
@@ -120,6 +121,7 @@ class Reminders(private val context: Context) {
         fun putReminder(intent: Intent, r: PlannedReminder): Intent = intent
             .putExtra(EXTRA_ID, r.id).putExtra(EXTRA_KIND, r.kind).putExtra(EXTRA_TASK, r.taskId).putExtra(EXTRA_TITLE, r.title)
             .putExtra(EXTRA_BODY, r.body).putExtra(EXTRA_HABIT, r.habitId).putExtra(EXTRA_STAMP, r.stamp).putExtra(EXTRA_COUNTDOWN, r.countdownId)
+            .putExtra(EXTRA_PLACE, r.placeId)
 
         /** Stable per task, so a second reminder for the same task replaces the first notification. */
         fun notificationId(taskId: String): Int = taskId.hashCode()
@@ -188,6 +190,9 @@ class ReminderReceiver : BroadcastReceiver() {
                 show(context, intent, title, body, prefs.sound, primary = null, snooze = true)
             PlannedReminder.KIND_SUMMARY ->
                 show(context, intent, title, body, prefs.sound, primary = null, snooze = false)
+            // An "at the place, between" window opens: remind only if the phone is already there.
+            PlannedReminder.KIND_PLACE_WINDOW ->
+                LocationReminders.windowOpened(context, intent.getStringExtra(Reminders.EXTRA_PLACE).orEmpty())
             else -> {
                 val taskId = intent.getStringExtra(Reminders.EXTRA_TASK) ?: return
                 val task = zen.core.task(taskId)
