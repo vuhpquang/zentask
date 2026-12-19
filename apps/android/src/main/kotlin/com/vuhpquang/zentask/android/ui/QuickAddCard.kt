@@ -105,7 +105,7 @@ fun QuickAddCard(app: ZenApp, projectId: String?, today: Boolean, close: () -> U
     var field by remember { mutableStateOf(TextFieldValue(draft.text, TextRange(draft.text.length))) }
     val text = field.text
     // A "+ List" icon picks its list; the Today widget's "+" picks today; otherwise what was left last time.
-    var listId by remember { mutableStateOf(projectId ?: draft.projectId) }
+    var listId by remember { mutableStateOf(projectId ?: draft.projectId?.takeIf { draft.text.isNotBlank() }) }
     var priority by remember { mutableStateOf(draft.priority) }
     var tags by remember { mutableStateOf(draft.tags) }
     var date by remember { mutableStateOf(if (today) LocalDate.now() else draft.date) }
@@ -117,7 +117,10 @@ fun QuickAddCard(app: ZenApp, projectId: String?, today: Boolean, close: () -> U
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
 
-    fun keep() { draft.text = text; draft.projectId = listId; draft.priority = priority; draft.tags = tags; draft.date = date; draft.save() }
+    var added by remember { mutableStateOf(false) }
+    fun keep() { if (added) return; draft.text = text; draft.projectId = listId; draft.priority = priority; draft.tags = tags; draft.date = date; draft.save() }
+    // Saved as it changes, so leaving with Home or a notification keeps it too.
+    LaunchedEffect(text, listId, priority, tags, date) { keep() }
     fun dismiss() { keep(); close() }
     fun add() {
         if (parsed.title.isBlank()) return
@@ -127,6 +130,7 @@ fun QuickAddCard(app: ZenApp, projectId: String?, today: Boolean, close: () -> U
         if (parsed.priority == null && priority != 0) a.setPriority(task.id, priority)
         if (tags.isNotEmpty()) a.setTags(task.id, (parsed.tags + tags).distinct())
         if (parsed.due == null) date?.let { a.setDue(task.id, it.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(), true) }
+        added = true
         draft.clear()
         close()
     }
@@ -230,7 +234,7 @@ fun QuickAddCard(app: ZenApp, projectId: String?, today: Boolean, close: () -> U
                                 if (templates.isEmpty()) DropdownMenuItem(text = { Text("No templates yet") }, onClick = { menu = null }, enabled = false)
                                 for (t in templates) DropdownMenuItem(text = { Text("From template: ${t.name}") }, onClick = {
                                     app.core.templateActions.use(t.id, TaskFilter.InProject(listId ?: Project.INBOX_ID), listId)
-                                    draft.clear(); close()
+                                    added = true; draft.clear(); close()
                                 })
                             }
                         }
@@ -278,7 +282,8 @@ private fun ChipButton(icon: androidx.compose.ui.graphics.vector.ImageVector, la
         TextButton(onClick = onClick) {
             Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
             Spacer(Modifier.size(6.dp))
-            Text(label, color = tint, maxLines = 1)
+            // Long list names / tag sets are cut so the row's other buttons stay in view.
+            Text(label, color = tint, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 104.dp))
         }
     }
 }
