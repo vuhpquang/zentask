@@ -89,7 +89,8 @@ open class TodayWidget(private val list: SmartList = SmartList.TODAY, private va
                 Text(heading, style = TextStyle(color = GlanceTheme.colors.primary, fontWeight = FontWeight.Bold, fontSize = 16.sp))
                 Spacer(GlanceModifier.defaultWeight())
                 Text("+", style = TextStyle(color = GlanceTheme.colors.primary, fontWeight = FontWeight.Bold, fontSize = 20.sp),
-                    modifier = GlanceModifier.padding(horizontal = 8.dp).clickable(actionStartActivity<MainActivity>(actionParametersOf(QUICK_ADD_KEY to "1"))))
+                    modifier = GlanceModifier.padding(horizontal = 8.dp).clickable(actionStartActivity<QuickAddActivity>(
+                        if (list == SmartList.TODAY) actionParametersOf(TODAY_KEY to "1") else actionParametersOf())))
                 Spacer(GlanceModifier.width(6.dp))
                 Text(rows.size.toString(), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp))
             }
@@ -127,6 +128,7 @@ open class TodayWidget(private val list: SmartList = SmartList.TODAY, private va
         val OPEN_KEY = ActionParameters.Key<String>(MainActivity.EXTRA_OPEN_TASK)
 
         val QUICK_ADD_KEY = ActionParameters.Key<String>(MainActivity.EXTRA_QUICK_ADD)
+        val TODAY_KEY = ActionParameters.Key<String>(QuickAddActivity.EXTRA_TODAY)
 
         /** Redraws every ZenTask widget (after a data change). */
         suspend fun refresh(context: Context) {

@@ -36,6 +36,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".QuickAddActivity"
+            android:exported="false"
+            android:theme="@style/Theme.ZenTask.QuickAdd"
+            android:excludeFromRecents="true"
+            android:taskAffinity="com.vuhpquang.zentask.quickadd"
+            android:noHistory="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize|stateVisible" />
         <receiver android:name=".TodayWidgetReceiver" android:exported="true" android:label="@string/widget_today">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

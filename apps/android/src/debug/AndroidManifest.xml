@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug (.dev) only: lets `adb shell am start` open the quick-add card on the emulator. Release keeps it private. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <activity android:name="com.vuhpquang.zentask.android.QuickAddActivity" android:exported="true" tools:replace="android:exported" />
+    </application>
+</manifest>

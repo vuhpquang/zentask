@@ -650,7 +650,7 @@ fun preview(task: Task): String? {
 @Composable
 private fun QuickAddSheet(app: ZenApp, index: TaskIndex?, pick: ListPick, close: () -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var text by remember { mutableStateOf("") }
+    var text by remember { mutableStateOf(app.quickAddText.value.also { app.quickAddText.value = "" }) }
     val focus = remember { FocusRequester() }
     val projects = remember(index) { index?.projects.orEmpty().filter { !it.closed } }
     val parsed = remember(text, projects) { app.core.parseQuickAdd(text, projects, emptySet()) }
