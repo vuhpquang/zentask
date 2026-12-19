@@ -92,6 +92,10 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
 - Task detail: icon toolbar (focus, move, trash, "…"), title with the priority ring, **icon + value rows**
   (`DetailRowLabel` / `DetailRow`: date, reminder, repeat, list swatch, priority, tags, place), "Steps · n/m" with a
   "+" icon, Notes, attachments.
+- Progress (daily motivation): Mac `Today/ProgressPanel.swift` (`ProgressPanel` in Today's right column when no task is
+  selected, `StreakHero`, `Flame`, `WeekDots`, `DailyGoal`, `GoalRing`, `DayBars`, `ProgressSheet`, `RecordCard`); Android
+  `ui/ProgressScreen.kt` (`ProgressStrip` on Today, `ProgressScreen`, `RecordDialog`). Warm flame `#E08A3C`, ink `#B8641E`,
+  wash `#FBE9D6`; goal and bars in the done green.
 - Task rows: circle checkbox in the priority colour (`CheckButton`, `TaskRing`, Android `CheckCircleButton`).
 - `TaskComposer` (new-task card with `~ ! #` pickers), quick-add field ("Add a task (#tag !high ^list tomorrow 9am)").
 - Calendar: left column (`CalendarSideBar`: mini month, `DayHabits`, `NotScheduled` cards to drag), header with

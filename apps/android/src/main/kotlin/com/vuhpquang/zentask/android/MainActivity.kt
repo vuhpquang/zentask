@@ -145,6 +145,7 @@ private fun ZenTaskRoot(zen: ZenApp) {
         page?.startsWith("task:") == true -> { TaskDetailScreen(zen, page!!.removePrefix("task:")) { page = null }; return }
         page == "tool:Countdown" -> { CountdownScreen(zen) { page = null }; return }
         page == "tool:Focus" -> { FocusScreen(zen) { page = null }; return }
+        page == "progress" -> { com.vuhpquang.zentask.android.ui.ProgressScreen(zen) { page = null }; return }
     }
     val hiddenTabs by zen.hiddenTabs.collectAsState()
     val shown = Area.entries.filter { it == Area.Today || it.name !in hiddenTabs }
@@ -161,7 +162,7 @@ private fun ZenTaskRoot(zen: ZenApp) {
             // Areas cross-fade (Android's "Remove animations" setting turns it off).
             androidx.compose.animation.Crossfade(area, animationSpec = androidx.compose.animation.core.tween(180), label = "area") { shown ->
                 when (shown) {
-                    Area.Today -> TodayScreen(zen, openTask = { page = "task:$it" }, openSearch = { page = "search" })
+                    Area.Today -> TodayScreen(zen, openTask = { page = "task:$it" }, openSearch = { page = "search" }, openProgress = { page = "progress" })
                     Area.Calendar -> CalendarScreen(zen)
                     Area.Habits -> HabitsScreen(zen)
                     Area.Lists -> TasksScreen(zen, openSettings = { page = "settings" }, openSearch = { page = "search" }, openStats = { page = "stats" },

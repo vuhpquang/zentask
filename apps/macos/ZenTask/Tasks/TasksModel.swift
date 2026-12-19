@@ -218,10 +218,31 @@ final class TasksModel {
     /// The Today area is on screen ("Plan my day" is offered there too).
     var todayShown = false { didSet { if todayShown { offerDayPlan() } } }
 
+    /// Streak, this week, daily goal and this month (Today's right side and the Progress sheet).
+    private(set) var progress: DailyProgress?
+
     func reloadToday() async {
         guard let idx = index else { return }
         let core = self.core
-        today = await _Concurrency.Task.detached(priority: .userInitiated) { core.todayBoard(index: idx) }.value
+        let (board, progress) = await _Concurrency.Task.detached(priority: .userInitiated) {
+            (core.todayBoard(index: idx), core.progress(index: idx, monthOfMillis: nil))
+        }.value
+        today = board
+        self.progress = progress
+    }
+
+    func setDailyGoal(_ goal: Int) {
+        core.setDailyGoal(goal: Int32(goal))
+        // The record and the index reload follow from the preference change; show the new goal at once.
+        _Concurrency.Task { await reloadToday() }
+    }
+
+    /// The Progress sheet's month: another month is computed on demand.
+    func progress(month: Date) async -> DailyProgress? {
+        guard let idx = index else { return nil }
+        let core = self.core
+        let ms = KotlinLong(value: Int64(month.timeIntervalSince1970 * 1000))
+        return await _Concurrency.Task.detached(priority: .userInitiated) { core.progress(index: idx, monthOfMillis: ms) }.value
     }
 
     /** Coalesces bursts of writes (an import, a sync page) into one reload. */

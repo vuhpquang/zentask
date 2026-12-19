@@ -68,10 +68,11 @@ const val SHOW_HABITS_KEY = "today.showHabits"
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TodayScreen(app: ZenApp, openTask: (String) -> Unit, openSearch: () -> Unit) {
+fun TodayScreen(app: ZenApp, openTask: (String) -> Unit, openSearch: () -> Unit, openProgress: () -> Unit = {}) {
     val index by app.index.collectAsState()
     val revision by app.revision.collectAsState()
     val board = loaded(index, revision) { index?.let { app.core.todayBoard(it) } }
+    val progress = loaded(index, revision) { index?.let { app.core.progress(it, null) } }
     var adding by remember { mutableStateOf(false) }
     var planning by remember { mutableStateOf(false) }
     val quickAddAsked by app.quickAdd.collectAsState()
@@ -94,6 +95,7 @@ fun TodayScreen(app: ZenApp, openTask: (String) -> Unit, openSearch: () -> Unit)
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item(key = "header") { Header(board, openSearch) { planning = true } }
+            progress?.let { p -> item(key = "progress") { Column { ProgressStrip(p, openProgress); Spacer(Modifier.size(8.dp)) } } }
             if (!planDismissed && planCount > 0) item(key = "plan") {
                 CardBox(Modifier.padding(bottom = 8.dp)) {
                     Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -113,6 +115,13 @@ fun TodayScreen(app: ZenApp, openTask: (String) -> Unit, openSearch: () -> Unit)
                 item(key = "schedule") { Schedule(app, board, openTask) }
                 item(key = "rest") { AnyTimeAndOverdue(app, board, openTask) }
             }
+        }
+    }
+    // "New record" once a day while today makes the longest streak so far.
+    var celebrated by remember { mutableStateOf(prefs.getInt("progress.celebrated", 0)) }
+    progress?.let { p ->
+        if (p.isRecord && celebrated != app.core.todayStamp()) {
+            RecordDialog(p) { celebrated = app.core.todayStamp(); prefs.edit().putInt("progress.celebrated", celebrated).apply() }
         }
     }
     if (adding) QuickAddSheet(app, index, com.vuhpquang.zentask.android.ui.ListPick.Smart(SmartList.TODAY)) { adding = false }

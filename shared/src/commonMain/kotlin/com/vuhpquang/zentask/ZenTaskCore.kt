@@ -222,6 +222,27 @@ class ZenTaskCore(
         return ids.size
     }
 
+    /** Daily goal (tasks to finish each day), synced as the Preference `progress.dailyGoal`; 1 by default. */
+    fun dailyGoal(): Int =
+        store.get(EntityTypes.preference, com.vuhpquang.zentask.tasks.DailyProgress.KEY)?.takeIf { !it.deleted }?.value?.trim()?.toIntOrNull()?.coerceIn(1, 99) ?: 1
+
+    fun setDailyGoal(goal: Int) {
+        val id = com.vuhpquang.zentask.tasks.DailyProgress.KEY
+        val value = goal.coerceIn(1, 99).toString()
+        if (store.get(EntityTypes.preference, id) == null) {
+            store.put(EntityTypes.preference, Preference(id = id, key = id, value = value))
+        } else {
+            store.update(EntityTypes.preference, id) { it.copy(value = value, deleted = false) }
+        }
+    }
+
+    /** Streak, this week, today's goal and the month holding [monthOfMillis] (null = this month). */
+    fun progress(index: TaskIndex, monthOfMillis: Long? = null): com.vuhpquang.zentask.tasks.DailyProgress {
+        val z = zone()
+        val month = monthOfMillis?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(z).date }
+        return com.vuhpquang.zentask.tasks.DailyProgress.of(index.allTasks, dailyGoal(), now(), z, month)
+    }
+
     /** The Today screen: today's habits, events and timed tasks, tasks without a time, and overdue tasks. */
     fun todayBoard(index: TaskIndex): com.vuhpquang.zentask.tasks.TodayBoard {
         val z = zone()

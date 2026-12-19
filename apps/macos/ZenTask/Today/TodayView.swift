@@ -9,6 +9,17 @@ struct TodayView: View {
     @Environment(\.themeColors) private var themeColors
     @AppStorage(Theme.Today.showHabitsKey) private var showHabits = true
     @State private var adding = false
+    @State private var celebrating = false
+
+    /// "New record" once a day, while today makes the longest streak so far (not in snapshots or tests).
+    private func celebrateIfRecord() {
+        guard let p = tasks.progress, p.isRecord, ProcessInfo.processInfo.environment["ZENTASK_SNAPSHOT"] == nil,
+              ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        let today = Int(tasks.core.todayStamp())
+        guard UserDefaults.standard.integer(forKey: Theme.Progress.celebratedKey) != today else { return }
+        UserDefaults.standard.set(today, forKey: Theme.Progress.celebratedKey)
+        celebrating = true
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -30,15 +41,26 @@ struct TodayView: View {
             .background(themeColors.background ?? Color(nsColor: .windowBackgroundColor))
             .contentShape(Rectangle())
             .onTapGesture { tasks.todaySelection = nil }
-            if let id = tasks.todaySelection, let task = tasks.index?.task(id: id) {
-                Divider()
-                TaskDetailView(task: task)
-                    .id(task.id)
-                    .frame(width: Theme.Today.detailWidth)
-                    .transition(Motion.slide(.trailing))
+            Divider()
+            // The right side is never empty: the selected task, or Progress (streak, week, goal, this month).
+            Group {
+                if let id = tasks.todaySelection, let task = tasks.index?.task(id: id) {
+                    TaskDetailView(task: task)
+                        .id(task.id)
+                        .transition(.opacity)
+                } else {
+                    ProgressPanel()
+                        .transition(.opacity)
+                }
             }
+            .frame(width: Theme.Today.detailWidth)
         }
         .animation(Motion.fade, value: tasks.todaySelection)
+        .sheet(isPresented: $celebrating) {
+            if let p = tasks.progress { RecordCard(progress: p) { celebrating = false } }
+        }
+        .onChange(of: tasks.progress?.isRecord) { _, _ in celebrateIfRecord() }
+        .onAppear { celebrateIfRecord() }
         .onExitCommand { tasks.todaySelection = nil }
         .onAppear { tasks.start(); tasks.todayShown = true }
         .onDisappear { tasks.todayShown = false }

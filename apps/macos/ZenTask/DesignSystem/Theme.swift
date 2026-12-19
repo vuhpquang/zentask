@@ -43,6 +43,33 @@ enum Theme {
         static let sectionGap: CGFloat = 22
     }
 
+    /** Progress: streak, week, daily goal, completed per day (spec 2026-12-19-progress). */
+    enum Progress {
+        static let flameSmall: CGFloat = 34
+        static let flameBig: CGFloat = 52
+        static let flameRecord: CGFloat = 64
+        static let bigNumber: CGFloat = 56
+        static let weekDot: CGFloat = 28
+        static let goalRing: CGFloat = 34
+        static let ringWidth: CGFloat = 4
+        static let pickerHeight: CGFloat = 26
+        static let barsHeight: CGFloat = 64
+        static let barsHeightBig: CGFloat = 120
+        static let barGap: CGFloat = 2
+        static let barRadius: CGFloat = 2
+        static let barMin: CGFloat = 6
+        static let barEmpty: CGFloat = 2
+        static let comingUp = 4
+        static let monthCell: CGFloat = 36
+        /// Accent opacity of the busiest day in the month grid.
+        static let heat: Double = 0.45
+        static let sheetWidth: CGFloat = 720
+        static let sheetHeight: CGFloat = 760
+        static let recordWidth: CGFloat = 340
+        /// UserDefaults: the day (yyyyMMdd) the "New record" card was last shown.
+        static let celebratedKey = "progress.celebrated"
+    }
+
     /** Plain icon buttons in headers and toolbars. */
     enum IconButton {
         static let size: CGFloat = 30
@@ -60,7 +87,7 @@ enum Theme {
 
     /** The Today area (spec 2026-12-19 §3). */
     enum Today {
-        static let maxWidth: CGFloat = 820
+        static let maxWidth: CGFloat = 960
         static let habitCardMin: CGFloat = 220
         static let habitRing: CGFloat = 30
         static let timeColumn: CGFloat = 48

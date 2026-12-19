@@ -195,3 +195,20 @@ Shortcuts: ⌘1–4 areas, ⌘5–7 tools, ⌘K search, ⌘N new task, ⌘, Sett
   Calendar, Habits, Lists, task detail and Settings, light + dark.
 - `./gradlew :shared:allTests` for any shared helper added (Today sections, rail/tab mapping).
 - `DESIGN.md` updated in the same change (rail, Today, tokens, icon-first rule).
+
+## 7. Progress (daily motivation) — added 2026-12-19
+
+Owner asked for a daily motivation feature (streak, this week, daily goal, completed per day), shown with a reference
+from another app; three directions were mocked on the artifact's page "6 · Progress" and the owner picked **A: Progress
+lives on Today**. It also fills Today's empty right side on wide Mac windows (owner: "Today trống trống").
+
+- Shared `tasks/DailyProgress.kt`: a day is *active* when at least the daily goal (1, 2, 3, 5 or 8 tasks; synced
+  Preference `progress.dailyGoal`, default 1) were completed that day. Streak = active days in a row up to today (today
+  not done yet doesn't break it); best = longest run; `isRecord` = today is active and the run (≥ 2) beats every earlier
+  one. No rest days. Week = Monday–Sunday; month = any month (`core.progress(index, monthOfMillis)`).
+- Mac: Today's right column is the selected task, or `ProgressPanel` (streak, this week, daily goal picker, completed per
+  day, coming up, "See the month" → `ProgressSheet` with the month calendar and chart). "New record" card once a day
+  (UserDefaults `progress.celebrated`).
+- Android: `ProgressStrip` under Today's title → `ProgressScreen`; `RecordDialog` once a day (prefs `zentask`
+  `progress.celebrated`).
+- The flame is an icon (SF Symbol / Material), in warm `#E08A3C` with ink `#B8641E`, never an emoji.

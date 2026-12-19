@@ -42,6 +42,14 @@ enum Palette {
     static let doneDayInk = dynamic("#234F37", "#BFE6CF")
     static let missedDayInk = dynamic("#852F31", "#F2C2C3")
 
+    /// Progress: the streak flame, its deep ink (numbers) and the wash behind an active day.
+    static let flame = dynamic("#E08A3C", "#F0A45E")
+    static let flameCore = dynamic("#F6CF8F", "#FBE0B0")
+    static let flameInk = dynamic("#B8641E", "#F3B57A")
+    static let flameWash = dynamic("#FBE9D6", "#4A3018")
+    /// Empty day dots and the goal picker's track.
+    static let track = dynamic("#EBEBF2", "#2C2C36")
+
     static func priority(_ p: Int32) -> Color {
         switch p {
         case 5: high

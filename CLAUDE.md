@@ -87,7 +87,9 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   into General; the last one shown is UserDefaults `settings.pane`). Tokens in `DesignSystem/Theme.swift` and colours in
   `DesignSystem/Palette.swift`; shared card pieces in `DesignSystem/Cards.swift`.
   Rail areas (`AppRail.swift`, `RailTab`): Today ⌘1 (`Today/TodayView.swift`, the shared `TodayBoard` via `TasksModel.today`,
-  its own selection `todaySelection`, Settings → Habits "Show habits at the top of Today" = UserDefaults `today.showHabits`),
+  its own selection `todaySelection`, Settings → Habits "Show habits at the top of Today" = UserDefaults `today.showHabits`;
+  right column = the selected task or `Today/ProgressPanel.swift` — streak/week/daily goal/completed per day from shared
+  `tasks/DailyProgress.kt` via `TasksModel.progress`, goal = synced Preference `progress.dailyGoal`, "New record" once a day),
   Calendar ⌘2, Habits ⌘3, Lists ⌘4, tools Countdown ⌘5 / Focus ⌘6 / Matrix ⌘7 (hidden via `features.<tab>`, Settings → Look),
   ⌘K search; last area = UserDefaults `main.area`.
   Lists area = `Tasks/TasksView` (sidebar | list | detail) driven by `TasksModel`, which reloads the
@@ -133,7 +135,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   compileSdk 37, versionCode from `VERSION`. `ZenTaskApplication` sets `AndroidPlatform.context`; `ZenApp` owns
   `ZenTaskCore` (DB `zentask.db`), the server token (SharedPreferences), `index`/`revision` StateFlows and sync.
   UI: `MainActivity` (bottom tabs `Area` Today/Calendar/Habits/Lists; `Tool` Countdown/Focus/Matrix as tiles in Lists, opened as
-  pages `tool:<name>`), `ui/TodayScreen.kt` (shared `TodayBoard`; prefs `zentask` `today.showHabits`), `ui/TasksScreen.kt` (Lists
+  pages `tool:<name>`), `ui/TodayScreen.kt` (shared `TodayBoard`; prefs `zentask` `today.showHabits`; `ProgressStrip` → `ui/ProgressScreen.kt`), `ui/TasksScreen.kt` (Lists
   home = `ListsHome`: tools, smart lists, lists, tags; a list with back; quick add; detail with icon rows), `ui/OtherScreens.kt`
   (Habits rows with day dots, Settings = rows with values → pages), `ui/Components.kt` (captions, cards, rings), `ui/Theme.kt`
   (`ZenColors`, `Zen` light/dark colours, `blockTone`). Debug builds have `DebugSeedReceiver` (sample data). Detail text fields keep drafts with the value they

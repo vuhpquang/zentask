@@ -224,10 +224,18 @@ enum Snapshots {
         _ = core.actions.create(title: "Update the CV", filter: nil, projectId: personal.id, priority: 0, tags: [], due: ms(0), allDay: true)
         _ = core.actions.create(title: "Apply the dynamic UI flow", filter: nil, projectId: works.id, priority: 0, tags: [], due: ms(-12), allDay: true)
         _ = core.actions.create(title: "Take photos of the keepsakes", filter: nil, projectId: personal.id, priority: 1, tags: [], due: ms(-9), allDay: true)
+        for title in ["Send the TechDay agenda", "Book the dentist"] {
+            let t = core.actions.create(title: title, filter: nil, projectId: personal.id, priority: 0, tags: [], due: ms(0), allDay: true)
+            core.actions.complete(id: t.id)
+        }
         wait { await tasks.reload() }
         let window = { AnyView(MainWindow().modifier(Themed())).environment(model).environment(tasks).environment(panel).environment(focus) }
         UserDefaults.standard.set(RailTab.today.rawValue, forKey: RailTab.storageKey)
-        both(window(), size: windowSize, name: "today", dir: dir)
+        both(window(), size: CGSize(width: 1280, height: 800), name: "today", dir: dir)
+        both(AnyView(ProgressSheet()).environment(tasks), size: CGSize(width: Theme.Progress.sheetWidth, height: Theme.Progress.sheetHeight), name: "today-progress", dir: dir)
+        if let p = tasks.progress {
+            both(AnyView(RecordCard(progress: p) {}), size: CGSize(width: Theme.Progress.recordWidth, height: 420), name: "today-record", dir: dir)
+        }
         tasks.todaySelection = review.id
         both(window(), size: CGSize(width: 1280, height: 800), name: "today-detail", dir: dir)
         tasks.todaySelection = nil
