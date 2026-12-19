@@ -27,12 +27,16 @@ data class PlannedReminder(
     val habitId: String = "",
     val stamp: Int = 0,
     val countdownId: String = "",
+    /** [KIND_PLACE_WINDOW]: the place whose AND window opens (remind only if already there). */
+    val placeId: String = "",
 ) {
     companion object {
         const val KIND_TASK = "task"
         const val KIND_HABIT = "habit"
         const val KIND_COUNTDOWN = "countdown"
         const val KIND_SUMMARY = "summary"
+        /** Android only: an AND + arrive window opens; not a notification by itself. */
+        const val KIND_PLACE_WINDOW = "placeWindow"
     }
 }
 

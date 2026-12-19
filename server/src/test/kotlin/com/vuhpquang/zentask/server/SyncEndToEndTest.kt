@@ -1,5 +1,6 @@
 package com.vuhpquang.zentask.server
 
+import kotlinx.datetime.toInstant
 import com.vuhpquang.zentask.model.EntityTypes
 import com.vuhpquang.zentask.model.Priority
 import com.vuhpquang.zentask.model.Task
@@ -200,5 +201,22 @@ class SyncEndToEndTest {
             val c = com.vuhpquang.zentask.habits.HabitActions(d.store) { wall }.checkin("h", day)!!
             assertEquals(c.value >= 5.0, c.status == 2, "status must agree with value, got $c")
         }
+    }
+
+    @Test
+    fun placeMarkerSilencesTodaysTimeReminderOnTheOtherDevice() = testApplication {
+        server()
+        val a = device("A")
+        val b = device("B")
+        val zone = kotlinx.datetime.TimeZone.of("Asia/Ho_Chi_Minh")
+        val dueMs = kotlinx.datetime.LocalDateTime.parse("2026-12-19T20:00").toInstant(zone).toEpochMilliseconds()
+        val now = kotlinx.datetime.LocalDateTime.parse("2026-12-19T18:00").toInstant(zone)
+        a.store.put(EntityTypes.task, Task(id = "t1", title = "Water plants", dueDate = dueMs, reminders = listOf("TRIGGER:PT0S"), placeId = "home", placeTrigger = "arrive"))
+        a.sync(); b.sync()
+        assertEquals(1, com.vuhpquang.zentask.tasks.ReminderPlanner.upcoming(listOfNotNull(b.task("t1")), now, zone).size)
+        wall += 1_000
+        a.store.update(EntityTypes.task, "t1") { it.copy(placeRemindedOn = 20261219) }
+        a.sync(); b.sync()
+        assertTrue(com.vuhpquang.zentask.tasks.ReminderPlanner.upcoming(listOfNotNull(b.task("t1")), now, zone).isEmpty())
     }
 }

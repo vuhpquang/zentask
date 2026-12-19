@@ -8,8 +8,13 @@ import com.vuhpquang.zentask.model.HabitCheckin
 import com.vuhpquang.zentask.model.Place
 import com.vuhpquang.zentask.model.Task
 import com.vuhpquang.zentask.store.ZenStore
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Instant
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -112,20 +117,119 @@ object LocationPlanner {
         }.take(max)
     }
 
-    /** Open tasks waiting on [trigger] at [placeId]. */
-    fun due(tasks: List<Task>, placeId: String, trigger: String): List<Task> =
-        tasks.filter { waiting(it) && it.placeId == placeId && it.placeTrigger == trigger }
+    /**
+     * Open tasks waiting on [trigger] at [placeId]. With [now] (millis), the place condition applies:
+     * - time or place (default): a task with time reminders is skipped once the place reminded today
+     *   ([Task.placeRemindedOn]) or one of its time reminders fired earlier today; tasks without one always remind;
+     * - at the place inside a window ([Place.MODE_AND]): only within [Task.placeFrom]–[Task.placeTo], from its day on
+     *   (its start-reminding day if it has one), once a day.
+     */
+    fun due(tasks: List<Task>, placeId: String, trigger: String, now: Long? = null, zone: TimeZone = TimeZone.UTC, allDayMinutes: Int = 9 * 60): List<Task> {
+        val waitingHere = tasks.filter { waiting(it) && it.placeId == placeId && it.placeTrigger == trigger }
+        if (now == null) return waitingHere
+        val local = Instant.fromEpochMilliseconds(now).toLocalDateTime(zone)
+        val today = local.date
+        val stamp = Stamp.of(today)
+        val minute = local.hour * 60 + local.minute
+        val dayStart = today.atStartOfDayIn(zone).toEpochMilliseconds()
+        return waitingHere.filter { t ->
+            if (t.isAndPlace()) {
+                t.placeRemindedOn != stamp && remindsToday(t, today, zone) &&
+                    inWindow(t.placeFrom, t.placeTo, defaultFrom(t, zone, allDayMinutes), minute)
+            } else {
+                !hasTimeReminders(t) ||
+                    (t.placeRemindedOn != stamp && ReminderPlanner.fireTimes(t, zone, allDayMinutes, dayStart, now).isEmpty())
+            }
+        }
+    }
+
+    /** Whether a task has time reminders (a date and at least one readable trigger). */
+    fun hasTimeReminders(t: Task): Boolean =
+        (t.startDate ?: t.dueDate) != null && t.reminders.any { ReminderPlanner.offsetMillis(it) != null }
+
+    private fun anchorDay(t: Task, zone: TimeZone): LocalDate? =
+        (t.startDate ?: t.dueDate)?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(zone).date }
+
+    /** An AND task reminds from its day (or its start-reminding day) on while open; an undated one every day. */
+    private fun remindsToday(t: Task, today: LocalDate, zone: TimeZone): Boolean {
+        val day = anchorDay(t, zone) ?: return true
+        val first = ReminderPlanner.startDay(t.remindFrom, t.repeatRule, day) ?: day
+        return today >= first
+    }
+
+    /** Window start when [Task.placeFrom] is unset: the time of its earliest reminder on its day, else midnight. */
+    fun defaultFrom(t: Task, zone: TimeZone, allDayMinutes: Int): Int {
+        val day = anchorDay(t, zone) ?: return 0
+        val start = day.atStartOfDayIn(zone).toEpochMilliseconds()
+        val first = ReminderPlanner.fireTimes(t.copy(remindFrom = null, status = com.vuhpquang.zentask.model.TaskStatus.OPEN), zone, allDayMinutes, start, start + 86_400_000L - 1)
+            .minOfOrNull { it.second } ?: return 0
+        val l = Instant.fromEpochMilliseconds(first).toLocalDateTime(zone)
+        return l.hour * 60 + l.minute
+    }
+
+    /** Window start when [Habit.placeFrom] is unset: its earliest reminder time, else midnight. */
+    fun defaultFrom(h: Habit): Int = h.reminders.mapNotNull(PlaceWindow::minutes).minOrNull() ?: 0
+
+    /** Whether [minuteOfDay] is inside [from]–[to] (both inclusive; unset from = [defaultFrom], unset to = 23:59). */
+    fun inWindow(from: String?, to: String?, defaultFrom: Int, minuteOfDay: Int): Boolean =
+        minuteOfDay in (PlaceWindow.minutes(from) ?: defaultFrom)..(PlaceWindow.minutes(to) ?: (23 * 60 + 59))
 
     /**
      * Habits reminding on [trigger] at [placeId] that are due on [today] and not done yet (same rules as their timed
-     * reminders: scheduled that day and past [Habit.remindFrom]).
+     * reminders: scheduled that day and past [Habit.remindFrom]). With [now], the place condition applies as for
+     * tasks: time or place = quiet once the place reminded today or a reminder time passed today; AND = inside the
+     * window, once a day.
      */
-    fun dueHabits(habits: List<Habit>, checkins: List<HabitCheckin>, placeId: String, trigger: String, today: LocalDate, zone: TimeZone): List<Habit> {
+    fun dueHabits(habits: List<Habit>, checkins: List<HabitCheckin>, placeId: String, trigger: String, today: LocalDate, zone: TimeZone, now: Long? = null): List<Habit> {
         val stamp = Stamp.of(today)
+        val minute = now?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(zone) }?.let { it.hour * 60 + it.minute }
         return habits.filter { watching(it) && it.placeId == placeId && it.placeTrigger == trigger }.filter { h ->
             val done = checkins.filter { !it.deleted && it.status == 2 && it.habitId == h.id }.mapTo(HashSet()) { it.stamp }
-            stamp !in done && HabitSchedule.isScheduled(h, today, zone, done) && HabitSchedule.remindsOn(h, today)
+            stamp !in done && HabitSchedule.isScheduled(h, today, zone, done) && HabitSchedule.remindsOn(h, today) && when {
+                minute == null -> true
+                h.isAndPlace() -> h.placeRemindedOn != stamp && inWindow(h.placeFrom, h.placeTo, defaultFrom(h), minute)
+                else -> {
+                    val times = h.reminders.mapNotNull(PlaceWindow::minutes)
+                    times.isEmpty() || (h.placeRemindedOn != stamp && times.none { it <= minute })
+                }
+            }
         }
+    }
+
+    /**
+     * When AND + arrive windows open in the next [days] days (from [now]), one alarm per place and time:
+     * `zw.<placeId>.<yyyyMMdd>.<HHmm>`. Being already at the place then reminds (Android checks its inside-set).
+     */
+    fun windowOpenings(
+        tasks: List<Task>, habits: List<Habit>, checkins: List<HabitCheckin>, places: List<Place>,
+        now: Instant, zone: TimeZone, allDayMinutes: Int, days: Int = 2,
+    ): List<PlannedReminder> {
+        val live = places.filter { !it.deleted }.associateBy { it.id }
+        val from = now.toEpochMilliseconds()
+        val today = now.toLocalDateTime(zone).date
+        val out = LinkedHashMap<String, PlannedReminder>()
+        fun add(placeId: String, day: LocalDate, minute: Int) {
+            val place = live[placeId] ?: return
+            val fire = day.atStartOfDayIn(zone).toEpochMilliseconds() + minute * 60_000L
+            if (fire <= from) return
+            val id = "zw.$placeId.${Stamp.of(day)}.${PlaceWindow.text(minute).replace(":", "")}"
+            out.getOrPut(id) { PlannedReminder(id, "", place.name, fire, kind = PlannedReminder.KIND_PLACE_WINDOW, placeId = placeId) }
+        }
+        for (i in 0 until days) {
+            val day = today.plus(i, DateTimeUnit.DAY)
+            val stamp = Stamp.of(day)
+            for (t in tasks) {
+                if (!waiting(t) || !t.isAndPlace() || t.placeTrigger != Place.ARRIVE || t.placeRemindedOn == stamp || !remindsToday(t, day, zone)) continue
+                add(t.placeId!!, day, PlaceWindow.minutes(t.placeFrom) ?: defaultFrom(t, zone, allDayMinutes))
+            }
+            for (h in habits) {
+                if (!watching(h) || !h.isAndPlace() || h.placeTrigger != Place.ARRIVE || h.placeRemindedOn == stamp) continue
+                val done = checkins.filter { !it.deleted && it.status == 2 && it.habitId == h.id }.mapTo(HashSet()) { it.stamp }
+                if (stamp in done || !HabitSchedule.isScheduled(h, day, zone, done) || !HabitSchedule.remindsOn(h, day)) continue
+                add(h.placeId!!, day, PlaceWindow.minutes(h.placeFrom) ?: defaultFrom(h))
+            }
+        }
+        return out.values.sortedBy { it.fireAt }
     }
 
     /** Notification text for those tasks at [place]. */

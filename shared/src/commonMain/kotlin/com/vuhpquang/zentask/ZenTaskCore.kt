@@ -35,6 +35,7 @@ import com.vuhpquang.zentask.habits.HabitActions
 import com.vuhpquang.zentask.habits.HabitBoard
 import com.vuhpquang.zentask.habits.HabitDay
 import com.vuhpquang.zentask.model.HabitSection
+import com.vuhpquang.zentask.tasks.isAndPlace
 import com.vuhpquang.zentask.tasks.Quadrant
 import com.vuhpquang.zentask.tasks.Summary
 import com.vuhpquang.zentask.habits.HabitRow
@@ -121,16 +122,47 @@ class ZenTaskCore(
      * Open tasks to remind about on [trigger] at [placeId], and the notification text (naming those tasks and the
      * habits due today and not done that remind there); null when there is nothing.
      */
-    fun locationReminder(placeId: String, trigger: String): Pair<List<com.vuhpquang.zentask.model.Task>, Pair<String, String>>? {
+    fun locationReminder(placeId: String, trigger: String): Pair<List<com.vuhpquang.zentask.model.Task>, Pair<String, String>>? =
+        placeReminder(placeId, trigger, onlyAnd = false)
+
+    /**
+     * An AND window opening at [placeId] while the device is already there ([windowOpenings] alarm): the AND + arrive
+     * tasks and habits due now, as an arrival would name them, or null.
+     */
+    fun windowReminder(placeId: String): Pair<List<com.vuhpquang.zentask.model.Task>, Pair<String, String>>? =
+        placeReminder(placeId, com.vuhpquang.zentask.model.Place.ARRIVE, onlyAnd = true)
+
+    /** When AND + arrive windows open in the next two days (Android arms them; see [windowReminder]). */
+    fun windowOpenings(): List<PlannedReminder> = com.vuhpquang.zentask.tasks.LocationPlanner.windowOpenings(
+        store.list(EntityTypes.task), store.list(EntityTypes.habit), store.list(EntityTypes.habitCheckin),
+        placeActions.list(), now(), zone(), notificationPrefs().allDayMinutes,
+    )
+
+    /**
+     * Tasks and habits to remind about at [placeId] now, with the notification text; writes the day's marker
+     * ([com.vuhpquang.zentask.model.Task.placeRemindedOn]) on the ones the place condition counts per day, so other
+     * devices stay quiet after syncing.
+     */
+    private fun placeReminder(placeId: String, trigger: String, onlyAnd: Boolean): Pair<List<com.vuhpquang.zentask.model.Task>, Pair<String, String>>? {
         val place = placeActions.list().firstOrNull { it.id == placeId } ?: return null
-        val due = com.vuhpquang.zentask.tasks.LocationPlanner.due(store.list(EntityTypes.task), placeId, trigger)
-        val habits = com.vuhpquang.zentask.tasks.LocationPlanner.dueHabits(
+        val at = now().toEpochMilliseconds()
+        val z = zone()
+        val planner = com.vuhpquang.zentask.tasks.LocationPlanner
+        val due = planner.due(store.list(EntityTypes.task), placeId, trigger, at, z, notificationPrefs().allDayMinutes)
+            .filter { !onlyAnd || it.isAndPlace() }
+        val habits = planner.dueHabits(
             store.list(EntityTypes.habit), store.list(EntityTypes.habitCheckin),
-            placeId, trigger, today(), zone(),
-        )
+            placeId, trigger, today(), z, at,
+        ).filter { !onlyAnd || it.isAndPlace() }
         if (due.isEmpty() && habits.isEmpty()) return null
+        val stamp = todayStamp()
+        store.inTransaction {
+            due.filter { it.isAndPlace() || planner.hasTimeReminders(it) }
+                .forEach { t -> store.update(EntityTypes.task, t.id) { it.copy(placeRemindedOn = stamp) } }
+            habits.forEach { h -> store.update(EntityTypes.habit, h.id) { it.copy(placeRemindedOn = stamp) } }
+        }
         val names = due.map { it.title.ifBlank { "Untitled" } } + habits.map { it.name.ifBlank { "Habit" } }
-        return due to com.vuhpquang.zentask.tasks.LocationPlanner.messageFor(place, trigger, names)
+        return due to planner.messageFor(place, trigger, names)
     }
     val templateActions: com.vuhpquang.zentask.tasks.TemplateActions = com.vuhpquang.zentask.tasks.TemplateActions(store, actions)
     val countdownActions: CountdownActions = CountdownActions(store)

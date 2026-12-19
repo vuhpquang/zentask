@@ -2,6 +2,8 @@ package com.vuhpquang.zentask.tasks
 
 import com.vuhpquang.zentask.model.EntityTypes
 import com.vuhpquang.zentask.model.Place
+import com.vuhpquang.zentask.model.Task
+import kotlinx.datetime.toInstant
 import com.vuhpquang.zentask.store.ZenStore
 import com.vuhpquang.zentask.store.createSqlDriver
 import kotlinx.datetime.TimeZone
@@ -125,6 +127,93 @@ class PlacesAttachmentsTest {
         actions.setRemindFrom(t.id, 103); assertEquals(103, task(t.id).remindFrom)
         actions.setRemindFrom(t.id, 40); assertNull(task(t.id).remindFrom)
         actions.setRemindFrom(t.id, 5); actions.setRemindFrom(t.id, 0); assertNull(task(t.id).remindFrom)
+    }
+
+    private val hcm = TimeZone.of("Asia/Ho_Chi_Minh")
+    private fun at(s: String) = kotlinx.datetime.LocalDateTime.parse(s).toInstant(hcm).toEpochMilliseconds()
+    private fun arriving(t: Task, now: String) = LocationPlanner.due(listOf(t), "home", Place.ARRIVE, at(now), hcm, 9 * 60).map { it.id }
+    private val atHome = Task(id = "milk", title = "Buy milk", placeId = "home", placeTrigger = Place.ARRIVE)
+
+    @Test
+    fun orTaskQuietAfterTimeReminderFiredToday() {
+        val t = atHome.copy(dueDate = at("2026-12-19T17:00"), reminders = listOf("TRIGGER:PT0S"))
+        assertEquals(listOf("milk"), arriving(t, "2026-12-19T16:00"))
+        assertEquals(emptyList(), arriving(t, "2026-12-19T18:00"))
+    }
+
+    @Test
+    fun orTaskOverdueStillRemindsAtPlace() {
+        val t = atHome.copy(dueDate = at("2026-12-18T17:00"), reminders = listOf("TRIGGER:PT0S"))
+        assertEquals(listOf("milk"), arriving(t, "2026-12-19T18:00"))
+    }
+
+    @Test
+    fun orTaskQuietWhenMarkedToday() {
+        val t = atHome.copy(dueDate = at("2026-12-20T17:00"), reminders = listOf("TRIGGER:PT0S"), placeRemindedOn = 20261219)
+        assertEquals(emptyList(), arriving(t, "2026-12-19T10:00"))
+        assertEquals(listOf("milk"), arriving(t, "2026-12-20T10:00"))
+    }
+
+    @Test
+    fun locationOnlyTaskRemindsEveryArrival() {
+        assertEquals(listOf("milk"), arriving(atHome.copy(placeRemindedOn = 20261219), "2026-12-19T10:00"))
+    }
+
+    @Test
+    fun andTaskOnlyInsideWindow() {
+        val t = atHome.copy(placeMode = Place.MODE_AND, placeFrom = "18:00", placeTo = "22:00")
+        assertEquals(emptyList(), arriving(t, "2026-12-19T17:59"))
+        assertEquals(listOf("milk"), arriving(t, "2026-12-19T18:00"))
+        assertEquals(listOf("milk"), arriving(t, "2026-12-19T22:00"))
+        assertEquals(emptyList(), arriving(t, "2026-12-19T22:01"))
+        // Dated: not before its day.
+        val dated = t.copy(dueDate = at("2026-12-20T09:00"), reminders = listOf("TRIGGER:PT0S"))
+        assertEquals(emptyList(), arriving(dated, "2026-12-19T19:00"))
+        assertEquals(listOf("milk"), arriving(dated, "2026-12-21T19:00"))
+    }
+
+    @Test
+    fun andWindowDefaultsToReminderTime() {
+        val t = atHome.copy(placeMode = Place.MODE_AND, dueDate = at("2026-12-19T17:00"), reminders = listOf("TRIGGER:PT0S"))
+        assertEquals(emptyList(), arriving(t, "2026-12-19T16:59"))
+        assertEquals(listOf("milk"), arriving(t, "2026-12-19T23:59"))
+    }
+
+    @Test
+    fun andTaskOncePerDay() {
+        val t = atHome.copy(placeMode = Place.MODE_AND, placeFrom = "18:00", placeRemindedOn = 20261219)
+        assertEquals(emptyList(), arriving(t, "2026-12-19T19:00"))
+        assertEquals(listOf("milk"), arriving(t, "2026-12-20T19:00"))
+    }
+
+    @Test
+    fun andHabitWindow() {
+        val h = com.vuhpquang.zentask.model.Habit(id = "h", name = "Stretch", repeatRule = "RRULE:FREQ=DAILY;INTERVAL=1", placeId = "gym",
+            placeTrigger = Place.ARRIVE, placeMode = Place.MODE_AND, placeFrom = "06:00", placeTo = "09:00")
+        val day = kotlinx.datetime.LocalDate(2026, 12, 19)
+        fun due(now: String, habit: com.vuhpquang.zentask.model.Habit = h) =
+            LocationPlanner.dueHabits(listOf(habit), emptyList(), "gym", Place.ARRIVE, day, hcm, at(now)).map { it.id }
+        assertEquals(listOf("h"), due("2026-12-19T07:00"))
+        assertEquals(emptyList(), due("2026-12-19T10:00"))
+        assertEquals(emptyList(), due("2026-12-19T07:00", h.copy(placeRemindedOn = 20261219)))
+        // OR habit: quiet once today's reminder time passed.
+        val or = h.copy(placeMode = null, reminders = listOf("08:00"))
+        assertEquals(listOf("h"), due("2026-12-19T07:00", or))
+        assertEquals(emptyList(), due("2026-12-19T08:30", or))
+    }
+
+    @Test
+    fun windowOpeningsListsAndArriveItems() {
+        val home = Place(id = "home", name = "Home", kind = Place.KIND_HOME)
+        val a = atHome.copy(placeMode = Place.MODE_AND, placeFrom = "18:00")
+        val b = atHome.copy(id = "bread", placeMode = Place.MODE_AND, placeFrom = "18:00")
+        val marked = atHome.copy(id = "eggs", placeMode = Place.MODE_AND, placeFrom = "17:00", placeRemindedOn = 20261219)
+        val leave = atHome.copy(id = "keys", placeTrigger = Place.LEAVE, placeMode = Place.MODE_AND, placeFrom = "07:00")
+        val now = kotlin.time.Instant.fromEpochMilliseconds(at("2026-12-19T10:00"))
+        val r = LocationPlanner.windowOpenings(listOf(a, b, marked, leave), emptyList(), emptyList(), listOf(home), now, hcm, 540, days = 2)
+        assertEquals(listOf("zw.home.20261219.1800", "zw.home.20261220.1700", "zw.home.20261220.1800"), r.map { it.id })
+        assertTrue(r.all { it.placeId == "home" && it.kind == PlannedReminder.KIND_PLACE_WINDOW })
+        assertEquals(at("2026-12-19T18:00"), r.first().fireAt)
     }
 
     @Test

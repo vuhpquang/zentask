@@ -40,4 +40,22 @@ class NotificationCoreTest {
         core.habitActions.setReminders(h.id, listOf("21:00", "7:5", "7:05", "25:00", "x", "07:05"))
         assertEquals(listOf("07:05", "21:00"), core.habitRows().single { it.habit.id == h.id }.habit.reminders)
     }
+
+    @Test
+    fun locationReminderWritesMarker() {
+        val home = core.placeActions.create("Home", com.vuhpquang.zentask.model.Place.KIND_HOME, 10.77, 106.70)
+        val later = kotlin.time.Clock.System.now().toEpochMilliseconds() + 2 * 86_400_000L
+        val timed = core.actions.create("Buy milk", filter = null, due = later)
+        core.actions.setReminders(timed.id, listOf("TRIGGER:PT0S"))
+        core.actions.setLocationReminder(timed.id, home.id, com.vuhpquang.zentask.model.Place.ARRIVE)
+        val plain = core.actions.create("Water plants", filter = null)
+        core.actions.setLocationReminder(plain.id, home.id, com.vuhpquang.zentask.model.Place.ARRIVE)
+        val hit = core.locationReminder(home.id, com.vuhpquang.zentask.model.Place.ARRIVE)!!
+        assertEquals(setOf(timed.id, plain.id), hit.first.map { it.id }.toSet())
+        val task = { id: String -> core.store.get(com.vuhpquang.zentask.model.EntityTypes.task, id)!! }
+        assertEquals(core.todayStamp(), task(timed.id).placeRemindedOn)
+        assertEquals(null, task(plain.id).placeRemindedOn, "location-only tasks keep reminding on every arrival")
+        // The timed one stays quiet for the rest of today.
+        assertEquals(listOf(plain.id), core.locationReminder(home.id, com.vuhpquang.zentask.model.Place.ARRIVE)!!.first.map { it.id })
+    }
 }
