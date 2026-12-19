@@ -176,6 +176,19 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   (`CountdownActions.setReminders`, `NotificationPlanner.countdownReminders`). Countdown notifications have Snooze.
 - All-day triggers at 09:00 (every preset, TickTick's default) and "on time" fire at the prefs' all-day time;
   other explicit times stay. Habit reminder times: `HabitActions.setReminders` (Mac habit editor → Reminders).
+- Start reminding for tasks (spec `2026-12-19-android-quick-add-and-smart-reminders-design.md`): `Task.remindFrom` (habit
+  encoding) on `FREQ=WEEKLY` / `FREQ=MONTHLY` tasks. `ReminderPlanner.startDay` = the latest matching day on or before the
+  task's day (one cycle back at most); `fireTimes` adds one reminder a day (`zt.<id>.from<yyyyMMdd>`) from that day on while
+  the task is open (also after its day), at the time of its earliest trigger on its day. Needs at least one reminder.
+- Time + place condition (tasks and habits, synced): `placeMode` `or` (null) / `and`, `placeFrom` / `placeTo` ("HH:mm",
+  null = earliest reminder time / 23:59; `PlaceWindow.clean`), `placeRemindedOn` (yyyyMMdd). OR = whichever comes first
+  reminds that day: `core.locationReminder` writes `placeRemindedOn = today` (tasks with time reminders, every habit) and the
+  planners drop that day's time reminders; `LocationPlanner.due` / `dueHabits` (with `now`) skip a place reminder once a time
+  reminder fired earlier today. Location-only tasks still remind on every arrival. AND = no time reminders; the place
+  reminds only inside the window, once a day, from the task's day (or its start-reminding day) on. `core.windowOpenings()`
+  plans `zw.<place>.<day>.<HHmm>` alarms (kind `placeWindow`, Android only) for AND + arrive items; when one fires and the
+  phone is already at the place, `core.windowReminder` reminds. MCP: `set_location_reminder` `mode`/`from`/`to`,
+  `update_task` `remind_from`. Mac honours all of it (shared planners) but has no editor for it yet.
 
 ## Android parity (P9)
 
@@ -242,6 +255,21 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   `moveToDay` (times kept). Mac: `Tasks/PlanDayView.swift` (sheet `.planDay`, Today's "…" menu, offered once a day on
   Today: UserDefaults `planDay.auto` / `planDay.lastShown`), "Move to today" on the Overdue group header. Android: a
   "Plan your day" card on Today (prefs `zentask.plan`/`lastShown`), sun icon in Today's top bar, Overdue header button.
+- Quick add from the home screen (2026-12-19): `QuickAddActivity` (translucent, own task affinity, out of Recents) shows
+  `ui/QuickAddCard.kt` over the home screen: field (quick-add words win), Date / Priority / Tags / List / "…" (templates),
+  mic (`RecognizerIntent`), "Open in ZenTask" (text → `ZenApp.quickAddText` → the in-app sheet). Draft saved on every change
+  in prefs `zentask.quickadd`, cleared on add. Opened by the widgets' "+" (Today widget passes `today`), the launcher
+  shortcut "Add task" and "+ List" home icons (`projectId`). `src/debug/AndroidManifest.xml` exports it in `.dev` builds only,
+  so `adb shell am start -n com.vuhpquang.zentask.dev/com.vuhpquang.zentask.android.QuickAddActivity` opens it.
+- Launcher shortcuts: `Shortcuts.kt` (pure `plan` / `stale`, tested in `src/test`): long-press = Add task, Today
+  (`MainActivity.EXTRA_OPEN_LIST` → `ZenApp.openList`), then pinned lists (max 4). List "…" → Add to home screen pins
+  `list.<id>` ("+ name", launcher art + a dot in the list colour); refreshed with the index (renames, colour), deleted lists
+  are disabled. Check with `adb shell dumpsys shortcut`.
+- Tabs: Settings → Tabs (`ui/TabsSettings.kt`), prefs `zentask` key `tabs.hidden` (Area names); Tasks always on; only Tasks
+  left = no bottom bar.
+- Editors: task Location chip → "Remind when: …" (`ui/PlaceCondition.kt` dialog), habit editor shows the same under its
+  place; task "Start reminding" chip next to Repeat for weekly/monthly rules (`remindFromChoices` / `remindFromLabel`, shared
+  with the habit editor).
 - Compose gotcha: `Modifier.border(0.dp, …)` still draws a hairline; add the border conditionally.
 
 ## Gotchas

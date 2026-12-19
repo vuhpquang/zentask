@@ -167,3 +167,5 @@ Android: `./gradlew :android:assembleDebug`, install the `.dev` build on the emu
 - 11 fixed `.font(.system(size:))`, 8 `.opacity(0.x)` literals and 7 `Color.white/gray` uses outside
   `DesignSystem/` — move to tokens when touching those views.
 - Mac priority/list colours vs Android `ZenColors` are defined twice; keep them in step by hand.
+- Mac has no editor yet for the place condition (time or place / place in hours) or a task's "Start reminding"; it
+  honours them (shared planners). Android has both (2026-12-19, rendered light + dark on the emulator).
