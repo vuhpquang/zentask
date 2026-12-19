@@ -16,7 +16,7 @@ object AppUpdates {
     const val LATEST_URL = "https://api.github.com/repos/$REPO/releases/latest"
 
     /** Recent releases, newest first: the watch looks for its own `wear-v…` tag among them. */
-    const val RELEASES_URL = "https://api.github.com/repos/$REPO/releases?per_page=30"
+    const val RELEASES_URL = "https://api.github.com/repos/$REPO/releases?per_page=100"
 
     /**
      * The Wear OS app has its own version line (owner, 2026-12-19: Watch app 0.1.0): tags `wear-vX.Y.Z`, never marked
