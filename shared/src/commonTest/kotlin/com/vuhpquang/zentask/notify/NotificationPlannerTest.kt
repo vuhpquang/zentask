@@ -174,4 +174,20 @@ class NotificationPlannerTest {
         assertEquals(NotificationPrefs(summary = false), NotificationPrefs.parse("""{"summary":false}"""))
         assertEquals(NotificationPrefs(), NotificationPrefs.parse("not json"))
     }
+
+    private val stretch = Habit(id = "h", name = "Stretch", repeatRule = "RRULE:FREQ=DAILY;INTERVAL=1", reminders = listOf("18:00"), placeId = "gym", placeTrigger = "arrive")
+
+    @Test
+    fun andHabitHasNoTimeReminders() {
+        val p = NotificationPrefs(summary = false)
+        assertTrue(plan(p, habits = listOf(stretch.copy(placeMode = "and"))).isEmpty())
+        assertEquals(7, plan(p, habits = listOf(stretch)).size)
+    }
+
+    @Test
+    fun orHabitMarkedTodaySkipsToday() {
+        val r = plan(NotificationPrefs(summary = false), habits = listOf(stretch.copy(placeRemindedOn = 20261108)))
+        assertEquals(ms("2026-11-09T18:00"), r.first().fireAt)
+        assertEquals(6, r.size)
+    }
 }

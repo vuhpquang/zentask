@@ -136,4 +136,31 @@ class ReminderPlannerTest {
         assertTrue(ms("2026-12-27T09:00") in r && ms("2026-12-28T09:00") in r, "$r")
         assertTrue(ReminderPlanner.upcoming(listOf(rent.copy(status = 2)), at, zone).isEmpty())
     }
+
+    @Test
+    fun andTaskHasNoTimeReminders() {
+        val at = LocalDateTime.parse("2026-12-19T10:00").toInstant(zone)
+        val t = rent.copy(placeId = "home", placeTrigger = "arrive", placeMode = "and")
+        assertTrue(ReminderPlanner.upcoming(listOf(t), at, zone).isEmpty())
+        assertTrue(ReminderPlanner.upcoming(listOf(t.copy(placeMode = "or")), at, zone).isNotEmpty())
+    }
+
+    @Test
+    fun orTaskMarkedTodayDropsOnlyToday() {
+        val at = LocalDateTime.parse("2026-12-20T08:00").toInstant(zone)
+        val t = rent.copy(placeId = "home", placeTrigger = "arrive", placeRemindedOn = 20261220)
+        val r = ReminderPlanner.upcoming(listOf(t), at, zone).map { it.id }
+        assertTrue("zt.rent.from20261220" !in r, "$r")
+        assertTrue("zt.rent.from20261221" in r, "$r")
+        // The marker only counts while the task still reminds at a place.
+        assertTrue("zt.rent.from20261220" in ReminderPlanner.upcoming(listOf(t.copy(placeId = null)), at, zone).map { it.id })
+    }
+
+    @Test
+    fun nextCycleRemindsAfterCompletion() {
+        // Reminded at the place on 25 Dec, completed; the task moved on to 25 Jan.
+        val at = LocalDateTime.parse("2027-01-20T08:00").toInstant(zone)
+        val t = rent.copy(dueDate = ms("2027-01-25T09:00"), placeId = "home", placeTrigger = "arrive", placeRemindedOn = 20261225)
+        assertEquals(ms("2027-01-20T09:00"), ReminderPlanner.upcoming(listOf(t), at, zone).first().fireAt)
+    }
 }

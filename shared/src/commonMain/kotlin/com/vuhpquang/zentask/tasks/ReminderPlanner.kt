@@ -51,7 +51,14 @@ object ReminderPlanner {
         val until = from + days * 24 * HOUR
         val out = mutableListOf<PlannedReminder>()
         for (t in tasks) {
-            for ((id, fire) in fireTimes(t, zone, allDayMinutes, from + 1, until)) out += PlannedReminder(id, t.id, t.title, fire)
+            // At the place inside a window: the window replaces the time reminders.
+            if (t.isAndPlace()) continue
+            // Time or place: once the place reminded today, today's time reminders stay quiet.
+            val quietDay = t.placeRemindedOn?.takeIf { t.placeId != null }
+            for ((id, fire) in fireTimes(t, zone, allDayMinutes, from + 1, until)) {
+                if (quietDay != null && Stamp.of(Instant.fromEpochMilliseconds(fire).toLocalDateTime(zone).date) == quietDay) continue
+                out += PlannedReminder(id, t.id, t.title, fire)
+            }
         }
         return out.sortedBy { it.fireAt }.take(limit)
     }

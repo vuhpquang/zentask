@@ -8,6 +8,7 @@ import com.vuhpquang.zentask.model.Habit
 import com.vuhpquang.zentask.model.HabitCheckin
 import com.vuhpquang.zentask.model.Task
 import com.vuhpquang.zentask.tasks.PlannedReminder
+import com.vuhpquang.zentask.tasks.isAndPlace
 import com.vuhpquang.zentask.tasks.ReminderPlanner
 import com.vuhpquang.zentask.tasks.isOpen
 import kotlinx.datetime.DateTimeUnit
@@ -68,13 +69,14 @@ object NotificationPlanner {
         val doneByHabit = checkins.filter { !it.deleted && it.status == 2 }.groupBy({ it.habitId }, { it.stamp })
         val out = mutableListOf<PlannedReminder>()
         for (h in habits) {
-            if (h.deleted || h.archivedAt != null || h.reminders.isEmpty()) continue
+            if (h.deleted || h.archivedAt != null || h.reminders.isEmpty() || h.isAndPlace()) continue
+            val quietDay = h.placeRemindedOn?.takeIf { h.placeId != null }
             val times = h.reminders.mapNotNull(::clockMinutes).distinct()
             val done = doneByHabit[h.id].orEmpty().toSet()
             for (i in 0 until HABIT_DAYS) {
                 val day = today.plus(i, DateTimeUnit.DAY)
                 val stamp = Stamp.of(day)
-                if (stamp in done || !HabitSchedule.isScheduled(h, day, zone, done) || !HabitSchedule.remindsOn(h, day)) continue
+                if (stamp in done || stamp == quietDay || !HabitSchedule.isScheduled(h, day, zone, done) || !HabitSchedule.remindsOn(h, day)) continue
                 for (m in times) {
                     val fire = at(day, m, zone)
                     if (fire <= from) continue
