@@ -128,7 +128,10 @@ final class HabitsModel {
 
     // MARK: Days
 
-    func stamp(_ date: Date) -> Int32 {
+    func stamp(_ date: Date) -> Int32 { Self.stamp(date, calendar: calendar) }
+
+    /// yyyyMMdd of a local day.
+    nonisolated static func stamp(_ date: Date, calendar: Calendar) -> Int32 {
         let c = calendar.dateComponents([.year, .month, .day], from: date)
         return Int32((c.year ?? 0) * 10_000 + (c.month ?? 0) * 100 + (c.day ?? 0))
     }

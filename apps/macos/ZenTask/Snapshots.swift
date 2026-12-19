@@ -8,6 +8,8 @@ import SwiftUI
 enum Snapshots {
     static func render(to dir: URL) {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        // The task shots show the Lists area; Today has its own shots.
+        UserDefaults.standard.set(RailTab.lists.rawValue, forKey: RailTab.storageKey)
         let model = AppModel(core: ZenTaskCore.companion.open(dbPath: nil),
                              keychain: Keychain(service: "com.vuhpquang.zentask.snapshot", directory: FileManager.default.temporaryDirectory.appendingPathComponent("zt-snapshot-secrets")))
         let tasks = TasksModel(core: model.core)
@@ -27,6 +29,7 @@ enum Snapshots {
 
         calendarShots(model, tasks, dir: dir)
         habitShots(model, tasks, dir: dir)
+        todayShots(model, tasks, panel: panel, focus: focus, dir: dir)
         if let csv = sampleCsv() {
             let core = model.core
             wait { _ = try? await core.importCsv(text: csv) }
@@ -204,9 +207,42 @@ enum Snapshots {
         both(env(AnyView(CountdownEditor(editing: .new))), size: CGSize(width: 500, height: 700), name: "sheet-countdown", dir: dir)
     }
 
+    /// Today with lists, today's tasks, overdue ones and a selected task (after the calendar and habit samples).
+    private static func todayShots(_ model: AppModel, _ tasks: TasksModel, panel: PanelCalendar, focus: FocusModel, dir: URL) {
+        let core = model.core
+        let personal = core.listActions.createList(name: "Personal", color: "#E39A52", groupId: nil)
+        let works = core.listActions.createList(name: "Works", color: "#5F8FE0", groupId: nil)
+        _ = core.listActions.createList(name: "2026 Yearly Goal", color: "#9479E0", groupId: nil)
+        let midnight = Calendar.current.startOfDay(for: .now)
+        func ms(_ days: Int, _ hours: Double = 0) -> KotlinLong {
+            KotlinLong(value: Int64(midnight.addingTimeInterval(Double(days) * 86_400 + hours * 3_600).timeIntervalSince1970 * 1000))
+        }
+        let review = core.actions.create(title: "Review the TechDay slides", filter: nil, projectId: works.id, priority: 5, tags: [], due: ms(0, 14), allDay: false)
+        _ = core.actions.addItem(taskId: review.id, title: "Collect every team's slides")
+        _ = core.actions.addItem(taskId: review.id, title: "Check the timing of each part")
+        _ = core.actions.create(title: "Check the savings rate", filter: nil, projectId: personal.id, priority: 0, tags: [], due: ms(0), allDay: true)
+        _ = core.actions.create(title: "Update the CV", filter: nil, projectId: personal.id, priority: 0, tags: [], due: ms(0), allDay: true)
+        _ = core.actions.create(title: "Apply the dynamic UI flow", filter: nil, projectId: works.id, priority: 0, tags: [], due: ms(-12), allDay: true)
+        _ = core.actions.create(title: "Take photos of the keepsakes", filter: nil, projectId: personal.id, priority: 1, tags: [], due: ms(-9), allDay: true)
+        wait { await tasks.reload() }
+        let window = { AnyView(MainWindow().modifier(Themed())).environment(model).environment(tasks).environment(panel).environment(focus) }
+        UserDefaults.standard.set(RailTab.today.rawValue, forKey: RailTab.storageKey)
+        both(window(), size: windowSize, name: "today", dir: dir)
+        tasks.todaySelection = review.id
+        both(window(), size: CGSize(width: 1280, height: 800), name: "today-detail", dir: dir)
+        tasks.todaySelection = nil
+        UserDefaults.standard.set(RailTab.lists.rawValue, forKey: RailTab.storageKey)
+        tasks.sidebar = .project(personal.id)
+        wait { await tasks.settle() }
+        both(window(), size: windowSize, name: "lists", dir: dir)
+    }
+
     private static let windowSize = CGSize(width: 1100, height: 720)
+    /// `ZENTASK_SNAPSHOT_ONLY=today,calendar`: render only shots whose names start with one of these (data is still seeded).
+    private static let only = (ProcessInfo.processInfo.environment["ZENTASK_SNAPSHOT_ONLY"] ?? "").split(separator: ",").map(String.init)
 
     private static func both(_ view: some View, size: CGSize, name: String, dir: URL) {
+        if !only.isEmpty, !only.contains(where: { name.hasPrefix($0) }) { return }
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             write(view, size: size, appearance: appearance, to: dir.appendingPathComponent("\(name)-\(suffix).png"))
         }
@@ -225,7 +261,8 @@ enum Snapshots {
     }
 
     private static func write(_ view: some View, size: CGSize, appearance: NSAppearance.Name, to url: URL) {
-        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor)))
+        // Themed() as every window has it (the theme's accent, background and card colours).
+        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height).modifier(Themed()).background(Color(nsColor: .windowBackgroundColor)))
         host.appearance = NSAppearance(named: appearance)
         host.frame = CGRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)

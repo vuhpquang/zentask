@@ -22,10 +22,12 @@ extension CalendarViewOptions {
     var isModern: Bool { itemStyle == "modern" }
 }
 
-/// Left bar: a mini month (lunar dates, dots on busy days, the shown range tinted) and what to show.
+/// Left column (spec 2026-12-19 §3): a mini month (lunar dates, dots on busy days, the shown range tinted), the
+/// shown day's habits and "Not scheduled". With `filtersOnly` it is the header's filter popover: what to show.
 struct CalendarSideBar: View {
     @Environment(CalendarModel.self) private var cal
     @Environment(TasksModel.self) private var tasks
+    var filtersOnly = false
     @State private var month: Date = .now
     @State private var listsOpen = true
     @State private var tagsOpen = false
@@ -33,10 +35,14 @@ struct CalendarSideBar: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.Space.l) {
-                miniMonth
-                Divider()
-                show
+            VStack(alignment: .leading, spacing: filtersOnly ? Theme.Space.l : Theme.Card.sectionGap) {
+                if filtersOnly {
+                    show
+                } else {
+                    miniMonth
+                    DayHabits()
+                    NotScheduled()
+                }
             }
             .padding(Theme.Space.l)
         }
@@ -105,7 +111,7 @@ struct CalendarSideBar: View {
         let o = cal.viewOptions
         let all = o.lists.isEmpty && o.tags.isEmpty
         return VStack(alignment: .leading, spacing: Theme.Space.s) {
-            Text("Show").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            CardCaption("Show on the calendar")
             check("All tasks", on: all) { if !all { cal.setViewOptions(o.with(lists: [], tags: [])) } }
             DisclosureGroup("Lists", isExpanded: $listsOpen) {
                 VStack(alignment: .leading, spacing: Theme.Space.xxs) {
@@ -308,5 +314,99 @@ private struct StyleChoice: View {
         .background(modern ? color.opacity(Theme.Calendar.modernFill) : Tone(color, in: env).fill, in: RoundedRectangle(cornerRadius: Theme.Calendar.eventRadius, style: .continuous))
         .overlay(alignment: .leading) { if modern { RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 3) } }
         .clipShape(RoundedRectangle(cornerRadius: Theme.Calendar.eventRadius, style: .continuous))
+    }
+}
+
+/// "HABITS · MON 21": the habits due (or done) on the day the calendar shows; the ring checks in for that day.
+private struct DayHabits: View {
+    @Environment(CalendarModel.self) private var cal
+    @Environment(TasksModel.self) private var tasks
+    @State private var rows: [HabitRow] = []
+
+    var body: some View {
+        let day = cal.calendar.startOfDay(for: cal.anchor)
+        let stamp = HabitsModel.stamp(day, calendar: cal.calendar)
+        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+            CardCaption("Habits · " + day.formatted(.dateTime.weekday(.abbreviated).day()))
+            if rows.isEmpty {
+                Text("No habits this day").font(.callout).foregroundStyle(Palette.secondaryText)
+            }
+            ForEach(rows, id: \.habit.id) { row in
+                HStack(spacing: Theme.Space.s) {
+                    Button { tasks.core.habitCheckIn(habitId: row.habit.id, stamp: stamp) } label: {
+                        HabitRing(done: row.doneToday, size: Theme.Calendar.habitRing)
+                    }
+                    .buttonStyle(.plain)
+                    .help(row.doneToday ? "Undo the check-in" : "Check in")
+                    Text(row.habit.name).lineLimit(1)
+                    Spacer(minLength: Theme.Space.s)
+                    Text(row.schedule.lowercased()).font(.caption).foregroundStyle(Palette.secondaryText).lineLimit(1)
+                }
+                .frame(minHeight: Theme.Card.rowHeight - Theme.Space.xxs)
+            }
+        }
+        .task(id: "\(stamp)|\(tasks.index.map { ObjectIdentifier($0).hashValue } ?? 0)") {
+            let core = tasks.core
+            let all = await _Concurrency.Task.detached(priority: .userInitiated) { core.habitRowsOn(stamp: stamp) }.value
+            rows = all.filter { !$0.archived && ($0.dueToday || $0.doneToday) }
+        }
+    }
+}
+
+/// "NOT SCHEDULED · N": today's tasks without a time and overdue ones, as cards to drag onto the grid.
+private struct NotScheduled: View {
+    @Environment(TasksModel.self) private var tasks
+    @State private var adding = false
+
+    var body: some View {
+        let rows = (tasks.today?.overdue ?? []) + (tasks.today?.anyTime ?? [])
+        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+            CardCaption(text: rows.isEmpty ? "Not scheduled" : "Not scheduled · \(rows.count)") {
+                IconButton(symbol: "plus", help: "New task for today") { adding = true }
+                    .popover(isPresented: $adding) { TaskComposer(start: .allDay(.now)) { adding = false }.environment(tasks) }
+            }
+            if rows.isEmpty {
+                Text("Every task for today has a time").font(.callout).foregroundStyle(Palette.secondaryText)
+            }
+            ForEach(rows, id: \.task.id) { row in
+                UnscheduledCard(row: row)
+            }
+            if !rows.isEmpty {
+                Text("Drag a task onto the calendar to give it a time").font(.caption).foregroundStyle(Palette.secondaryText)
+            }
+        }
+    }
+}
+
+private struct UnscheduledCard: View {
+    @Environment(TasksModel.self) private var tasks
+    let row: TaskRow
+    @State private var showing = false
+
+    var body: some View {
+        let task = row.task
+        HStack(spacing: Theme.Space.s) {
+            Image(systemName: "line.3.horizontal").font(.caption).foregroundStyle(.tertiary)
+            RoundedRectangle(cornerRadius: Theme.Detail.swatchRadius, style: .continuous)
+                .fill(Color(hex: tasks.projects.first { $0.id == task.projectId }?.color) ?? .themeAccent)
+                .frame(width: Theme.Detail.swatch, height: Theme.Detail.swatch)
+            Text(task.title.isEmpty ? "Untitled" : task.title).lineLimit(1)
+            Spacer(minLength: Theme.Space.xs)
+            if let day = tasks.day(of: task) {
+                Text(row.overdue ? day.formatted(.dateTime.day().month(.abbreviated)) : "today")
+                    .font(.caption)
+                    .foregroundStyle(row.overdue ? Palette.overdue : Palette.secondaryText)
+            }
+        }
+        .padding(.horizontal, Theme.Space.s + Theme.Space.xxs)
+        .frame(minHeight: Theme.Card.rowHeight)
+        .background(.background, in: RoundedRectangle(cornerRadius: Theme.Space.s, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Space.s, style: .continuous).strokeBorder(Palette.border, lineWidth: Theme.Card.border))
+        .contentShape(Rectangle())
+        .onTapGesture { showing = true }
+        .popover(isPresented: $showing) { TaskQuickEditor(taskId: task.id).environment(tasks) }
+        .draggable(task.id)
+        .contextMenu { TaskMenu(task: task) }
+        .help("Drag onto the calendar to give it a time")
     }
 }

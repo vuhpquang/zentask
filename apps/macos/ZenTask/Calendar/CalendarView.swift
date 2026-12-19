@@ -6,8 +6,11 @@ struct CalendarView: View {
     @Environment(CalendarModel.self) private var cal
     @Environment(TasksModel.self) private var tasks
     @State private var monitors: [Any] = []
-    @AppStorage("calendar.showPanel") private var showPanel = true
-    @AppStorage("calendar.showSideBar") private var showSideBar = false
+    /// The task list beside the calendar (off by default since the left column has "Not scheduled").
+    @AppStorage("calendar.showTaskPanel") private var showPanel = false
+    /// The left column: mini month, the day's habits, Not scheduled.
+    @AppStorage("calendar.showLeftColumn") private var showSideBar = true
+    @State private var filtering = false
     @State private var addingTask = false
     @State private var showingOptions = false
     @State private var pickingMode = false
@@ -90,60 +93,68 @@ struct CalendarView: View {
 
     private var toolbar: some View {
         @Bindable var cal = cal
-        return HStack(spacing: Theme.Space.m) {
-            Button {
-                withMotion { showSideBar.toggle() }
-            } label: {
-                Image(systemName: "sidebar.left").symbolVariant(showSideBar ? .fill : .none)
+        return HStack(spacing: Theme.Space.s) {
+            if !showSideBar {
+                IconButton(symbol: "sidebar.left", help: "Show the month, habits and Not scheduled") { withMotion { showSideBar = true } }
             }
-            .buttonStyle(.borderless)
-            .font(.title3)
-            .help(showSideBar ? "Hide the month and filters" : "Show the month and filters")
-            Text(cal.title).font(.title2.weight(.semibold)).lineLimit(1)
-            Spacer()
-            Button { addingTask = true } label: { Image(systemName: "plus") }
-                .help("New task on this day")
-                .popover(isPresented: $addingTask) {
-                    TaskComposer(start: .allDay(cal.calendar.startOfDay(for: cal.anchor))) { addingTask = false }.environment(tasks)
-                }
+            Text(cal.title).font(.title2.weight(.bold)).lineLimit(1).padding(.trailing, Theme.Space.s)
+            IconButton(symbol: "chevron.left", help: "Previous (⌘←)") { cal.previous() }
+                .keyboardShortcut(.leftArrow, modifiers: .command)
             Button("Today") { cal.today() }
                 .keyboardShortcut("t", modifiers: .command)
-            HStack(spacing: Theme.Space.xxs) {
-                Button { cal.previous() } label: { Image(systemName: "chevron.left").frame(width: Theme.Space.xl) }
-                    .keyboardShortcut(.leftArrow, modifiers: .command)
-                    .help("Previous")
-                Button { cal.next() } label: { Image(systemName: "chevron.right").frame(width: Theme.Space.xl) }
-                    .keyboardShortcut(.rightArrow, modifiers: .command)
-                    .help("Next")
-            }
-            Button { pickingMode.toggle() } label: {
-                HStack(spacing: Theme.Space.xs) {
-                    Text(cal.mode.rawValue).fontWeight(.medium)
-                    Image(systemName: "chevron.down").font(.caption2.weight(.bold))
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+            IconButton(symbol: "chevron.right", help: "Next (⌘→)") { cal.next() }
+                .keyboardShortcut(.rightArrow, modifiers: .command)
+            Spacer()
+            IconButton(symbol: "line.3.horizontal.decrease", help: "What to show: lists, tags, calendars",
+                       tint: cal.viewOptions.lists.isEmpty && cal.viewOptions.tags.isEmpty ? nil : Color.themeAccent) { filtering = true }
+                .popover(isPresented: $filtering, arrowEdge: .bottom) {
+                    CalendarSideBar(filtersOnly: true).environment(cal).environment(tasks).frame(width: Theme.Calendar.sideBarWidth, height: Theme.Calendar.filtersHeight)
                 }
+            Picker("View", selection: Binding(get: { cal.mode }, set: { cal.mode = $0 })) {
+                Text("Day").tag(CalendarModel.Mode.day)
+                Text("Week").tag(CalendarModel.Mode.week)
+                Text("Month").tag(CalendarModel.Mode.month)
+                if ![.day, .week, .month].contains(cal.mode) { Text(cal.mode.rawValue).tag(cal.mode) }
             }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
             .help("View: D Day · W Week · M Month · Y Year · A Agenda (or 1–5)")
-            .popover(isPresented: $pickingMode, arrowEdge: .bottom) { ModePicker { pickingMode = false }.environment(cal) }
             Menu {
+                Section("More views") {
+                    Button("Year", systemImage: "square.grid.3x3") { cal.mode = .year }
+                    Button("Agenda", systemImage: "list.bullet.rectangle") { cal.mode = .agenda }
+                    Button("Several days…", systemImage: "calendar.day.timeline.left") { pickingMode = true }
+                }
                 Button("View options…", systemImage: "slider.horizontal.3") { showingOptions = true }
-                Toggle("Arrange tasks", systemImage: "sidebar.right", isOn: Binding(get: { showPanel }, set: { v in
+                Toggle("Tasks beside the calendar", systemImage: "sidebar.right", isOn: Binding(get: { showPanel }, set: { v in
                     withMotion { showPanel = v }
                 }))
-                Toggle("Month and filters", systemImage: "sidebar.left", isOn: Binding(get: { showSideBar }, set: { v in
+                Toggle("Month, habits and Not scheduled", systemImage: "sidebar.left", isOn: Binding(get: { showSideBar }, set: { v in
                     withMotion { showSideBar = v }
                 }))
                 Divider()
                 SettingsLink { Label("Calendar accounts…", systemImage: "person.crop.circle") }
             } label: {
                 Image(systemName: "ellipsis")
+                    .font(.system(size: Theme.IconButton.icon))
+                    .foregroundStyle(Palette.secondaryText)
+                    .frame(width: Theme.IconButton.size, height: Theme.IconButton.size)
             }
             .menuStyle(.button)
+            .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("View options, task panel, calendars")
+            .help("More views, view options, calendars")
+            .popover(isPresented: $pickingMode, arrowEdge: .bottom) { ModePicker { pickingMode = false }.environment(cal) }
             .sheet(isPresented: $showingOptions) { CalendarViewOptionsSheet().environment(cal) }
+            AddButton(help: "New task on this day") { addingTask = true }
+                .popover(isPresented: $addingTask) {
+                    TaskComposer(start: .allDay(cal.calendar.startOfDay(for: cal.anchor))) { addingTask = false }.environment(tasks)
+                }
         }
-        .controlSize(.large)
         .padding(.horizontal, Theme.Space.l)
         .padding(.vertical, Theme.Space.m)
     }
@@ -461,8 +472,8 @@ private struct NowLine: View {
             let c = Calendar.current.dateComponents([.hour, .minute], from: context.date)
             let y = CGFloat((c.hour ?? 0) * 60 + (c.minute ?? 0)) / 60 * hourHeight
             HStack(spacing: 0) {
-                Circle().fill(.red).frame(width: Theme.Calendar.dot + 1, height: Theme.Calendar.dot + 1)
-                Rectangle().fill(.red).frame(height: 2)
+                Circle().fill(Palette.high).frame(width: Theme.Calendar.dot + 1, height: Theme.Calendar.dot + 1)
+                Rectangle().fill(Palette.high).frame(height: 2)
             }
             .offset(x: -4, y: y - 4)
         }
@@ -593,12 +604,15 @@ private struct EntryLook: ViewModifier {
 
     func body(content: Content) -> some View {
         let color = entryColor(entry)
-        let tone = Tone(color, in: env)
+        // Classic (default): a pale tinted fill, a stronger left bar and deep ink of the same hue (round 4).
+        let tone = Tone(color, in: env, block: true)
         let shape = RoundedRectangle(cornerRadius: Theme.Calendar.eventRadius, style: .continuous)
         content
             .foregroundStyle(modern ? AnyShapeStyle(.primary) : AnyShapeStyle(tone.ink))
             .background(modern ? color.opacity(Theme.Calendar.modernFill) : tone.fill, in: shape)
-            .overlay(alignment: .leading) { if modern { RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 3) } }
+            .overlay(alignment: .leading) {
+                Rectangle().fill(modern ? color : tone.fillStrong).frame(width: Theme.Tone.blockBar)
+            }
             .clipShape(shape)
             .opacity(entry.done || entry.kind == "repeat" ? 0.6 : 1)
     }
@@ -641,7 +655,7 @@ private struct EntryBlock: View {
                 .padding(.vertical, Theme.Space.xxs)
             }
         }
-        .padding(.leading, Theme.Space.xs + Theme.Space.xxs + (o.isModern ? 2 : 0))
+        .padding(.leading, Theme.Space.xs + Theme.Space.xxs + Theme.Tone.blockBar)
         .padding(.trailing, Theme.Space.xs)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .modifier(EntryLook(entry: entry, modern: o.isModern))
@@ -658,8 +672,8 @@ private struct EntryBlock: View {
     }
 
     @ViewBuilder private func lead(_ o: CalendarViewOptions) -> some View {
-        if entry.kind == "task" && cal.optionDown {
-            TaskCheck(entry: entry)
+        if entry.kind == "task" {
+            TaskCheck(entry: entry).font(.caption2)
         } else if o.showIcons, width >= Theme.Calendar.iconMinWidth, let icon = entry.kindIcon {
             Image(systemName: icon).font(.caption2).opacity(0.85)
         }
@@ -712,8 +726,8 @@ private struct EntryChip: View {
     var body: some View {
         let o = cal.viewOptions
         HStack(spacing: Theme.Space.xs) {
-            if entry.kind == "task" && cal.optionDown {
-                TaskCheck(entry: entry)
+            if entry.kind == "task" {
+                TaskCheck(entry: entry).font(.caption2)
             } else if o.showIcons, let icon = entry.kindIcon {
                 Image(systemName: icon).font(.caption2).opacity(0.85)
             }
@@ -721,7 +735,7 @@ private struct EntryChip: View {
             Spacer(minLength: 0)
         }
         .font(.caption.weight(.medium))
-        .padding(.leading, Theme.Space.xs + Theme.Space.xxs + (o.isModern ? 2 : 0))
+        .padding(.leading, Theme.Space.xs + Theme.Space.xxs + Theme.Tone.blockBar)
         .padding(.trailing, Theme.Space.xs)
         .padding(.vertical, Theme.Space.xxs)
         .modifier(EntryLook(entry: entry, modern: o.isModern))
@@ -742,7 +756,7 @@ struct TaskCheck: View {
         Button {
             if entry.done { tasks.core.actions.uncomplete(id: entry.id) } else { tasks.core.actions.complete(id: entry.id) }
         } label: {
-            Image(systemName: entry.done ? "checkmark.square.fill" : "square")
+            Image(systemName: entry.done ? "checkmark.circle.fill" : "circle")
         }
         .buttonStyle(.plain)
         .help(entry.done ? "Mark as not done" : "Complete")

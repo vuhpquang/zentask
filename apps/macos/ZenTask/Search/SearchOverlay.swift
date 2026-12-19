@@ -116,7 +116,7 @@ struct SearchOverlay: View {
             found += 1
             let where_ = tasks.projectName(t.projectId) + (t.isDone ? " · completed" : "")
             out.append(Hit(id: "k:" + t.id, title: t.title.isEmpty ? "Untitled" : t.title, detail: inTitle ? where_ : where_ + " · in notes",
-                           symbol: t.isDone ? "checkmark.square" : "square", item: t.isDone ? .smart(.completed) : .project(t.projectId), taskId: t.id))
+                           symbol: t.isDone ? "checkmark.circle" : "circle", item: t.isDone ? .smart(.completed) : .project(t.projectId), taskId: t.id))
         }
         return out
     }

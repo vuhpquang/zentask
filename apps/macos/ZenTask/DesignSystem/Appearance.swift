@@ -55,7 +55,7 @@ struct AppTheme: Identifiable, Equatable {
 
     static let all: [AppTheme] = [
         AppTheme(id: "default", name: "Default",
-                 light: ThemeColors(accent: hex("#5B5FE9")), dark: ThemeColors(accent: hex("#8B8CFF"))),
+                 light: ThemeColors(accent: hex("#5357D6"), background: hex("#F3F3F8"), surface: hex("#EBEBF2")), dark: ThemeColors(accent: hex("#8F92EE"))),
         AppTheme(id: "catppuccin", name: "Catppuccin",
                  light: ThemeColors(accent: hex("#8839EF"), background: hex("#EFF1F5"), surface: hex("#E6E9EF")),
                  dark: ThemeColors(accent: hex("#CBA6F7"), background: hex("#1E1E2E"), surface: hex("#181825"))),

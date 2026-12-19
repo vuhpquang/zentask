@@ -285,8 +285,8 @@ struct CheckButton: View {
     }
 
     private var symbol: String {
-        if task.status == -1 { return "xmark.square" }
-        return done ? "checkmark.square.fill" : "square"
+        if task.status == -1 { return "xmark.circle" }
+        return done ? "checkmark.circle.fill" : "circle"
     }
 }
 

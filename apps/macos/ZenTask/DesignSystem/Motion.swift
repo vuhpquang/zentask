@@ -34,4 +34,6 @@ func withMotion<Result>(_ body: () throws -> Result) rethrows -> Result {
 extension EnvironmentValues {
     /// The search overlay is open: single-key shortcuts (calendar D/W/M, 1–5) must not eat typing.
     @Entry var searchOpen: Bool = false
+    /// Opens the search overlay (header search icons; set by the main window).
+    @Entry var openSearch: () -> Void = {}
 }

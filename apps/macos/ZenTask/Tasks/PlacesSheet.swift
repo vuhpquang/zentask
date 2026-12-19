@@ -194,10 +194,11 @@ struct LocationChip: View {
             Button("Manage places…") { tasks.sheet = .places }
             if current != nil { Button("No location reminder") { tasks.core.actions.setLocationReminder(id: task.id, placeId: nil, trigger: nil, mode: nil, from: nil, to: nil) } }
         } label: {
-            Chip(text: current.map { (task.placeTrigger == Place.companion.LEAVE ? "Leaving " : "At ") + $0.name } ?? "Location",
-                 symbol: current.map { PlacesSheet.symbol($0.kind) } ?? "mappin.and.ellipse", tint: .themeAccent, filled: current != nil)
+            DetailRowLabel(symbol: current.map { PlacesSheet.symbol($0.kind) } ?? "mappin.and.ellipse",
+                           text: current.map { (task.placeTrigger == Place.companion.LEAVE ? "When I leave " : "When I arrive at ") + $0.name } ?? "No place",
+                           placeholder: current == nil)
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .help("Remind when you arrive at or leave a place")
     }
 }

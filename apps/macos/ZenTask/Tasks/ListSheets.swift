@@ -1,11 +1,6 @@
 import SwiftUI
 @preconcurrency import ZenTaskShared
 
-/// Colours offered for lists and tags (ZenTask's own palette; stored as #RRGGBB).
-enum Palette {
-    static let colors = ["#5B5FE9", "#3B82F6", "#8B5CF6", "#EC4899", "#EF4444", "#F59E0B", "#2E9E88", "#64748B"]
-}
-
 /// Routes a ListSheet to its view.
 struct ListSheetView: View {
     @Environment(TasksModel.self) private var tasks

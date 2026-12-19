@@ -118,29 +118,38 @@ struct MainWindow: View {
     @Environment(FocusModel.self) private var focusModel
     @State private var tab: RailTab = {
         #if DEBUG
-        if ProcessInfo.processInfo.environment["ZENTASK_OPEN_AREA"] == "calendar" { return .calendar }
+        if let area = ProcessInfo.processInfo.environment["ZENTASK_OPEN_AREA"], let tab = RailTab(rawValue: area) { return tab }
         #endif
-        return .tasks
+        return UserDefaults.standard.string(forKey: RailTab.storageKey).flatMap(RailTab.init(rawValue:)) ?? .today
     }()
     @State private var searching = false
 
     var body: some View {
         HStack(spacing: 0) {
-            AppRail(tab: $tab, search: { withMotion { searching = true } })
+            AppRail(tab: $tab)
                 .ignoresSafeArea(.container, edges: .top) // only the rail reaches under the traffic lights
             Divider().ignoresSafeArea(.container, edges: .top)
             Group {
                 switch tab {
+                case .today: TodayView()
                 case .calendar: CalendarView()
                 case .habits: HabitsView()
                 case .countdown: CountdownsView()
                 case .matrix: MatrixView(openTask: { id in open(nil, id) })
                 case .focus: FocusView()
-                default: TasksView()
+                case .lists: TasksView()
                 }
             }
             .animation(Motion.fade, value: tab)
         }
+        // ⌘K: search over whatever area is open (also the search icons in the Today and Lists headers).
+        .background {
+            Button("Search") { withMotion { searching = true } }
+                .keyboardShortcut("k", modifiers: .command)
+                .hidden()
+        }
+        .onChange(of: tab) { _, t in UserDefaults.standard.set(t.rawValue, forKey: RailTab.storageKey) }
+        .environment(\.openSearch) { withMotion { searching = true } }
         .environment(\.searchOpen, searching)
         .onAppear {
             IntentBridge.openArea = { tab = $0 }
@@ -171,9 +180,9 @@ struct MainWindow: View {
         }
     }
 
-    /// Shows a list (and a task in it) in the Tasks area.
+    /// Shows a list (and a task in it) in the Lists area.
     private func open(_ item: SidebarItem?, _ taskId: String?) {
-        tab = .tasks
+        tab = .lists
         if let taskId {
             tasks.reveal(taskId)
         } else if let item {

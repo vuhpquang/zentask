@@ -225,8 +225,15 @@ final class CalendarModel {
         case .month: return anchor.formatted(.dateTime.month(.wide).year())
         case .year: return anchor.formatted(.dateTime.year())
         case .week, .multiDay, .multiWeek, .agenda:
+            // "21 – 27 December"; "28 Dec – 3 Jan"; the year only when it isn't this year.
             let last = calendar.date(byAdding: .day, value: count - 1, to: first) ?? first
-            return first.formatted(.dateTime.day().month(.abbreviated)) + " – " + last.formatted(.dateTime.day().month(.abbreviated).year())
+            let thisYear = calendar.isDate(first, equalTo: .now, toGranularity: .year) && calendar.isDate(last, equalTo: .now, toGranularity: .year)
+            if calendar.isDate(first, equalTo: last, toGranularity: .month) {
+                let tail = thisYear ? last.formatted(.dateTime.day().month(.wide)) : last.formatted(.dateTime.day().month(.wide).year())
+                return "\(calendar.component(.day, from: first)) – " + tail
+            }
+            let style = Date.FormatStyle.dateTime.day().month(.abbreviated)
+            return first.formatted(style) + " – " + (thisYear ? last.formatted(style) : last.formatted(style.year()))
         }
     }
 

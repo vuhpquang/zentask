@@ -20,25 +20,56 @@ enum Theme {
         static let sidebarRow: CGFloat = 8
     }
 
-    /** Priority colours (ZenTask's own): system colours, so they resolve per appearance. */
+    /** Priority colours (ZenTask's own, `Palette`): resolve per appearance. */
     enum PriorityColor {
         static func nsColor(_ priority: Int32) -> NSColor {
-            switch priority {
-            case 5: .systemRed
-            case 3: .systemOrange
-            case 1: .systemBlue
-            default: .secondaryLabelColor
-            }
+            priority == 0 ? .secondaryLabelColor : NSColor(Palette.priority(priority))
         }
 
-        static func color(_ priority: Int32) -> Color {
-            switch priority {
-            case 5: .red
-            case 3: .orange
-            case 1: .blue
-            default: .secondary
-            }
-        }
+        static func color(_ priority: Int32) -> Color { Palette.priority(priority) }
+    }
+
+    /** Captioned cards (Today, Habits, Lists): white surface, 1 pt edge, radius 12. */
+    enum Card {
+        static let radius: CGFloat = 12
+        static let border: CGFloat = 1
+        static let rowHeight: CGFloat = 34
+        static let rowPadding: CGFloat = 14
+        /** Caption above a card ("SCHEDULE"). */
+        static let captionTracking: CGFloat = 0.6
+        static let captionGap: CGFloat = 6
+        static let captionHeight: CGFloat = 22
+        /** Space between captioned sections. */
+        static let sectionGap: CGFloat = 22
+    }
+
+    /** Plain icon buttons in headers and toolbars. */
+    enum IconButton {
+        static let size: CGFloat = 30
+        static let icon: CGFloat = 15
+        static let radius: CGFloat = 7
+        static let hover: Double = 0.7
+    }
+
+    /** The accent "+" button in area headers. */
+    enum AddButton {
+        static let size: CGFloat = 32
+        static let radius: CGFloat = 8
+        static let icon: CGFloat = 15
+    }
+
+    /** The Today area (spec 2026-12-19 §3). */
+    enum Today {
+        static let maxWidth: CGFloat = 820
+        static let habitCardMin: CGFloat = 220
+        static let habitRing: CGFloat = 30
+        static let timeColumn: CGFloat = 48
+        static let bar: CGFloat = 3
+        static let barHeight: CGFloat = 18
+        static let detailWidth: CGFloat = 360
+        static let ringSize: CGFloat = 16
+        /** UserDefaults: show today's habits at the top (Settings → Habits). */
+        static let showHabitsKey = "today.showHabits"
     }
 
     enum Detail {
@@ -51,6 +82,11 @@ enum Theme {
         static let datePopoverWidth: CGFloat = 320
         /** Day cell in the date popover's month grid. */
         static let pickerDay: CGFloat = 32
+        /// Icon + value rows (date, reminder, repeat, list, priority, tags).
+        static let rowHeight: CGFloat = 32
+        static let rowIcon: CGFloat = 20
+        static let swatch: CGFloat = 10
+        static let swatchRadius: CGFloat = 2
     }
 
     enum Calendar {
@@ -72,7 +108,9 @@ enum Theme {
         static let monthItems = 4
         static let headerHeight: CGFloat = 44
         static let snapMinutes = 15
-        static let sideBarWidth: CGFloat = 260
+        static let sideBarWidth: CGFloat = 280
+        static let filtersHeight: CGFloat = 460
+        static let habitRing: CGFloat = 22
         static let weekNumber: CGFloat = 26
         /// Length of a dropped task's block (matches CalendarQueries.TASK_MINUTES).
         static let taskMinutes = 30
@@ -100,9 +138,9 @@ enum Theme {
         static let heatMin: Double = 0.15
         static let heatStep: Double = 0.12
         static let heatRadius: CGFloat = 5
-        static let fixedColors = ["#F2A65A", "#B8D45A", "#7FCF7A", "#5EC4B6", "#6A9CF0", "#A88BF2", "#EE82B8", "#EB6B6B"]
+        static let fixedColors = ["#E39A52", "#9DBA4C", "#6CBF7A", "#4FB3A6", "#5F8FE0", "#9479E0", "#DD78A8", "#D98D8F"]
         /// Focus sessions on the calendar.
-        static let focusColor = "#8B7CF6"
+        static let focusColor = "#8D90DE"
         /// Working hours shown when the calendar opens (Settings → Calendars).
         static let workStartKey = "calendar.workStart"
         static let workEndKey = "calendar.workEnd"
@@ -138,6 +176,15 @@ enum Theme {
         static let dark = Levels(fill: Step(saturation: 0.5, maxSaturation: 0.42, brightness: 0.34),
                               fillStrong: Step(saturation: 0.6, maxSaturation: 0.5, brightness: 0.42),
                               ink: Step(saturation: 0.35, maxSaturation: 0.3, brightness: 0.96))
+        /// Calendar blocks and Today bars (round 4): a pale tinted fill, a stronger left bar, deep ink.
+        static let blockLight = Levels(fill: Step(saturation: 0.15, maxSaturation: 0.14, brightness: 0.97, neutralBrightness: 0.94),
+                                       fillStrong: Step(saturation: 0.75, maxSaturation: 0.5, brightness: 0.85, neutralBrightness: 0.72),
+                                       ink: Step(saturation: 1, maxSaturation: 0.7, brightness: 0.43, neutralBrightness: 0.3))
+        static let blockDark = Levels(fill: Step(saturation: 0.6, maxSaturation: 0.45, brightness: 0.32, neutralBrightness: 0.28),
+                                      fillStrong: Step(saturation: 0.6, maxSaturation: 0.5, brightness: 0.75),
+                                      ink: Step(saturation: 0.25, maxSaturation: 0.25, brightness: 0.95))
+        /// Width of a block's left bar.
+        static let blockBar: CGFloat = 3
         /// Circles and capsules on a toned card: the ink at this opacity.
         static let wash: Double = 0.1
         /// Hairline around a toned card, so a pale one still has an edge.
@@ -185,8 +232,15 @@ enum Theme {
         /// cross the rail's edge into the sidebar.
         static let width: CGFloat = 78
         static let hit: CGFloat = 44
-        static let icon: CGFloat = 22
-        static let radius: CGFloat = 12
+        static let icon: CGFloat = 19
+        static let radius: CGFloat = 10
+        /// A main area's pill (icon + label).
+        static let itemWidth: CGFloat = 60
+        /// Tools at the bottom (icon only).
+        static let toolIcon: CGFloat = 17
+        static let toolHit: CGFloat = 34
+        static let toolRadius: CGFloat = 8
+        static let dividerWidth: CGFloat = 28
         /// Clears the window's traffic lights.
         static let topInset: CGFloat = 52
     }

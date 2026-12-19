@@ -177,6 +177,12 @@ class ZenTaskCore(
     fun habitRows(): List<HabitRow> =
         HabitBoard.rows(store.list(EntityTypes.habit), store.list(EntityTypes.habitCheckin), today())
 
+    /** Habits as seen on another day (yyyyMMdd): `dueToday` / `doneToday` are about that day (Calendar's day list). */
+    fun habitRowsOn(stamp: Int): List<HabitRow> {
+        val day = Stamp.date(stamp) ?: return habitRows()
+        return HabitBoard.rows(store.list(EntityTypes.habit), store.list(EntityTypes.habitCheckin), day)
+    }
+
     /** Yes/no habit: toggle the day. Number habit: add its step. */
     fun habitCheckIn(habitId: String, stamp: Int) {
         Stamp.date(stamp)?.let { habitActions.checkIn(habitId, it, null) }

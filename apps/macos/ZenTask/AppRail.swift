@@ -1,125 +1,175 @@
 import SwiftUI
 
-/// Main areas of the app, switched from the rail.
-enum RailTab: Hashable, CaseIterable {
-    case tasks, calendar, habits, countdown, matrix, focus, search
+/// Main areas of the app, switched from the rail (spec 2026-12-19 §2). Today, Calendar, Habits and Lists are
+/// always there; Countdown, Focus and Matrix are tools at the rail's bottom that Settings → Look can hide.
+enum RailTab: String, Hashable, CaseIterable {
+    case today, calendar, habits, lists, countdown, focus, matrix
+
+    /// The old Tasks area is Lists now (intents and tests still say `.tasks`).
+    static let tasks = RailTab.lists
 
     var title: String {
         switch self {
-        case .tasks: "Tasks"
+        case .today: "Today"
         case .calendar: "Calendar"
         case .habits: "Habits"
+        case .lists: "Lists"
         case .countdown: "Countdown"
-        case .matrix: "Eisenhower Matrix"
+        case .matrix: "Matrix"
         case .focus: "Focus"
-        case .search: "Search"
         }
     }
 
     var symbol: String {
         switch self {
-        case .tasks: "checkmark.square"
+        case .today: "sun.max"
         case .calendar: "calendar"
-        case .habits: "target"
+        case .habits: "checkmark.circle"
+        case .lists: "list.bullet"
         case .countdown: "hourglass"
         case .matrix: "square.grid.2x2"
         case .focus: "timer"
-        case .search: "magnifyingglass"
         }
     }
 
-    /// Areas built so far; the others show as dimmed until their phase ships.
-    var isAvailable: Bool { true }
+    /// The four main areas, labelled at the top of the rail.
+    static let main: [RailTab] = [.today, .calendar, .habits, .lists]
+    /// Icon-only tools at the bottom.
+    static let tools: [RailTab] = [.countdown, .focus, .matrix]
 
-    /// Settings → General can hide every area except Tasks and Search.
-    var canHide: Bool { self != .tasks && self != .search }
-    var featureKey: String { "features.\(self)" }
+    /// Settings → Look can hide the tools; the main areas always show.
+    var canHide: Bool { Self.tools.contains(self) }
+    /// Stored keys from before the revamp (`features.countdown` …): add, never rename.
+    var featureKey: String { "features.\(rawValue)" }
     var isShown: Bool { !canHide || (UserDefaults.standard.object(forKey: featureKey) as? Bool ?? true) }
 
     var shortcut: KeyEquivalent {
         switch self {
-        case .tasks: "1"
+        case .today: "1"
         case .calendar: "2"
         case .habits: "3"
-        case .countdown: "4"
-        case .matrix: "5"
+        case .lists: "4"
+        case .countdown: "5"
         case .focus: "6"
-        case .search: "k"
+        case .matrix: "7"
         }
     }
+
+    /// UserDefaults: the area shown last, opened again at launch.
+    static let storageKey = "main.area"
 }
 
-/// The icon rail on the window's left edge. It stays visible when the sidebar is collapsed, with
-/// large targets (44 pt) so every area is one click away.
+/// The rail on the window's left edge: the four main areas as icon + label, the tools as icons at the bottom,
+/// then Settings. Sync lives in Settings → Account & sync; the rail shows a warning only when sync needs attention.
 struct AppRail: View {
     @Environment(AppModel.self) private var app
-    /// Re-render when an area is shown or hidden in Settings.
-    @AppStorage("features.calendar") private var f1 = true
-    @AppStorage("features.habits") private var f2 = true
-    @AppStorage("features.countdown") private var f3 = true
-    @AppStorage("features.matrix") private var f4 = true
-    @AppStorage("features.focus") private var f5 = true
+    /// Re-render when a tool is shown or hidden in Settings.
+    @AppStorage("features.countdown") private var f1 = true
+    @AppStorage("features.matrix") private var f2 = true
+    @AppStorage("features.focus") private var f3 = true
     @Environment(\.themeColors) private var themeColors
+    @Environment(\.openSettings) private var openSettings
     @Binding var tab: RailTab
-    /// Search opens over the current area instead of replacing it.
-    var search: () -> Void = {}
 
     var body: some View {
-        VStack(spacing: Theme.Space.s) {
-            ForEach(RailTab.allCases.filter { $0.isShown || $0 == tab }, id: \.self) { item in
-                RailButton(symbol: item.symbol, title: item.isAvailable ? item.title : "\(item.title) (coming soon)", selected: tab == item) {
-                    if item == .search { search() } else { tab = item }
-                }
-                .disabled(!item.isAvailable)
-                .keyboardShortcut(item.shortcut, modifiers: .command)
+        VStack(spacing: Theme.Space.xs) {
+            ForEach(RailTab.main, id: \.self) { item in
+                RailItem(tab: item, selected: tab == item) { tab = item }
             }
             Spacer(minLength: Theme.Space.l)
-            RailButton(symbol: app.syncFailed ? "exclamationmark.arrow.triangle.2.circlepath" : "arrow.triangle.2.circlepath",
-                       title: app.signedIn ? app.syncText : "Not signed in", selected: false) {
-                app.syncNow()
+            if app.syncFailed || !app.signedIn {
+                RailIcon(symbol: "exclamationmark.arrow.triangle.2.circlepath", title: app.signedIn ? app.syncText : "Not signed in — open Settings",
+                         selected: false, warning: true) {
+                    UserDefaults.standard.set(SettingsPane.account.rawValue, forKey: SettingsPane.storageKey)
+                    openSettings()
+                }
             }
-            .disabled(!app.signedIn)
+            ForEach(RailTab.tools.filter { $0.isShown || $0 == tab }, id: \.self) { item in
+                RailIcon(symbol: item.symbol, title: item.title, selected: tab == item) { tab = item }
+                    .keyboardShortcut(item.shortcut, modifiers: .command)
+            }
+            Rectangle().fill(Palette.border).frame(width: Theme.Rail.dividerWidth, height: 1).padding(.vertical, Theme.Space.xs)
             SettingsLink {
                 Image(systemName: "gearshape")
-                    .font(.system(size: Theme.Rail.icon, weight: .regular))
-                    .frame(width: Theme.Rail.hit, height: Theme.Rail.hit)
-                    .contentShape(RoundedRectangle(cornerRadius: Theme.Rail.radius, style: .continuous))
+                    .font(.system(size: Theme.Rail.toolIcon))
+                    .foregroundStyle(Palette.railInk)
+                    .frame(width: Theme.Rail.toolHit, height: Theme.Rail.toolHit)
+                    .contentShape(RoundedRectangle(cornerRadius: Theme.Rail.toolRadius, style: .continuous))
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
             .help("Settings")
         }
         .padding(.top, Theme.Rail.topInset)
-        .padding(.bottom, Theme.Space.l)
+        .padding(.bottom, Theme.Space.m)
         .frame(width: Theme.Rail.width)
         .frame(maxHeight: .infinity)
         .background(themeColors.surface ?? Color(nsColor: .underPageBackgroundColor))
     }
 }
 
-private struct RailButton: View {
+/// A main area: icon over a small label, the selected one on an accent-tinted pill.
+private struct RailItem: View {
+    let tab: RailTab
+    let selected: Bool
+    let action: () -> Void
+    @Environment(\.themeColors) private var themeColors
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: Theme.Space.xxs + 1) {
+                Image(systemName: tab.symbol)
+                    .font(.system(size: Theme.Rail.icon))
+                    .frame(height: Theme.Rail.icon + 2)
+                Text(tab.title)
+                    .font(.caption2.weight(selected ? .semibold : .regular))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(selected ? AnyShapeStyle(railInk) : AnyShapeStyle(Palette.railInk))
+            .frame(width: Theme.Rail.itemWidth)
+            .padding(.vertical, Theme.Space.s - 1)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Rail.radius, style: .continuous)
+                    .fill(selected ? AnyShapeStyle(railPill) : AnyShapeStyle(.clear))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Rail.radius, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(tab.shortcut, modifiers: .command)
+        .help("\(tab.title) (⌘\(String(tab.shortcut.character)))")
+        .accessibilityLabel(tab.title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// The default theme uses its own pill colours; other themes tint with their accent.
+    private var isDefaultTheme: Bool { (UserDefaults.standard.string(forKey: "appearance.theme") ?? "default") == "default" }
+    private var railPill: Color { isDefaultTheme ? Palette.railSelected : themeColors.accent.opacity(Theme.Opacity.pill) }
+    private var railInk: Color { isDefaultTheme ? Palette.railSelectedInk : themeColors.accent }
+}
+
+/// A tool (or the sync warning): icon only, with a tooltip.
+private struct RailIcon: View {
     let symbol: String
     let title: String
     let selected: Bool
+    var warning = false
     let action: () -> Void
-    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.themeColors) private var themeColors
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .symbolVariant(selected ? .fill : .none) // never build names like "calendar.fill" by hand: some don't exist
-                .font(.system(size: Theme.Rail.icon, weight: .regular))
-                .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                .frame(width: Theme.Rail.hit, height: Theme.Rail.hit)
+                .font(.system(size: Theme.Rail.toolIcon))
+                .foregroundStyle(warning ? AnyShapeStyle(Palette.high) : selected ? AnyShapeStyle(themeColors.accent) : AnyShapeStyle(Palette.railInk))
+                .frame(width: Theme.Rail.toolHit, height: Theme.Rail.toolHit)
                 .background(
-                    RoundedRectangle(cornerRadius: Theme.Rail.radius, style: .continuous)
-                        .fill(selected ? AnyShapeStyle(.tint.opacity(Theme.Opacity.chip)) : AnyShapeStyle(.clear))
+                    RoundedRectangle(cornerRadius: Theme.Rail.toolRadius, style: .continuous)
+                        .fill(selected ? AnyShapeStyle(themeColors.accent.opacity(Theme.Opacity.chip)) : AnyShapeStyle(.clear))
                 )
-                .contentShape(RoundedRectangle(cornerRadius: Theme.Rail.radius, style: .continuous))
-                .opacity(isEnabled ? 1 : 0.35)
+                .contentShape(RoundedRectangle(cornerRadius: Theme.Rail.toolRadius, style: .continuous))
         }
         .buttonStyle(.plain)
         .help(title)
         .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

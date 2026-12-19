@@ -203,6 +203,25 @@ final class TasksModel {
         _Concurrency.Task {
             for await _ in core.recordChanges { scheduleReload() }
         }
+        // Today moves at midnight even when no record changes.
+        _Concurrency.Task {
+            for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged) { await reload() }
+        }
+    }
+
+    // MARK: Today area
+
+    /// The Today area's content (habits, schedule, any time, overdue), rebuilt with the index.
+    private(set) var today: TodayBoard?
+    /// The task shown beside Today (its own selection, so Lists keeps its own).
+    var todaySelection: String?
+    /// The Today area is on screen ("Plan my day" is offered there too).
+    var todayShown = false { didSet { if todayShown { offerDayPlan() } } }
+
+    func reloadToday() async {
+        guard let idx = index else { return }
+        let core = self.core
+        today = await _Concurrency.Task.detached(priority: .userInitiated) { core.todayBoard(index: idx) }.value
     }
 
     /** Coalesces bursts of writes (an import, a sync page) into one reload. */
@@ -226,6 +245,7 @@ final class TasksModel {
         smartModes = Dictionary(uniqueKeysWithValues: TasksModel.allSmart.map { ($0, core.smartListMode(list: $0)) })
         recompute()
         await recomputeTask?.value
+        await reloadToday()
         offerDayPlan()
         WidgetFeed.update(core: core, index: idx)
         CalSlideFeed.update(core: core, index: idx)
@@ -401,7 +421,7 @@ final class TasksModel {
 
     /// Opens "Plan my day" once a day, on Today, when there is something to plan (and the setting is on).
     func offerDayPlan() {
-        guard sidebar == .smart(.today), sheet == nil, let index,
+        guard sidebar == .smart(.today) || todayShown, sheet == nil, let index,
               UserDefaults.standard.object(forKey: Self.planDayAutoKey) as? Bool ?? true,
               ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
               ProcessInfo.processInfo.environment["ZENTASK_SNAPSHOT"] == nil else { return }

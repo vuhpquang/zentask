@@ -11,11 +11,13 @@ struct Tone: Equatable {
     let ink: Color
 
     /// `env` resolves dynamic colours (the theme accent, `.secondary`) for the current appearance.
-    init(_ color: Color, in env: EnvironmentValues) {
+    /// `block`: the calendar block steps (pale fill, `fillStrong` = the left bar, ink), else the card steps.
+    init(_ color: Color, in env: EnvironmentValues, block: Bool = false) {
         let resolved = NSColor(Color(color.resolve(in: env))).usingColorSpace(.sRGB) ?? .gray
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         resolved.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-        let t = env.colorScheme == .dark ? Theme.Tone.dark : Theme.Tone.light
+        let dark = env.colorScheme == .dark
+        let t = block ? (dark ? Theme.Tone.blockDark : Theme.Tone.blockLight) : (dark ? Theme.Tone.dark : Theme.Tone.light)
         let neutral = s < Theme.Tone.neutralSaturation
         func make(_ step: Theme.Tone.Step) -> Color {
             let brightness = neutral ? (step.neutralBrightness ?? step.brightness) : step.brightness

@@ -256,7 +256,7 @@ struct SummaryView: View {
                     }
                     ForEach(s.rows, id: \.task.id) { r in
                         HStack(spacing: Theme.Space.s) {
-                            Image(systemName: done ? "checkmark.square.fill" : "square").foregroundStyle(done ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                            Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(done ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                             Text(r.task.title).strikethrough(done).foregroundStyle(done ? .secondary : .primary)
                         }
                         .padding(.leading, Theme.Space.m)

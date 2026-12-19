@@ -16,6 +16,10 @@ struct TaskDetailView: View {
     @State private var editingDate = false
     @State private var pickingPriority = false
     @State private var pickingList = false
+    @State private var addingItem = false
+    @State private var addingSubtask = false
+    @State private var addingTag = false
+    @Environment(\.startFocus) private var startFocus
     /// Shown at once when picked (the synced value follows after the index reloads).
     @State private var pickedPriority: Int32?
     @State private var pickedList: String?
@@ -26,16 +30,17 @@ struct TaskDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.l) {
-                if task.trashedAt != nil { trashBanner }
+                if task.trashedAt != nil { trashBanner } else { toolbar }
                 header
-                chips
-                card { notesEditor }
-                if task.kind == "CHECKLIST" || !tasks.items(of: task).isEmpty { card { checklist } }
-                card { subtasksSection }
-                card { AttachmentsSection(task: task) }
+                fields
+                checklist
+                if !tasks.subtasks(of: task).isEmpty || addingSubtask { subtasksSection }
+                notesEditor
+                AttachmentsSection(task: task)
                 footer
             }
-            .padding(Theme.Space.xl)
+            .padding(.horizontal, Theme.Space.xl)
+            .padding(.vertical, Theme.Space.l)
             .frame(maxWidth: Theme.Detail.maxWidth, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -48,7 +53,12 @@ struct TaskDetailView: View {
         .onChange(of: task.priority) { _, _ in pickedPriority = nil }
         .onChange(of: task.projectId) { _, _ in pickedList = nil }
         .onChange(of: currentNotes) { _, _ in follow() }
-        .onChange(of: focus) { old, _ in commit(old) }
+        .onChange(of: focus) { old, new in
+            commit(old)
+            if new != .item { addingItem = false }
+            if new != .subtask { addingSubtask = false }
+            if new != .tag { addingTag = false }
+        }
         .onDisappear { commit(.title); commit(.notes) }
         .confirmationDialog("Delete \"\(task.title)\" permanently?", isPresented: $confirmDelete) {
             Button("Delete permanently", role: .destructive) { try? tasks.core.actions.deleteForever(id: task.id) }
@@ -72,6 +82,21 @@ struct TaskDetailView: View {
         .background(Color.orange.opacity(Theme.Opacity.chipFill), in: RoundedRectangle(cornerRadius: Theme.Detail.cardRadius, style: .continuous))
     }
 
+    /// Icons only: Focus, Move to list, Delete, then "…" for the rest.
+    private var toolbar: some View {
+        HStack(spacing: Theme.Space.xs) {
+            Spacer()
+            if task.status == 0 {
+                IconButton(symbol: "timer", help: "Start focus") { startFocus(task.id) }
+            }
+            IconButton(symbol: "folder", help: "Move to list") { pickingList = true }
+                .popover(isPresented: $pickingList) { listPicker }
+            IconButton(symbol: "trash", help: "Move to Trash", tint: Palette.high) { tasks.core.actions.trash(id: task.id) }
+            TaskMoreMenu(task: task) { addingSubtask = true; focus = .subtask }
+        }
+        .padding(.bottom, -Theme.Space.s)
+    }
+
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Space.m) {
             CheckButton(task: task) { tasks.toggleComplete(task) }
@@ -82,88 +107,94 @@ struct TaskDetailView: View {
                 .focused($focus, equals: .title)
                 .onSubmit { commit(.title) }
             if task.pinnedAt != nil { Image(systemName: "pin.fill").foregroundStyle(Theme.Habits.gold).help("Pinned") }
-            if task.trashedAt == nil { TaskMoreMenu(task: task) { focus = .subtask } }
         }
     }
 
-    /// Date, priority, list, repeat and tags as coloured chips: each one is a button or menu.
-    private var chips: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
-            HStack(spacing: Theme.Space.s) {
-                Button { editingDate = true } label: {
-                    Chip(text: dateLabel, symbol: "calendar", tint: dateTint, filled: tasks.day(of: task) != nil)
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: $editingDate) { DueEditor(task: task) }
+    /// Date, reminder, repeat, list, priority, tags and place: one icon + value row each; a click edits.
+    private var fields: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.xxs) {
+            Button { editingDate = true } label: {
+                DetailRowLabel(symbol: "calendar", text: dateLabel, tint: dateTint, placeholder: tasks.day(of: task) == nil)
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $editingDate) { DueEditor(task: task) }
 
-                Button { pickingPriority = true } label: {
-                    let p = pickedPriority ?? task.priority
-                    Chip(text: PriorityOption.title(p), symbol: "flag.fill", tint: Theme.PriorityColor.color(p), filled: p > 0)
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: $pickingPriority) {
-                    PickerList(items: PriorityOption.all.map { ($0.title, "flag.fill", Theme.PriorityColor.color($0.value), $0.value == (pickedPriority ?? task.priority)) }) { i in
-                        pickedPriority = PriorityOption.all[i].value
-                        pickingPriority = false
-                        tasks.core.actions.setPriority(id: task.id, priority: PriorityOption.all[i].value)
-                    }
-                }
+            Button { editingDate = true } label: {
+                DetailRowLabel(symbol: "bell", text: task.reminders.isEmpty ? "No reminder" : task.reminders.map(ReminderText.describe).joined(separator: ", "),
+                               placeholder: task.reminders.isEmpty)
+            }
+            .buttonStyle(.plain)
+            .help("Reminders are set with the date")
 
-                Button { pickingList = true } label: {
-                    Chip(text: tasks.projectName(pickedList ?? task.projectId), symbol: "list.bullet", tint: listTint, filled: true)
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: $pickingList) {
-                    let targets = [("inbox", "Inbox", Color.themeAccent)] + tasks.listProjects.map { ($0.id, $0.name, Color(hex: $0.color) ?? .themeAccent) }
-                    PickerList(items: targets.map { ($0.1, "list.bullet", $0.2, $0.0 == (pickedList ?? task.projectId)) }) { i in
-                        pickedList = targets[i].0
-                        pickingList = false
-                        tasks.core.actions.move(id: task.id, projectId: targets[i].0)
-                    }
-                }
+            Button { editingDate = true } label: {
+                DetailRowLabel(symbol: "repeat", text: task.repeatRule.map { tasks.core.describeRepeat(rule: $0) } ?? "Does not repeat", placeholder: task.repeatRule == nil)
+            }
+            .buttonStyle(.plain)
 
-                LocationChip(task: task)
+            Button { pickingList = true } label: {
+                DetailRowLabel(symbol: nil, swatch: listTint, text: tasks.projectName(pickedList ?? task.projectId))
+            }
+            .buttonStyle(.plain)
 
-                if let rule = task.repeatRule {
-                    Button { editingDate = true } label: {
-                        Chip(text: tasks.core.describeRepeat(rule: rule), symbol: "repeat", tint: .themeAccent, filled: true)
-                    }
-                    .buttonStyle(.plain)
+            Button { pickingPriority = true } label: {
+                let p = pickedPriority ?? task.priority
+                DetailRowLabel(symbol: p > 0 ? "flag.fill" : "flag", text: PriorityOption.title(p), tint: p > 0 ? Theme.PriorityColor.color(p) : nil, placeholder: p == 0,
+                               iconTint: p > 0 ? Theme.PriorityColor.color(p) : nil)
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $pickingPriority) {
+                PickerList(items: PriorityOption.all.map { ($0.title, "flag.fill", Theme.PriorityColor.color($0.value), $0.value == (pickedPriority ?? task.priority)) }) { i in
+                    pickedPriority = PriorityOption.all[i].value
+                    pickingPriority = false
+                    tasks.core.actions.setPriority(id: task.id, priority: PriorityOption.all[i].value)
                 }
             }
-            HStack(spacing: Theme.Space.s) {
-                ForEach(task.tags, id: \.self) { tag in
-                    Button {
-                        tasks.core.actions.setTags(id: task.id, tags: task.tags.filter { $0 != tag })
-                    } label: {
-                        Chip(text: "#" + tag, symbol: nil, tint: Color(hex: tasks.tagColor(tag)) ?? .themeAccent, filled: true)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Remove tag")
-                }
-                HStack(spacing: Theme.Space.xs) {
-                    Image(systemName: "number").foregroundStyle(.secondary)
-                    TextField("Add tag", text: $newTag)
-                        .textFieldStyle(.plain)
-                        .frame(width: Theme.Size.tagField)
-                        .focused($focus, equals: .tag)
-                        .onSubmit { commit(.tag) }
-                }
-                .padding(.horizontal, Theme.Space.m)
-                .frame(height: Theme.Detail.chipHeight)
-                .overlay(Capsule().strokeBorder(.quaternary))
-            }
-            if !task.reminders.isEmpty {
-                Label(task.reminders.map(ReminderText.describe).joined(separator: ", "), systemImage: "bell")
-                    .foregroundStyle(.secondary)
-            }
+
+            tagsRow
+            LocationChip(task: task)
         }
     }
 
-    private var dateTint: Color {
-        guard tasks.day(of: task) != nil else { return .secondary }
-        if let day = tasks.day(of: task), !task.isDone, day < Calendar.current.startOfDay(for: .now) { return .red }
-        return .themeAccent
+    private var listPicker: some View {
+        let targets = [("inbox", "Inbox", Color.themeAccent)] + tasks.listProjects.map { ($0.id, $0.name, Color(hex: $0.color) ?? .themeAccent) }
+        return PickerList(items: targets.map { ($0.1, "list.bullet", $0.2, $0.0 == (pickedList ?? task.projectId)) }) { i in
+            pickedList = targets[i].0
+            pickingList = false
+            tasks.core.actions.move(id: task.id, projectId: targets[i].0)
+        }
+    }
+
+    private var tagsRow: some View {
+        HStack(spacing: Theme.Space.s) {
+            Image(systemName: "tag")
+                .foregroundStyle(Palette.secondaryText)
+                .frame(width: Theme.Detail.rowIcon)
+            ForEach(task.tags, id: \.self) { tag in
+                Button {
+                    tasks.core.actions.setTags(id: task.id, tags: task.tags.filter { $0 != tag })
+                } label: {
+                    TagPill(name: tag, color: tasks.tagColor(tag)).font(.callout)
+                }
+                .buttonStyle(.plain)
+                .help("Remove tag")
+            }
+            if addingTag || focus == .tag {
+                TextField("Tag", text: $newTag)
+                    .textFieldStyle(.plain)
+                    .frame(width: Theme.Size.tagField)
+                    .focused($focus, equals: .tag)
+                    .onSubmit { commit(.tag); addingTag = false }
+            } else {
+                IconButton(symbol: "plus", help: "Add tag") { addingTag = true; focus = .tag }
+            }
+        }
+        .frame(minHeight: Theme.Detail.rowHeight)
+    }
+
+    private var dateTint: Color? {
+        guard tasks.day(of: task) != nil else { return nil }
+        if let day = tasks.day(of: task), !task.isDone, day < Calendar.current.startOfDay(for: .now) { return Palette.overdue }
+        return .primary
     }
 
     private var listTint: Color {
@@ -178,8 +209,18 @@ struct TaskDetailView: View {
     }
 
     private var notesEditor: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
-            Label("Notes", systemImage: "text.alignleft").font(.headline).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: Theme.Card.captionGap) {
+            CardCaption("Notes")
+            notesBody
+                .padding(Theme.Space.m)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Palette.selectedRow.opacity(Theme.Opacity.field), in: RoundedRectangle(cornerRadius: Theme.Space.s, style: .continuous))
+        }
+    }
+
+    @ViewBuilder
+    private var notesBody: some View {
+        Group {
             if focus != .notes && MarkdownLite.shared.hasMarkdown(text: draft.notes) {
                 // Markdown shown formatted; a click edits the text, a to-do box ticks in place.
                 MarkdownNotes(text: draft.notes, toggle: { i in
@@ -209,43 +250,42 @@ struct TaskDetailView: View {
         }
     }
 
+    /// Steps (the checklist): "STEPS · 1/2" with a "+" icon; the field shows only while adding.
     private var checklist: some View {
         let items = tasks.items(of: task)
         let done = items.filter { $0.status != 0 }.count
-        return VStack(alignment: .leading, spacing: Theme.Space.s) {
-            HStack {
-                Label("Checklist", systemImage: "checklist").font(.headline).foregroundStyle(.secondary)
-                Spacer()
-                if !items.isEmpty { Text("\(done)/\(items.count)").font(.callout).foregroundStyle(.secondary).monospacedDigit() }
-            }
-            if !items.isEmpty {
-                ProgressView(value: Double(done), total: Double(items.count)).tint(.themeAccent)
+        return VStack(alignment: .leading, spacing: Theme.Space.xs) {
+            CardCaption(text: items.isEmpty ? "Steps" : "Steps · \(done)/\(items.count)") {
+                IconButton(symbol: "plus", help: "Add a step") { addingItem = true; focus = .item }
             }
             ForEach(items, id: \.id) { item in
-                HStack(spacing: Theme.Space.m) {
+                HStack(spacing: Theme.Space.s) {
                     Button { tasks.core.actions.toggleItem(itemId: item.id) } label: {
                         Image(systemName: item.status == 0 ? "circle" : "checkmark.circle.fill")
-                            .font(.title3)
-                            .foregroundStyle(item.status == 0 ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
+                            .font(.body)
+                            .foregroundStyle(item.status == 0 ? AnyShapeStyle(Palette.secondaryText) : AnyShapeStyle(Palette.done))
                     }
                     .buttonStyle(.plain)
                     Text(item.title)
                         .strikethrough(item.status != 0)
-                        .foregroundStyle(item.status == 0 ? .primary : .secondary)
+                        .foregroundStyle(item.status == 0 ? AnyShapeStyle(.primary) : AnyShapeStyle(Palette.secondaryText))
                     Spacer()
                     Button { tasks.core.actions.deleteItem(itemId: item.id) } label: { Image(systemName: "xmark") }
                         .buttonStyle(.borderless)
                         .foregroundStyle(.tertiary)
-                        .help("Delete item")
+                        .help("Delete step")
                 }
                 .padding(.vertical, Theme.Space.xxs)
             }
-            HStack(spacing: Theme.Space.m) {
-                Image(systemName: "plus").foregroundStyle(.secondary)
-                TextField("Add item", text: $newItem)
-                    .textFieldStyle(.plain)
-                    .focused($focus, equals: .item)
-                    .onSubmit { commit(.item); focus = .item }
+            if addingItem || focus == .item {
+                HStack(spacing: Theme.Space.s) {
+                    Image(systemName: "circle").foregroundStyle(.tertiary)
+                    TextField("New step", text: $newItem)
+                        .textFieldStyle(.plain)
+                        .focused($focus, equals: .item)
+                        .onSubmit { commit(.item); focus = .item }
+                }
+                .padding(.vertical, Theme.Space.xxs)
             }
         }
     }
@@ -253,7 +293,9 @@ struct TaskDetailView: View {
     private var subtasksSection: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
             let subs = tasks.subtasks(of: task)
-            Label("Subtasks", systemImage: "list.bullet.indent").font(.headline).foregroundStyle(.secondary)
+            CardCaption(text: "Subtasks") {
+                if task.parentId == nil { IconButton(symbol: "plus", help: "Add subtask") { addingSubtask = true; focus = .subtask } }
+            }
             ForEach(subs, id: \.id) { sub in
                 HStack(spacing: Theme.Space.m) {
                     CheckButton(task: sub) { tasks.toggleComplete(sub) }
@@ -262,12 +304,12 @@ struct TaskDetailView: View {
                 }
                 .padding(.vertical, Theme.Space.xxs)
                 .contentShape(Rectangle())
-                .onTapGesture { tasks.selection = sub.id }
+                .onTapGesture { if tasks.todaySelection == task.id { tasks.todaySelection = sub.id } else { tasks.selection = sub.id } }
             }
-            if task.parentId == nil {
+            if task.parentId == nil, addingSubtask || focus == .subtask {
                 HStack(spacing: Theme.Space.m) {
-                    Image(systemName: "plus").foregroundStyle(.secondary)
-                    TextField("Add subtask", text: $newSubtask)
+                    Image(systemName: "circle").foregroundStyle(.tertiary)
+                    TextField("New subtask", text: $newSubtask)
                         .textFieldStyle(.plain)
                         .focused($focus, equals: .subtask)
                         .onSubmit { commit(.subtask); focus = .subtask }
@@ -302,9 +344,14 @@ struct TaskDetailView: View {
         draft.follow(title: task.title, notes: currentNotes, editing: editing)
     }
 
+    /// "Today, 14:00 – 15:00", "Tomorrow", "12 Dec, 09:00".
     private var dateLabel: String {
-        guard let day = tasks.day(of: task) else { return "Add date" }
-        return DateText.short(day: day, task: task)
+        guard let day = tasks.day(of: task) else { return "Add a date" }
+        var text = DateText.short(day: day, task: task)
+        if !task.isAllDay, task.startDate != nil, let end = task.dueDate, end.int64Value > (task.startDate?.int64Value ?? 0) {
+            text += " – " + Clock.time(end.int64Value)
+        }
+        return text.replacingOccurrences(of: "Today ", with: "Today, ").replacingOccurrences(of: "Tomorrow ", with: "Tomorrow, ")
     }
 
     // MARK: Commit
@@ -565,17 +612,17 @@ struct TaskMoreMenu: View {
                 Button("Unpin", systemImage: "pin.slash") { tasks.core.actions.unpin(id: task.id) }
             }
             if task.status == 0 { Button("Won't do", systemImage: "xmark.circle") { tasks.core.actions.wontDo(id: task.id) } }
-            if task.status == 0 { Button("Start focus", systemImage: "timer") { startFocus(task.id) } }
             Divider()
             Button("Duplicate", systemImage: "plus.square.on.square") { tasks.selection = tasks.core.actions.duplicate(id: task.id).id }
             Button("Copy link", systemImage: "link") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString("zentask://task/\(task.id)", forType: .string)
             }
-            Divider()
-            Button("Move to Trash", systemImage: "trash", role: .destructive) { tasks.core.actions.trash(id: task.id) }
         } label: {
-            Image(systemName: "ellipsis.circle").font(.title2)
+            Image(systemName: "ellipsis")
+                .font(.system(size: Theme.IconButton.icon))
+                .foregroundStyle(Palette.secondaryText)
+                .frame(width: Theme.IconButton.size, height: Theme.IconButton.size)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -660,5 +707,41 @@ struct PickerList: View {
         }
         .frame(width: Theme.Size.pickerWidth)
         .frame(maxHeight: Theme.Size.pickerMaxHeight)
+    }
+}
+
+/// One row of the task detail: an icon (or a list's colour square) and its value; a placeholder reads secondary.
+struct DetailRowLabel: View {
+    var symbol: String?
+    var swatch: Color? = nil
+    let text: String
+    var tint: Color? = nil
+    var placeholder = false
+    var iconTint: Color? = nil
+    @State private var hover = false
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s) {
+            Group {
+                if let swatch {
+                    RoundedRectangle(cornerRadius: Theme.Detail.swatchRadius, style: .continuous).fill(swatch)
+                        .frame(width: Theme.Detail.swatch, height: Theme.Detail.swatch)
+                } else if let symbol {
+                    Image(systemName: symbol).foregroundStyle(iconTint ?? Palette.secondaryText)
+                }
+            }
+            .frame(width: Theme.Detail.rowIcon)
+            Text(text)
+                .foregroundStyle(placeholder ? AnyShapeStyle(Palette.secondaryText) : AnyShapeStyle(tint ?? .primary))
+                .fontWeight(tint != nil && !placeholder && symbol?.hasPrefix("flag") == true ? .semibold : .regular)
+                .lineLimit(2)
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: Theme.Detail.rowHeight)
+        .padding(.horizontal, Theme.Space.xs)
+        .background(hover ? Palette.selectedRow : .clear, in: RoundedRectangle(cornerRadius: Theme.Space.s - 2, style: .continuous))
+        .padding(.horizontal, -Theme.Space.xs)
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
     }
 }

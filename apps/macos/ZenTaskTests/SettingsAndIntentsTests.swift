@@ -49,6 +49,6 @@ final class SettingsAndIntentsTests: XCTestCase {
         XCTAssertEqual(CalendarModel.mondayFirst().firstWeekday, 2, "unknown values fall back to Monday")
         UserDefaults.standard.set(false, forKey: "features.matrix")
         XCTAssertFalse(RailTab.matrix.isShown)
-        XCTAssertTrue(RailTab.tasks.isShown, "Tasks can't be hidden")
+        XCTAssertTrue(RailTab.lists.isShown, "Lists can't be hidden")
     }
 }
