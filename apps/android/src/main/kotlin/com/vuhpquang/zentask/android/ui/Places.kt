@@ -251,10 +251,9 @@ fun LocationChip(app: ZenApp, task: Task, expanded: Boolean, open: () -> Unit, c
     }
     val window = condition.windowText(defaultFrom)
     Box {
-        AssistChip(onClick = open, label = {
-            Text(current?.let { LocationReminders.triggerTitle(task.placeTrigger) + " " + it.name + (window?.let { w -> " · $w" } ?: "") } ?: "Location", maxLines = 1)
-        },
-            leadingIcon = { Icon(current?.let { kindIcon(it.kind) } ?: Icons.Filled.Place, null) })
+        DetailRow(current?.let { kindIcon(it.kind) } ?: Icons.Filled.Place,
+            current?.let { LocationReminders.triggerTitle(task.placeTrigger) + " " + it.name + (window?.let { w -> " · $w" } ?: "") } ?: "No place",
+            onClick = open, placeholder = current == null)
         DropdownMenu(expanded = expanded, onDismissRequest = close) {
             Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selected = trigger == Place.ARRIVE, onClick = { trigger = Place.ARRIVE }, label = { Text("When I arrive") })

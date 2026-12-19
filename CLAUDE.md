@@ -1,7 +1,8 @@
 # ZenTask — notes for Claude
 
 ZenTask is the owner's personal task manager, a TickTick replacement with its own name and look
-(blue→violet ensō logo, accent #5B5FE9 light / #8B8CFF dark — never TickTick's branding). Kotlin Multiplatform core + SwiftUI macOS app + Ktor
+(blue→violet ensō logo, accent #5357D6 light / #8F92EE dark — never TickTick's branding). UI = direction A "Today first"
+(revamp 2026-12-19, `docs/superpowers/specs/2026-12-19-ui-revamp-design.md`). Kotlin Multiplatform core + SwiftUI macOS app + Ktor
 server. Repo `vuhpquang/zentask`, branch `main` (also the release branch — commit and push straight
 to it, no need to ask). Bundle id `com.vuhpquang.zentask` (`.dev` for Debug, shown as "ZenTask Dev" so its widgets don't look like a second ZenTask; `pluginkit -r <Debug app>/Contents/PlugIns/ZenTaskWidget.appex` drops them), macOS 26+, arm64.
 Server: `zentask-api.vuhpquang.com` on vps1 (Docker, Cloudflare Tunnel → `127.0.0.1:3100`).
@@ -80,23 +81,31 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
 - `apps/macos/` — xcodegen project (`project.yml`); never hand-edit or commit the `.xcodeproj`.
   Links the **release** XCFramework in both configs. `AppModel` (@Observable) owns `ZenTaskCore`; DB in
   `~/Library/Application Support/ZenTask[-dev]/zentask.db`; server token + TickTick cookie in `~/Library/Application Support/ZenTaskSecrets/<bundle id>.json` (0600; not the Keychain: a self-signed app gets a per-build keychain partition, so every update prompted twice; older Keychain items are moved on first read)
-  (service = bundle id). Settings (⌘,) = `Settings/SettingsView.swift`: a sidebar of `SettingsPane`s (General … Hotkeys;
-  the last one shown is UserDefaults `settings.pane`; nine panes overflowed as toolbar tabs, so no tabs). Tokens in `DesignSystem/Theme.swift`.
-  Main window = `Tasks/TasksView` (sidebar | list | detail) driven by `TasksModel`, which reloads the
+  (service = bundle id). Settings (⌘,) = `Settings/SettingsView.swift`: a sidebar of `SettingsPane`s (General, Reminders,
+  Calendar, Habits, Lists & smart lists, Look, Keyboard shortcuts, Account & sync, Import from TickTick; raw values are the
+  old ids — `notifications`, `calendars`, `smartLists`, `appearance`, `hotkeys`, `account`, `ticktick` — and `dateTime` folds
+  into General; the last one shown is UserDefaults `settings.pane`). Tokens in `DesignSystem/Theme.swift` and colours in
+  `DesignSystem/Palette.swift`; shared card pieces in `DesignSystem/Cards.swift`.
+  Rail areas (`AppRail.swift`, `RailTab`): Today ⌘1 (`Today/TodayView.swift`, the shared `TodayBoard` via `TasksModel.today`,
+  its own selection `todaySelection`, Settings → Habits "Show habits at the top of Today" = UserDefaults `today.showHabits`),
+  Calendar ⌘2, Habits ⌘3, Lists ⌘4, tools Countdown ⌘5 / Focus ⌘6 / Matrix ⌘7 (hidden via `features.<tab>`, Settings → Look),
+  ⌘K search; last area = UserDefaults `main.area`.
+  Lists area = `Tasks/TasksView` (sidebar | list | detail) driven by `TasksModel`, which reloads the
   `TaskIndex` off the main thread on `core.recordChanges` (80 ms debounce). `Services/Reminders` schedules
   local notifications from `core.plannedReminders`. The window is `MainWindow` = `AppRail` (always-visible
-  icon rail, ⌘1–5) + the area. List management: `Tasks/ListSheets.swift` (sheets), sidebar context menus,
+  labelled rail) + the area. List management: `Tasks/ListSheets.swift` (sheets), sidebar context menus,
   drag and drop with task-id String payloads validated in `TasksModel.drop`. `Calendar/` (rail ⌘2):
   `CalendarModel` + `CalendarView` (Week/Day grid, Month, Unscheduled panel); Settings → Calendars (accounts and
   working hours: Day/Week open fitted to `calendar.workStart`–`workEnd`, 08–21 by default). Short blocks are one line
   (`TitleAndTime`: title truncates, time stays) with a gap between stacked blocks.
-  `Habits/` (rail ⌘3): `HabitsModel` + `HabitsView` (list with a 7-day strip | detail with check-in, stats,
-  month map) + `HabitEditor`. `Countdowns/` (rail ⌘4): `CountdownsModel` + `CountdownsView` (card grid, editor).
-  Countdowns with "show in calendar" appear as all-day entries. Habits area = week progress rings + habits by
-  `HabitSection` as cards (or rows) | detail. `Matrix/` (rail ⌘5): Eisenhower quadrants from `TaskIndex.matrix`,
-  drag between quadrants sets priority. `Search/SearchOverlay` (rail search, ⌘K): tasks/notes, lists, smart lists,
-  tags, accent-insensitive. `Calendar/CalendarChrome.swift`: left bar (mini month with lunar dates, show checkboxes),
-  View options sheet, "+" new task. `Tasks/TaskComposer` = the new-task card (calendar "+", a range dragged on
+  `Habits/` (rail ⌘3): `HabitsModel` + `HabitsView` (rows grouped by frequency — or by section when there are sections —
+  with seven day dots | detail with stat tiles and month map; cards = UserDefaults `habits.cards`) + `HabitEditor` (a new habit
+  starts with UserDefaults `habits.defaultReminder`, Settings → Habits). `Countdowns/` (rail ⌘5): `CountdownsModel` + `CountdownsView` (card grid, editor).
+  Countdowns with "show in calendar" appear as all-day entries. `Matrix/` (rail ⌘7): Eisenhower quadrants from `TaskIndex.matrix`,
+  drag between quadrants sets priority. `Search/SearchOverlay` (⌘K, header search icons): tasks/notes, lists, smart lists,
+  tags, accent-insensitive. `Calendar/CalendarChrome.swift`: left column (mini month with lunar dates, the day's habits via `core.habitRowsOn`, "Not
+  scheduled" = Today's any-time + overdue tasks as draggable cards; UserDefaults `calendar.showLeftColumn`), the filters popover
+  (`CalendarSideBar(filtersOnly:)`), View options sheet, "+" new task. `Tasks/TaskComposer` = the new-task card (calendar "+", a range dragged on
   empty calendar space, global Quick Add): `~` list, `!` priority, `#` tag pickers, quick-add dates. Calendar day
   columns use a `DropDelegate` (`ColumnDrop`) that shows a 15-minute-snapped placeholder while dragging.
   `Focus/` (rail ⌘6): `FocusModel` (Pomodoro/stopwatch timer, state saved in UserDefaults `focus.state` so a
@@ -116,15 +125,18 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   order, "…" hide completed/details), `GroupHeaderRow` (collapsible groups, keyed by `TaskSection.key`, remembered in
   UserDefaults `tasks.collapsed`), `GroupBar` (list colour). `Calendar/CalendarPanels.swift`: `CalendarPanel` beside
   the task detail (own `PanelCalendar`/`CalendarModel`: Day, Agenda, Month), `AgendaTimeline` (also the main Agenda
-  mode), `TaskPanel` beside the Calendar (own list/options in UserDefaults `calendar.panel.*`, drag onto the grid).
+  mode), `TaskPanel` beside the Calendar (off by default, UserDefaults `calendar.showTaskPanel`; own list/options in `calendar.panel.*`, drag onto the grid).
   In Swift, write `_Concurrency.Task { }` in files that import ZenTaskShared (Kotlin `Task` shadows it).
   UI snapshots: `ZENTASK_SNAPSHOT=/tmp/shots build/DerivedData/Build/Products/Debug/ZenTask.app/Contents/MacOS/ZenTask`.
 - `apps/android/` — Jetpack Compose app (module `:android`, included only when `ANDROID_HOME` or `local.properties`
   exists). `applicationId com.vuhpquang.zentask` (`.dev` for debug), minSdk 34 (SQLite with `json_extract`),
   compileSdk 37, versionCode from `VERSION`. `ZenTaskApplication` sets `AndroidPlatform.context`; `ZenApp` owns
   `ZenTaskCore` (DB `zentask.db`), the server token (SharedPreferences), `index`/`revision` StateFlows and sync.
-  UI: `MainActivity` (bottom bar Tasks/Calendar/Habits/Countdown/Focus), `ui/TasksScreen.kt` (drawer, list,
-  quick add, detail), `ui/OtherScreens.kt`, `ui/Theme.kt`. Detail text fields keep drafts with the value they
+  UI: `MainActivity` (bottom tabs `Area` Today/Calendar/Habits/Lists; `Tool` Countdown/Focus/Matrix as tiles in Lists, opened as
+  pages `tool:<name>`), `ui/TodayScreen.kt` (shared `TodayBoard`; prefs `zentask` `today.showHabits`), `ui/TasksScreen.kt` (Lists
+  home = `ListsHome`: tools, smart lists, lists, tags; a list with back; quick add; detail with icon rows), `ui/OtherScreens.kt`
+  (Habits rows with day dots, Settings = rows with values → pages), `ui/Components.kt` (captions, cards, rings), `ui/Theme.kt`
+  (`ZenColors`, `Zen` light/dark colours, `blockTone`). Debug builds have `DebugSeedReceiver` (sample data). Detail text fields keep drafts with the value they
   were loaded from and write only changed fields (debounced, on stop, on leave), so synced edits aren't reverted.
   `Reminders.kt`: exact alarms from `core.plannedReminders` (armed id=fireAt kept in prefs, only changes re-armed,
   a 12 h re-plan alarm, `BootReceiver` re-arms after reboot/update), notification with a Done action; also the
@@ -203,14 +215,14 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   swipe left/right to page, pinch to zoom the hours (prefs `zentask.calendar` / `hourHeight`, 28–160 dp; two-finger
   events are consumed in the Initial pass so one finger still scrolls), View options sheet writing the synced `CalendarViewOptions`. Tapping a task opens it via
   `ZenApp.openTask`.
-- Boards (P9d, `ui/Boards.kt`): "Eisenhower Matrix" in the drawer (`ListPick.Matrix`; long-press a task to move it to
+- Boards (P9d, `ui/Boards.kt`): "Matrix" tile in Lists (`ListPick.Matrix`; long-press a task to move it to
   another quadrant = set priority); a list's "…" → "View as kanban" (`listActions.setViewMode`, synced with the Mac):
   columns per section, add a task at the bottom of a column, long-press to move it to another section, add /
   rename / delete sections. An empty list still shows one column.
 - Focus (P9e): pick the task a session is for (`ZenApp.focusTaskId`, saved with the record), "Start focus" in a task's
   "…" menu (`ZenApp.focusOn` → `showFocus` switches the area), history by day with task names; long-press deletes.
 - Lists (P9f): group / sort sheet per list (synced `ViewOptions`), subtasks under their parent, custom smart lists
-  (`ui/FilterEditor.kt`: "+" next to Smart lists in the drawer, "…" on a smart list to edit / delete), quick date
+  (`ui/FilterEditor.kt`: "+" next to Smart lists in Lists, "…" on a smart list to edit / delete), quick date
   picks (Today / Tomorrow / Next week) in the date dialog.
 - Task templates: synced entity `taskTemplate` (`TaskTemplate`: title, notes, priority, tags, checklist and subtask
   titles); `tasks/Templates.kt` `TemplateActions` (`saveFrom(taskId, name)`, `use(id, filter, projectId)`). Mac: task
@@ -249,7 +261,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   only when focus really leaves, since `onFocusChanged` first reports "unfocused").
 - Statistics: shared `tasks/Stats.kt` `ProductivityStats` (30 days per day, this vs last week, streak / best streak,
   best day, top lists, focus minutes this week; `core.productivity(index)`). Mac: sidebar "Statistics" under Summary
-  (`Tasks/StatsView.swift`, Swift Charts, `TasksModel.showingStats`). Android: drawer → Statistics (`ui/StatsScreen.kt`).
+  (`Tasks/StatsView.swift`, Swift Charts, `TasksModel.showingStats`). Android: Lists → Statistics (`ui/StatsScreen.kt`).
 - Plan my day / overdue (both platforms): `TaskIndex.dayPlan` (Overdue, Coming up = next 7 days, Important = high
   priority undated) and `TaskIndex.overdue`; `core.planToday(ids)` / `core.moveOverdueToToday` move tasks with
   `moveToDay` (times kept). Mac: `Tasks/PlanDayView.swift` (sheet `.planDay`, Today's "…" menu, offered once a day on
@@ -267,8 +279,9 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   blue → violet tile (`res/drawable/shortcut_tile.xml`); Add task = ensō + "+", Today = calendar, a list = Add task's glyph
   drawn as a bitmap with a dot in the list colour at the top left (the launcher's ZenTask badge takes the bottom right); refreshed with the index (renames, colour), deleted lists
   are disabled. Check with `adb shell dumpsys shortcut`.
-- Tabs: Settings → Tabs (`ui/TabsSettings.kt`), prefs `zentask` key `tabs.hidden` (Area names); Tasks always on; only Tasks
-  left = no bottom bar.
+- Tabs: Settings → Bottom tabs (`ui/TabsSettings.kt`), prefs `zentask` key `tabs.hidden` (Area and Tool names; old "Countdown" /
+  "Focus" entries now hide those tiles); Today always on; only Today left = no bottom bar. The launcher "Today" shortcut and the
+  widgets' "+" open the Today tab.
 - Editors: task Location chip → "Remind when: …" (`ui/PlaceCondition.kt` dialog), habit editor shows the same under its
   place; task "Start reminding" chip next to Repeat for weekly/monthly rules (`remindFromChoices` / `remindFromLabel`, shared
   with the habit editor).

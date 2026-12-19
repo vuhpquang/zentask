@@ -85,7 +85,20 @@ import com.vuhpquang.zentask.sync.SyncStatus
 import com.vuhpquang.zentask.tasks.isDone
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.Switch
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import java.time.Instant
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.border
+import com.vuhpquang.zentask.habits.HabitRow
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -104,64 +117,91 @@ fun HabitsScreen(app: ZenApp) {
     val rows = all.filter { it.archived == showArchived }
     var openId by remember { mutableStateOf<String?>(null) }
     all.firstOrNull { it.habit.id == openId }?.let { row -> HabitDetailSheet(app, row) { openId = null } }
-    val week = loaded(revision) { app.core.habitWeek() } ?: emptyList()
     val today = app.core.todayStamp()
+    val todayDate = LocalDate.of(today / 10_000, today / 100 % 100, today % 100)
+    val days = (6 downTo 0).map { todayDate.minusDays(it.toLong()) }
     var creating by remember { mutableStateOf(false) }
     if (creating) HabitEditorDialog(app, null) { creating = false }
+    val due = all.filter { !it.archived && (it.dueToday || it.doneToday) }
     Scaffold(
-        topBar = {
-            TopAppBar(title = { Text(if (showArchived) "Archived habits" else "Habits") }, actions = {
-                if (showArchived || all.any { it.archived }) {
-                    TextButton(onClick = { showArchived = !showArchived }) { Text(if (showArchived) "Active" else "Archived") }
-                }
-            })
-        },
-        floatingActionButton = { FloatingActionButton(onClick = { creating = true }) { Icon(Icons.Filled.Add, "New habit") } },
+        containerColor = MaterialTheme.colorScheme.background,
+        floatingActionButton = { AddFab("New habit") { creating = true } },
     ) { padding ->
-        LazyColumn(Modifier.padding(padding).padding(horizontal = 16.dp)) {
+        LazyColumn(Modifier.padding(top = padding.calculateTopPadding()).padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = 96.dp)) {
             item {
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    for (d in week) {
-                        val date = LocalDate.of(d.stamp / 10_000, d.stamp / 100 % 100, d.stamp % 100)
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(date.format(DateTimeFormatter.ofPattern("EEE")), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("${date.dayOfMonth}", fontWeight = if (d.stamp == today) FontWeight.Bold else FontWeight.Normal,
-                                color = if (d.stamp == today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                            Ring(if (d.due > 0) d.done.toFloat() / d.due else 0f, Modifier.size(26.dp))
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (showArchived) "Archived habits" else "Habits", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        if (!showArchived && due.isNotEmpty()) {
+                            Text("${due.count { it.doneToday }} of ${due.size} done today", style = MaterialTheme.typography.bodyMedium, color = Zen.secondary)
                         }
+                    }
+                    if (showArchived || all.any { it.archived }) {
+                        TextButton(onClick = { showArchived = !showArchived }) { Text(if (showArchived) "Active" else "Archived") }
                     }
                 }
             }
-            if (rows.isEmpty()) item { Text(if (showArchived) "No archived habits" else "No habits yet. Tap + to add one; habits from TickTick and the Mac app show up here too.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp)) }
-            items(rows, key = { it.habit.id }) { row ->
-                val color = ZenColors.hex(row.habit.color) ?: MaterialTheme.colorScheme.primary
-                Card(onClick = { openId = row.habit.id }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(40.dp).clip(CircleShape).background(color.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
-                            Text(row.habit.icon?.takeIf { it.length <= 2 } ?: row.habit.name.take(1), color = color, fontWeight = FontWeight.Bold)
+            if (rows.isEmpty()) item { Text(if (showArchived) "No archived habits" else "No habits yet. Tap + to add one; habits from TickTick and the Mac app show up here too.", color = Zen.secondary, modifier = Modifier.padding(vertical = 24.dp)) }
+            val groups = if (showArchived) listOf("" to rows) else listOf(
+                "Every day" to rows.filter { "FREQ=DAILY" in it.habit.repeatRule.orEmpty() },
+                "Each week" to rows.filter { "FREQ=WEEKLY" in it.habit.repeatRule.orEmpty() },
+                "Each month" to rows.filter { "FREQ=MONTHLY" in it.habit.repeatRule.orEmpty() },
+                "Other" to rows.filter { r -> listOf("FREQ=DAILY", "FREQ=WEEKLY", "FREQ=MONTHLY").none { it in r.habit.repeatRule.orEmpty() } },
+            ).filter { it.second.isNotEmpty() }
+            for ((title, group) in groups) {
+                item(key = "h:$title") {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { Caption(title.ifEmpty { "Habits" }) }
+                        for (d in days) {
+                            Text(if (d == todayDate) "Today" else d.format(DateTimeFormatter.ofPattern("EEEEE")), style = MaterialTheme.typography.labelSmall,
+                                color = if (d == todayDate) MaterialTheme.colorScheme.primary else Zen.secondary, maxLines = 1,
+                                modifier = Modifier.width(if (d == todayDate) 36.dp else 26.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
                         Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(row.habit.name, fontWeight = FontWeight.SemiBold)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.LocalFireDepartment, null, tint = ZenColors.medium, modifier = Modifier.size(14.dp))
-                                Text(" ${row.stats.currentStreak} ${if (row.stats.currentStreak == 1) row.stats.unit.removeSuffix("s") else row.stats.unit} · ${row.schedule}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            if (row.habit.type == Habit.TYPE_REAL) {
-                                Text("${fmt(row.todayValue)} / ${fmt(row.habit.goal)} ${row.habit.unit}", style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                        val done = row.doneToday
-                        Box(
-                            Modifier.size(40.dp).clip(CircleShape).background(if (done) color else Color.Transparent)
-                                .clickable { app.core.habitCheckIn(row.habit.id, today) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (done) Icon(Icons.Filled.Check, "Done today", tint = Color.White)
-                            else Ring(if (row.habit.type == Habit.TYPE_REAL && row.habit.goal > 0) (row.todayValue / row.habit.goal).toFloat() else 0f, Modifier.size(34.dp), color)
-                        }
                     }
                 }
+                item(key = "g:$title") {
+                    CardBox {
+                        for (row in group) HabitLine(app, row, days, todayDate) { openId = row.habit.id }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A habit: today's ring, name and its line, then the last seven days (done green, missed red ring, today accent). */
+@Composable
+private fun HabitLine(app: ZenApp, row: HabitRow, days: List<LocalDate>, today: LocalDate, open: () -> Unit) {
+    val daily = "FREQ=DAILY" in row.habit.repeatRule.orEmpty()
+    val created = Instant.ofEpochMilli(row.habit.createdAt).atZone(zone).toLocalDate()
+    Row(Modifier.fillMaxWidth().clickable(onClick = open).padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        HabitRing(row.doneToday, 30.dp, Modifier.clickable { app.core.habitCheckIn(row.habit.id, app.core.todayStamp()) })
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(row.habit.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            val line = if (row.doneToday) "Done today" + (if (row.stats.currentStreak > 1) " · ${row.stats.currentStreak} ${row.stats.unit} in a row" else "")
+                else row.schedule + (if (row.habit.type == Habit.TYPE_REAL) " · ${fmt(row.todayValue)}/${fmt(row.habit.goal)} ${row.habit.unit}" else "")
+            Text(line, style = MaterialTheme.typography.bodySmall, color = if (row.doneToday) ZenColors.done else Zen.secondary, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        for (d in days) {
+            val stamp = d.year * 10_000 + d.monthValue * 100 + d.dayOfMonth
+            val done = stamp in row.doneStamps
+            val missed = !done && d != today && daily && !d.isBefore(created)
+            Box(Modifier.width(if (d == today) 36.dp else 26.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(18.dp).clip(CircleShape)
+                        .then(
+                            when {
+                                done -> Modifier.background(ZenColors.done)
+                                d == today -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                                missed -> Modifier.border(1.5.dp, Zen.missedRing, CircleShape)
+                                else -> Modifier.border(1.5.dp, Zen.border, CircleShape)
+                            },
+                        )
+                        .clickable { app.core.habitCheckIn(row.habit.id, stamp) },
+                )
             }
         }
     }
@@ -183,7 +223,8 @@ private fun Ring(progress: Float, modifier: Modifier, color: Color = MaterialThe
 // MARK: Countdown
 
 @Composable
-fun CountdownScreen(app: ZenApp) {
+fun CountdownScreen(app: ZenApp, back: (() -> Unit)? = null) {
+    back?.let { androidx.activity.compose.BackHandler(onBack = it) }
     val revision by app.revision.collectAsState()
     var showArchived by remember { mutableStateOf(false) }
     val allCards = loaded(revision) { app.core.countdownCards() } ?: return
@@ -194,7 +235,9 @@ fun CountdownScreen(app: ZenApp) {
     acting?.let { c -> CountdownActionsDialog(app, c) { acting = null } }
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text(if (showArchived) "Archived countdowns" else "Countdown") }, actions = {
+            TopAppBar(title = { Text(if (showArchived) "Archived countdowns" else "Countdown") }, navigationIcon = {
+                back?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }
+            }, actions = {
                 if (showArchived || allCards.any { it.countdown.archivedAt != null }) {
                     TextButton(onClick = { showArchived = !showArchived }) { Text(if (showArchived) "Active" else "Archived") }
                 }
@@ -242,7 +285,8 @@ fun CountdownScreen(app: ZenApp) {
 
 /** Pomodoro (25 minutes, then a break) or a stopwatch; finished sessions are saved and synced. */
 @Composable
-fun FocusScreen(app: ZenApp) {
+fun FocusScreen(app: ZenApp, back: (() -> Unit)? = null) {
+    back?.let { androidx.activity.compose.BackHandler(onBack = it) }
     val revision by app.revision.collectAsState()
     val stats = loaded(revision) { app.core.focusStats() } ?: return
     val stopwatch by app.focusStopwatch.collectAsState()
@@ -252,7 +296,9 @@ fun FocusScreen(app: ZenApp) {
     LaunchedEffect(running) { while (running) { now = System.currentTimeMillis(); delay(1000) } }
     val elapsed = if (running) ((now - startedAt) / 1000).coerceAtLeast(0) else 0
     val length = app.pomoMillis / 1000
-    Scaffold(topBar = { TopAppBar(title = { Text("Focus") }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(title = { Text("Focus") }, navigationIcon = {
+        back?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }
+    }) }) { padding ->
         LazyColumn(Modifier.padding(padding).padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             item {
                 SingleChoiceSegmentedButtonRow(Modifier.padding(vertical = 8.dp)) {
@@ -309,51 +355,160 @@ private fun StatCard(title: String, value: String, modifier: Modifier) {
 
 // MARK: Settings
 
+/** Prefs `zentask`: the reminder a new habit starts with ("HH:mm"; empty = none). */
+const val HABIT_REMINDER_KEY = "habits.defaultReminder"
+
+/**
+ * Settings (spec 2026-12-19 §3): one list of plain rows, each showing its current value, grouped as Everyday, Layout and
+ * look, App; a row opens its page. Back from a page returns here.
+ */
 @Composable
 fun SettingsScreen(app: ZenApp, close: () -> Unit) {
+    var page by rememberSaveable { mutableStateOf<String?>(null) }
     val signedIn by app.signedIn.collectAsState()
     val status by app.syncStatus.collectAsState()
     val mode by app.themeMode.collectAsState()
+    val hidden by app.hiddenTabs.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("zentask", android.content.Context.MODE_PRIVATE) }
+    val back = { if (page != null) page = null else close() }
+    androidx.activity.compose.BackHandler(onBack = back)
+    val title = when (page) {
+        "account" -> "Account & sync"; "reminders" -> "Reminders"; "calendar" -> "Calendar"; "habits" -> "Habits"
+        "tabs" -> "Bottom tabs"; "look" -> "Look"; "about" -> "About & updates"; else -> "Settings"
+    }
+    Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
+        TopAppBar(
+            colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            title = { Text(title, fontWeight = FontWeight.Bold) },
+            navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+        )
+    }) { padding ->
+        Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            when (page) {
+                "account" -> AccountPage(app)
+                "reminders" -> NotificationsSection(app)
+                "calendar" -> CalendarSettingsSection()
+                "habits" -> HabitSettingsPage(app)
+                "tabs" -> TabsSection(app)
+                "look" -> {
+                    Caption("Appearance")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        for ((key, label) in listOf("system" to "Follow system", "light" to "Light", "dark" to "Dark")) {
+                            FilterChip(selected = mode == key, onClick = { app.setThemeMode(key) }, label = { Text(label) })
+                        }
+                    }
+                }
+                "about" -> { UpdatesSection(app.updater); AboutSection(app.updater.currentVersion) }
+                else -> {
+                    CardBox {
+                        SettingsRow(Icons.Filled.Refresh, ZenColors.accentLight, if (signedIn) "Signed in" else "Not signed in",
+                            if (signedIn) syncText(status) else "Sign in to sync with the Mac") { page = "account" }
+                    }
+                    Caption("Everyday", modifier = Modifier.padding(top = 10.dp))
+                    CardBox {
+                        val n = remember(page) { app.core.notificationPrefs() }
+                        SettingsRow(Icons.Filled.Notifications, ZenColors.high, "Reminders",
+                            listOfNotNull("Tasks".takeIf { n.tasks }, "habits".takeIf { n.habits }, "countdowns".takeIf { n.countdowns }).joinToString(", ").ifEmpty { "Off" }) { page = "reminders" }
+                        SettingsRow(Icons.Filled.CalendarMonth, ZenColors.medium, "Calendar", "Day and week views, start hour") { page = "calendar" }
+                        val showOnToday = remember(page) { prefs.getBoolean(SHOW_HABITS_KEY, true) }
+                        SettingsRow(Icons.Filled.Check, ZenColors.done, "Habits", if (showOnToday) "On Today" else "Not on Today") { page = "habits" }
+                        SettingsRow(Icons.Filled.Place, ZenColors.low, "Places", "For location reminders") { app.showPlaces.value = true }
+                    }
+                    Caption("Layout and look", modifier = Modifier.padding(top = 10.dp))
+                    CardBox {
+                        SettingsRow(Icons.Filled.ViewAgenda, ZenColors.low, "Bottom tabs",
+                            com.vuhpquang.zentask.android.Area.entries.filter { it.name !in hidden || it == com.vuhpquang.zentask.android.Area.Today }.joinToString(" · ") { it.title }) { page = "tabs" }
+                        SettingsRow(Icons.Filled.Palette, ZenColors.violet, "Look", when (mode) { "light" -> "Light"; "dark" -> "Dark"; else -> "Follow system" }) { page = "look" }
+                    }
+                    Caption("App", modifier = Modifier.padding(top = 10.dp))
+                    CardBox {
+                        val update by app.updater.state.collectAsState()
+                        SettingsRow(Icons.Filled.Info, ZenColors.noPriority, "About & updates",
+                            "Version ${app.updater.currentVersion}" + ((update as? com.vuhpquang.zentask.android.AppUpdater.State.Available)?.let { " · ${it.update.version} available" } ?: "")) { page = "about" }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A settings row: a tinted icon tile, the name, its current value under it, and a chevron. */
+@Composable
+private fun SettingsRow(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, title: String, value: String, onClick: () -> Unit) {
+    CardRow(onClick = onClick) {
+        Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(tint.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+            Text(title, fontWeight = FontWeight.Medium)
+            Text(value, style = MaterialTheme.typography.bodySmall, color = Zen.secondary, maxLines = 2)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Zen.secondary)
+    }
+}
+
+@Composable
+private fun AccountPage(app: ZenApp) {
+    val signedIn by app.signedIn.collectAsState()
+    val status by app.syncStatus.collectAsState()
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    androidx.activity.compose.BackHandler(onBack = close)
-    Scaffold(topBar = {
-        TopAppBar(title = { Text("Settings") }, navigationIcon = { IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } })
-    }) { padding ->
-        Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Account", style = MaterialTheme.typography.titleMedium)
-            if (signedIn) {
-                Text(syncText(status), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(onClick = { app.syncNow() }) { Icon(Icons.Filled.Refresh, null); Text(" Sync now") }
-                    OutlinedButton(onClick = { app.signOut() }) { Text("Sign out") }
-                }
-            } else {
-                Text("Sign in with your ZenTask server password to sync with the Mac.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(password, { password = it; error = null }, label = { Text("Password") }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Button(enabled = password.isNotEmpty() && !busy, onClick = {
-                    busy = true
-                    scope.launch { error = app.signIn(password); busy = false; if (error == null) password = "" }
-                }) { Text(if (busy) "Signing in…" else "Sign in") }
+    Text("Your ZenTask server keeps the phone and the Mac in step.", color = Zen.secondary)
+    if (signedIn) {
+        Text(syncText(status))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onClick = { app.syncNow() }) { Icon(Icons.Filled.Refresh, null); Text(" Sync now") }
+            OutlinedButton(onClick = { app.signOut() }) { Text("Sign out") }
+        }
+    } else {
+        OutlinedTextField(password, { password = it; error = null }, label = { Text("Server password") }, singleLine = true,
+            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Button(enabled = password.isNotEmpty() && !busy, onClick = {
+            busy = true
+            scope.launch { error = app.signIn(password); busy = false; if (error == null) password = "" }
+        }) { Text(if (busy) "Signing in…" else "Sign in") }
+    }
+}
+
+/** Settings → Habits: where habits show and the reminder time a new habit starts with. */
+@Composable
+private fun HabitSettingsPage(app: ZenApp) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("zentask", android.content.Context.MODE_PRIVATE) }
+    var onToday by remember { mutableStateOf(prefs.getBoolean(SHOW_HABITS_KEY, true)) }
+    var options by remember { mutableStateOf(app.core.calendarView()) }
+    var reminder by remember { mutableStateOf(prefs.getString(HABIT_REMINDER_KEY, "").orEmpty()) }
+    var picking by remember { mutableStateOf(false) }
+    CardBox {
+        CardRow {
+            Text("Show habits at the top of Today", Modifier.weight(1f))
+            Switch(checked = onToday, onCheckedChange = { onToday = it; prefs.edit().putBoolean(SHOW_HABITS_KEY, it).apply() })
+        }
+        CardRow {
+            Text("Show habits on the calendar", Modifier.weight(1f))
+            Switch(checked = options.showHabits, onCheckedChange = { options = options.copy(showHabits = it); app.core.setCalendarView(options) })
+        }
+        Box {
+            CardRow(onClick = { picking = true }) {
+                Text("Reminder time for new habits", Modifier.weight(1f))
+                Text(reminder.ifEmpty { "None" }, color = Zen.secondary)
             }
-            Text("Appearance", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                for ((key, label) in listOf("system" to "System", "light" to "Light", "dark" to "Dark")) {
-                    FilterChip(selected = mode == key, onClick = { app.setThemeMode(key) }, label = { Text(label) })
+            DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                DropdownMenuItem(text = { Text("None") }, onClick = { reminder = ""; prefs.edit().putString(HABIT_REMINDER_KEY, "").apply(); picking = false })
+                for (h in 6..23) {
+                    val t = "%02d:00".format(h)
+                    DropdownMenuItem(text = { Text(t) }, onClick = { reminder = t; prefs.edit().putString(HABIT_REMINDER_KEY, t).apply(); picking = false })
                 }
             }
-            TabsSection(app)
-            NotificationsSection(app)
-            OutlinedButton(onClick = { app.showPlaces.value = true }) { Text("Places for location reminders…") }
-            CalendarSettingsSection()
-            UpdatesSection(app.updater)
-            AboutSection(app.updater.currentVersion)
         }
     }
+    Text("A new habit starts with this reminder; change it on the habit any time. Archived habits are under Habits → Archived.",
+        style = MaterialTheme.typography.bodySmall, color = Zen.secondary, modifier = Modifier.padding(horizontal = 4.dp))
 }
 
 /** Settings → Updates: version, check, download and install the newer APK. */

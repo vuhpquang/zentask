@@ -5,34 +5,40 @@ appearance: light+dark      # plus themes: Default, Catppuccin, Dracula, Nord, S
 tokens: apps/macos/ZenTask/DesignSystem/Theme.swift; apps/macos/ZenTask/DesignSystem/Appearance.swift; apps/android/src/main/kotlin/com/vuhpquang/zentask/android/ui/Theme.kt
 design_doc: docs/superpowers/specs/2026-11-08-zentask-design.md
 dials:
-  variance: 3              # a familiar three-pane task manager with an icon rail
+  variance: 3              # Today first: a labelled rail (Mac) / four tabs (Android), captioned cards
   motion: 4                # snappy row moves, check "pop", fades between areas; all through Motion
   density: 5               # comfortable rows (min 40 pt), roomy cards in Habits and Countdown
 fonts: system
-accent: "#5B5FE9 / #8B8CFF"
+accent: "#5357D6 / #8F92EE"
 ---
 
 # ZenTask design
 
 ## 1. The look
 
-ZenTask is the owner's TickTick replacement with its **own name and look**: a comfortable, colourful
-macOS app (and a matching Android app). The Mac window has no title bar; an always-visible **78 pt icon
-rail** on the left (Tasks, Calendar, Habits, Countdown, Matrix, Focus, Search, sync, Settings) sits
-under the traffic lights, then each area: Tasks is sidebar | list | detail, Calendar is a week grid
-with a task panel, Habits is cards with 7-day check rings | a detail with a gradient "Done today"
-button, stat tiles and a month map, Countdown is a grid of **soft gradient cards** with big
-numbers. The brand is the blue→violet ensō: accent **#5B5FE9** light / **#8B8CFF** dark, and a
-blue→violet gradient on the few "celebrate" surfaces. Themes (Catppuccin, Dracula, Nord, Solarized,
-Rosé Pine) re-skin accent, background and surface through one `Themed()` modifier.
+ZenTask is the owner's TickTick replacement with its **own name and look**: a calm, comfortable macOS app
+and a matching Android app, **Today first** (UI revamp direction A, 2026-12-19, spec
+`docs/superpowers/specs/2026-12-19-ui-revamp-design.md`, mock: Claude artifact REpizi2wAZP8J5NBfRiwDB). The four
+things the owner uses every day — calendar, adding/editing a task, reminders, habits — are up front:
+
+- **Mac**: no title bar; a **78 pt rail** with Today, Calendar, Habits, Lists as icon + label (⌘1–4), the tools
+  Countdown, Focus, Matrix as icons at the bottom (⌘5–7, hideable in Settings → Look), a divider and Settings. Today =
+  habits strip, Schedule, Any time + Overdue | task detail. Calendar = mini month, the day's habits and Not scheduled
+  on the left | Day/Week/Month grid. Habits = rows grouped by how often with seven day dots | detail. Lists = the old
+  three-pane task manager (sidebar | list | detail).
+- **Android**: four bottom tabs Today, Calendar, Habits, Lists; Countdown, Focus, Matrix are tiles at the top of
+  Lists; one icon-only "+" FAB.
+
+Accent **#5357D6** light / **#8F92EE** dark; captions over white cards with a 1 pt edge; icons instead of text
+where an icon is clear. Themes (Catppuccin, Dracula, Nord, Solarized, Rosé Pine) re-skin accent, background and
+surface through one `Themed()` modifier.
 
 Load-bearing ideas:
 
-1. **Comfortable and colourful** (owner's direction): list colours, priority colours, habit colours,
-   countdown gradients — colour carries meaning and warmth; neutrals carry structure. Big areas of
-   colour (calendar blocks, countdown cards, "Done today", done days) are **toned** (`Tone`): a pastel
-   fill with text in a deep shade of the same hue, never a saturated fill with white text (owner,
-   2026-11-30: "quá chói").
+1. **Moderate contrast** (owner, revamp rounds 2–4): neither bright outlines nor pastel on pastel. Colour carries
+   meaning (list, priority, habit, calendar); neutrals carry structure. Calendar blocks are a **pale tinted fill + a
+   3 pt left bar** in a stronger shade + deep ink text (`Tone(block: true)` / `blockTone`). Secondary text is
+   `#4F5163`, darker than the system's, so it reads for long.
 2. **Every value is a token** in `Theme` (spacing 2/4/8/12/16/24/32, radii, opacity, sizes, motion);
    the views have almost no literals.
 3. **One theming path**: `Themed()` sets scheme, `.tint`, background, `themeColors` and the card
@@ -56,16 +62,19 @@ Android `ui/Theme.kt` (`ZenColors`, Material 3 light/dark schemes).
 
 | Role | Value | Where |
 |---|---|---|
-| Accent | `#5B5FE9` light / `#8B8CFF` dark (Default theme); per-theme accents | `AppTheme.all`, `ZenColors.accentLight/Dark` |
-| Brand gradient | `#5C5EE8 → #8C5CF5`, leading → trailing | `Theme.Habits.gradient` |
-| Priority | high `#E5484D`, medium `#F59E0B`, low `#3B82F6` (Android), Mac via `Theme.PriorityColor` | `Theme.PriorityColor`, `ZenColors` |
-| Done | `#10B981` | `ZenColors.done` |
-| Tone (calm colour) | light: fill S×0.5≤0.45 B0.91, strong S×0.65≤0.58 B0.86, ink S≤0.75 B0.32; dark: fill S×0.5≤0.42 B0.34, strong S×0.6≤0.5 B0.42, ink S×0.35≤0.3 B0.96; greys (S < 0.12) sit lower in light: fill B0.84, strong B0.78, so a no-priority task reads grey, not white; wash 0.1, edge 0.08 | `Theme.Tone` + `DesignSystem/Tone.swift`; Android `tone()` in `ui/Theme.kt` |
-| Calendar fixed colours | `#F2A65A #B8D45A #7FCF7A #5EC4B6 #6A9CF0 #A88BF2 #EE82B8 #EB6B6B`; focus `#8B7CF6` | `Theme.Calendar` |
+| Accent | `#5357D6` light / `#8F92EE` dark (Default theme; light background `#F3F3F8`, rail/sidebar `#EBEBF2`); per-theme accents | `AppTheme.all`, `ZenColors.accentLight/Dark` |
+| Palette | high `#D9534F`, medium `#CC8530`, low `#4F86D6`, done `#3E9D73`, overdue `#A93D40`, secondary text `#4F5163`, border `#DEDEE8`, selected row `#EFEFFB`, rail pill `#E3E4F8` / ink `#33378F`; dark values beside each | `DesignSystem/Palette.swift`; Android `ZenColors` + `Zen` in `ui/Theme.kt` |
+| Brand gradient | `#5C5EE8 → #8C5CF5`, leading → trailing (icon, Focus dial) | `Theme.Habits.gradient` |
+| Block tone | light fill S×0.15≤0.14 B0.97, bar S×0.75≤0.5 B0.85, ink S≤0.7 B0.43; dark fill S×0.6≤0.45 B0.32, bar B0.75, ink S×0.25 B0.95 | `Theme.Tone.blockLight/blockDark`; Android `blockTone()` |
+| Tone (cards) | light: fill S×0.5≤0.45 B0.91, strong S×0.65≤0.58 B0.86, ink S≤0.75 B0.32; dark: fill S×0.5≤0.42 B0.34, strong S×0.6≤0.5 B0.42, ink S×0.35≤0.3 B0.96 | `Theme.Tone` + `DesignSystem/Tone.swift`; Android `tone()` |
+| Calendar fixed colours | `#E39A52 #9DBA4C #6CBF7A #4FB3A6 #5F8FE0 #9479E0 #DD78A8 #D98D8F`; focus `#8D90DE` | `Theme.Calendar` |
+| List colours offered | `#5357D6 #5F8FE0 #9479E0 #DD78A8 #D9534F #E39A52 #4FB3A6 #9DBA4C #6B7280` | `Palette.colors` |
+| Cards | radius 12 (Android 16), 1 pt border, rows ≥ 34 pt (Android 48 dp), captions `.caption` semibold uppercase (Android `labelLarge` sentence case) | `Theme.Card`, `DesignSystem/Cards.swift`; Android `ui/Components.kt` |
+| Add button | 32 pt accent square, radius 8, white plus (Android FAB 56 dp, radius 16) | `Theme.AddButton`, `AddButton`; `AddFab` |
 | Spacing | xxs 2 · xs 4 · s 8 · m 12 · l 16 · xl 24 · xxl 32 | `Theme.Space` |
 | Radii | card 16, tile 10, sidebar row 8, detail card 12, row pill 6, rail 12, event 6 | `Theme.Radius`, area enums |
 | Opacity | chip 0.15, pill 0.18, card 0.5, scrim 0.25, icon fill 0.22, archived 0.7, … | `Theme.Opacity` |
-| Sizes | rail 78 (icon 22, hit 44), min row 40, checkbox 19, detail max 640, settings 540 × 560 | `Theme.Rail/Row/Size/Detail` |
+| Sizes | rail 78 (main item 60 wide, icon 19 + `.caption2` label; tools icon 17 in a 34 pt hit), min row 40, checkbox 19, detail max 640, settings 540 × 560 | `Theme.Rail/Row/Size/Detail` |
 | Motion | rows `.snappy(0.25)`, fade `.easeInOut(0.18)`, pop `.spring(0.3, 0.65)`, fold `.snappy(0.28)`, complete delay 350 ms | `Theme.Anim`, `Theme.List` |
 
 ## 4. Typography
@@ -76,29 +85,31 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
 
 ## 5. Components
 
-- `AppRail` + `MainWindow` — the rail and area switch (⌘1–6).
-- `SidebarSelect` — themed sidebar rows with their own highlight (no AppKit List selection).
-- Task rows: checkbox coloured by priority, title, date/time on the right, `RowBackground` selection,
-  `GroupHeaderRow`, `GroupBar` (list colour), `ListHeader` + `SortMenu`.
-- `TaskComposer` (new-task card with `~ ! #` pickers), quick-add field ("Add a task (#tag !high ^list
-  tomorrow 9am)").
-- Detail: cards (`Theme.Detail`), date popover with `MonthPicker`, chips, `MarkdownNotes`,
-  `AttachmentsSection`, `LocationChip`.
-- Calendar: week/day grid, month, year heatmap, `CalendarPanel`, `AgendaTimeline`, `TaskPanel`.
-- Habits: habit card (emoji tile, streak line, 7 check rings), detail (gradient "Done today", stat
-  tiles, month map), `HabitEditor`, `EmojiPicker`.
-- Countdown: toned gradient card (`fill` → `fillStrong`, ink text, hairline edge; icon tile, title, big
-  number, date, repeat glyph, badge "turns 67").
-- Calendar blocks: Classic = solid `Tone.fill` + ink text; Modern = 0.2 tint + coloured edge + primary text.
-- `MenuBarPanel`, desktop widgets (`ZenTaskWidget`), `SearchOverlay` (⌘K), `PlanDayView`, `MatrixView`,
-  Focus dial.
-- Android: bottom bar (Tasks/Calendar/Habits/Countdown/Focus), drawer, swipe rows, Glance widgets.
+- `AppRail` + `MainWindow` — the rail and area switch (⌘1–7, ⌘K search over any area); last area in `main.area`.
+- `CardCaption`, `CardBox`, `AddButton`, `IconButton`, `AreaHeader` (`DesignSystem/Cards.swift`) — the revamp's
+  building blocks; Android `Caption`, `CardBox`, `CardRow`, `HabitRing`, `AddFab`, `Swatch`, `DetailRow` (`ui/Components.kt`).
+- Today: `Today/TodayView.swift` (Mac) and `ui/TodayScreen.kt` (Android) over the shared `TodayBoard`.
+- Task detail: icon toolbar (focus, move, trash, "…"), title with the priority ring, **icon + value rows**
+  (`DetailRowLabel` / `DetailRow`: date, reminder, repeat, list swatch, priority, tags, place), "Steps · n/m" with a
+  "+" icon, Notes, attachments.
+- Task rows: circle checkbox in the priority colour (`CheckButton`, `TaskRing`, Android `CheckCircleButton`).
+- `TaskComposer` (new-task card with `~ ! #` pickers), quick-add field ("Add a task (#tag !high ^list tomorrow 9am)").
+- Calendar: left column (`CalendarSideBar`: mini month, `DayHabits`, `NotScheduled` cards to drag), header with
+  Day/Week/Month segments, filters popover, "…" (Year, Agenda, several days, view options), blocks in block tone with a
+  ring for tasks. Android: habit chips row, "Not scheduled" bar → sheet → tap a time.
+- Habits: rows grouped by frequency (or sections) with `HabitRing` + seven day dots (done green, missed daily red
+  ring, today accent ring); detail with grey stat tiles, month map (done/missed tints), reminder row. Cards remain an option.
+- Countdown: toned gradient card. Matrix, Focus dial, `SearchOverlay` (⌘K), `PlanDayView`, `MenuBarPanel`, widgets.
+- Settings (Mac): General, Reminders, Calendar, Habits, Lists & smart lists, Look, Keyboard shortcuts, Account & sync,
+  Import from TickTick, then Updates, About; each pane opens with a one-line summary (`PaneSummary`). Android: one list
+  of rows with their current values → pages.
 - Android launcher shortcuts (long-press menu, "+ list" home icons): white glyph on the brand blue → violet tile, never
   the app icon again (the launcher adds its own ZenTask badge, bottom right); a list adds a dot in its colour, top left.
 
 ## 6. Layout and density
 
-Mac: rail 78 | sidebar (min 200) | list (min 340) | detail (min 320, content max 640). Rows ≥ 40 pt
+Mac: rail 78 | area. Today content max 820 + detail 360; Calendar left column 280; Lists: sidebar (min 200) | list
+(min 340) | detail (min 320, content max 640). Rows ≥ 40 pt
 with 7 pt vertical padding; cards on grids (`Theme.Habits.cardMin` 250, countdown 230 × 190).
 Calendar hour 52 pt (28–160, pinch/zoom). Comfortable, not dense — the owner asked for it.
 
@@ -131,6 +142,9 @@ Every animation goes through `Motion` (`DesignSystem/Motion.swift`): `Motion.row
 - Do give coloured menu icons both `Symbols.tinted(…)` and `.tint(sameColour)`.
 - Do use `.remeasuresRows` on any new task `List`; don't add window toolbar items (they float over
   content); keep the rail ≥ 78 pt (traffic lights).
+- Do prefer an icon button with a tooltip over a text link when the icon is clear (add, add a step, move overdue to
+  today, edit, archive) — owner, 2026-12-19. Text stays for actions whose icon would be a guess.
+- Do use `Palette` colours, not `.red` / `.secondary`, for overdue, priority and secondary text.
 - Don't put `.id(…)` on the rail area or calendar view switch (re-runs reloads, hung snapshots).
 - Mac and Android stay at parity for features; look follows each platform (SwiftUI / Material 3).
 
@@ -150,24 +164,27 @@ From `projects/zentask`:
 ```bash
 scripts/build-mac.sh Debug       # xcodegen + xcodebuild (several minutes the first time)
 ZENTASK_SNAPSHOT=<dir> build/DerivedData/Build/Products/Debug/ZenTask.app/Contents/MacOS/ZenTask
+ZENTASK_SNAPSHOT_ONLY=today,calendar-week,habits,lists,settings-pane ZENTASK_SNAPSHOT=<dir> …   # only these shots
 ```
 
-Renders every screen, light and dark, offscreen (in-memory DB, no Keychain), then exits (~1 min).
-The task screens with data (`tasks-inbox/all/completed/list/detail`, `matrix`, `menubar`, `kanban`,
-`timeline`, themes, …) only render when `~/Downloads/TickTick-backup-2026-11-08.csv` exists (sample
-import); without it you get ~40 shots (calendar, habits, countdowns, settings, sheets, `tasks-empty`).
+Renders every screen, light and dark, offscreen (in-memory DB, no Keychain), through `Themed()`, then exits.
+The snapshot set seeds its own sample calendar, habits, lists and tasks (`todayShots`): `today`, `today-detail`,
+`lists`, `settings-pane-<id>` for every pane. Shots that need `~/Downloads/TickTick-backup-2026-11-08.csv` still skip
+without it.
 
 Android: `./gradlew :android:assembleDebug`, install the `.dev` build on the emulator
-(`emulator -avd Medium_API37_1 -no-window`), then `adb shell cmd uimode night no|yes` and
-`adb exec-out screencap -p > <file>.png` (restore the mode after).
+(`emulator -avd Medium_API37_1 -no-window`), seed sample data with
+`adb shell am broadcast -n com.vuhpquang.zentask.dev/com.vuhpquang.zentask.android.DebugSeedReceiver` (debug only),
+then `adb shell cmd uimode night no|yes` and `adb exec-out screencap -p > <file>.png` (restore the mode after).
 
 ## 12. Known gaps
 
-- **Render not verified: Android** (no emulator run in this pass) and the Mac task screens with data
-  (sample CSV missing on this Mac). The snapshot set should seed its own fixture data instead of
-  depending on a file in Downloads.
-- 11 fixed `.font(.system(size:))`, 8 `.opacity(0.x)` literals and 7 `Color.white/gray` uses outside
-  `DesignSystem/` — move to tokens when touching those views.
-- Mac priority/list colours vs Android `ZenColors` are defined twice; keep them in step by hand.
+- Mac Settings sidebar: in offscreen snapshots the shell's sidebar renders narrower than `settingsSidebar` (210), so
+  long pane names truncate there; check the real window.
+- Mac Lists keeps the AppKit `List` rows (not captioned cards like Today); groups use captions.
+- Android "Not scheduled" uses pick-then-tap instead of drag and drop.
+- Fixed `.font(.system(size:))`, `.opacity(0.x)` literals and `Color.white/gray` uses remain outside `DesignSystem/` in
+  views the revamp didn't touch — move to tokens when touching those views.
+- Mac priority/list colours (`Palette`) vs Android `ZenColors` are defined twice; keep them in step by hand.
 - Mac has no editor yet for the place condition (time or place / place in hours) or a task's "Start reminding"; it
-  honours them (shared planners). Android has both (2026-12-19, rendered light + dark on the emulator).
+  honours them (shared planners).

@@ -123,7 +123,9 @@ fun HabitEditorDialog(app: ZenApp, editing: Habit?, close: () -> Unit) {
     val initialDays = ruleDays(editing?.repeatRule)
     val days = remember { mutableStateListOf<String>().apply { addAll(if (initialDays.isEmpty()) DAY_CODES else initialDays) } }
     var daysTouched by remember { mutableStateOf(false) }
-    val reminders = remember { mutableStateListOf<String>().apply { addAll(editing?.reminders.orEmpty()) } }
+    // A new habit starts with Settings → Habits → "Reminder time for new habits", if one is set.
+    val defaultReminder = remember { context.getSharedPreferences("zentask", android.content.Context.MODE_PRIVATE).getString(HABIT_REMINDER_KEY, "").orEmpty() }
+    val reminders = remember { mutableStateListOf<String>().apply { addAll(editing?.reminders ?: listOfNotNull(defaultReminder.ifEmpty { null })) } }
     val goalValue = goal.replace(',', '.').toDoubleOrNull()
     val weekTarget = editing?.let { com.vuhpquang.zentask.habits.HabitSchedule.weekTarget(it) }
     val monthTarget = editing?.let { com.vuhpquang.zentask.habits.HabitSchedule.monthTarget(it) }

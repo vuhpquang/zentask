@@ -15,21 +15,35 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.vuhpquang.zentask.android.Area
+import com.vuhpquang.zentask.android.Tool
 import com.vuhpquang.zentask.android.ZenApp
 
-/** Settings → Tabs: which bottom-bar tabs this phone shows. Tasks is always on. */
+/** Settings → Bottom tabs: which tabs this phone shows (Today always), and which tools sit at the top of Lists. */
 @Composable
 fun TabsSection(app: ZenApp) {
     val hidden by app.hiddenTabs.collectAsState()
-    Text("Tabs", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
-    Text("Tasks is always shown. With only Tasks on, the bottom bar is hidden.",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Column {
-        for (a in Area.entries.filter { it != Area.Tasks }) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(a.icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(a.title, Modifier.weight(1f).padding(start = 16.dp))
-                Switch(checked = a.name !in hidden, onCheckedChange = { app.setTabHidden(a.name, !it) })
+    Caption("Tabs at the bottom")
+    CardBox {
+        for (a in Area.entries) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(a.icon, null, tint = Zen.secondary)
+                Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                    Text(a.title)
+                    if (a == Area.Today) Text("Always shown", style = MaterialTheme.typography.bodySmall, color = Zen.secondary)
+                }
+                if (a != Area.Today) Switch(checked = a.name !in hidden, onCheckedChange = { app.setTabHidden(a.name, !it) })
+            }
+        }
+    }
+    Text("With only Today on, the bottom bar is hidden. Countdown, Focus and Matrix are in Lists.",
+        style = MaterialTheme.typography.bodySmall, color = Zen.secondary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+    Caption("Tools in Lists", modifier = Modifier.padding(top = 12.dp))
+    CardBox {
+        for (t in Tool.entries) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(t.icon, null, tint = Zen.secondary)
+                Text(t.title, Modifier.weight(1f).padding(start = 16.dp))
+                Switch(checked = t.name !in hidden, onCheckedChange = { app.setTabHidden(t.name, !it) })
             }
         }
     }

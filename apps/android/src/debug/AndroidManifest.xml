@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug (.dev) only: lets `adb shell am start` open the quick-add card on the emulator. Release keeps it private. -->
+<!-- Debug (.dev) only: lets `adb shell am start` open the quick-add card on the emulator, and seeds sample data. Release keeps it private. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <application>
         <activity android:name="com.vuhpquang.zentask.android.QuickAddActivity" android:exported="true" tools:replace="android:exported" />
+        <!-- Sample data for checking screens on an empty emulator. -->
+        <receiver android:name="com.vuhpquang.zentask.android.DebugSeedReceiver" android:exported="true" />
     </application>
 </manifest>

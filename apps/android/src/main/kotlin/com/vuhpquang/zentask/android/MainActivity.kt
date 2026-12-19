@@ -13,11 +13,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.HourglassBottom
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.TrackChanges
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.HourglassBottom
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -39,6 +41,7 @@ import com.vuhpquang.zentask.android.ui.SearchScreen
 import com.vuhpquang.zentask.android.ui.SettingsScreen
 import com.vuhpquang.zentask.android.ui.TaskDetailScreen
 import com.vuhpquang.zentask.android.ui.TasksScreen
+import com.vuhpquang.zentask.android.ui.TodayScreen
 import com.vuhpquang.zentask.android.ui.ZenTaskTheme
 
 class MainActivity : ComponentActivity() {
@@ -90,25 +93,32 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN_TASK = "openTask"
-        /** A ListPick key to show in Tasks (launcher shortcut "Today"). */
+        /** A ListPick key to show (launcher shortcut "Today" → the Today tab; a list → Lists). */
         const val EXTRA_OPEN_LIST = "openList"
-        /** Set by the widgets' "+": open Tasks with the quick-add sheet. */
+        /** Set by the widgets' "+": open Today with the quick-add sheet. */
         const val EXTRA_QUICK_ADD = "quickAdd"
     }
 }
 
+/** The bottom tabs (spec 2026-12-19 §2). Names are stored in `tabs.hidden`: add, never rename. */
 internal enum class Area(val title: String, val icon: ImageVector) {
-    Tasks("Tasks", Icons.Filled.CheckBox),
-    Calendar("Calendar", Icons.Filled.CalendarMonth),
-    Habits("Habits", Icons.Filled.TrackChanges),
-    Countdown("Countdown", Icons.Filled.HourglassBottom),
-    Focus("Focus", Icons.Filled.Timer),
+    Today("Today", Icons.Outlined.WbSunny),
+    Calendar("Calendar", Icons.Outlined.CalendarMonth),
+    Habits("Habits", Icons.Outlined.CheckCircle),
+    Lists("Lists", Icons.AutoMirrored.Outlined.List),
+}
+
+/** Tools shown as tiles at the top of Lists; hidden ones are in `tabs.hidden` too (old tab names kept). */
+enum class Tool(val title: String, val icon: ImageVector) {
+    Countdown("Countdown", Icons.Outlined.HourglassBottom),
+    Focus("Focus", Icons.Outlined.Timer),
+    Matrix("Matrix", Icons.Outlined.GridView),
 }
 
 @Composable
 private fun ZenTaskRoot(zen: ZenApp) {
-    var area by rememberSaveable { mutableStateOf(Area.Tasks) }
-    var page by rememberSaveable { mutableStateOf<String?>(null) } // "settings", "search", "task:<id>"
+    var area by rememberSaveable { mutableStateOf(Area.Today) }
+    var page by rememberSaveable { mutableStateOf<String?>(null) } // "settings", "search", "task:<id>", "tool:<Tool>"
     val openTask by zen.openTask.collectAsState()
     androidx.compose.runtime.LaunchedEffect(openTask) {
         openTask?.let { page = "task:$it"; zen.openTask.value = null }
@@ -116,12 +126,16 @@ private fun ZenTaskRoot(zen: ZenApp) {
     val showPlaces by zen.showPlaces.collectAsState()
     androidx.compose.runtime.LaunchedEffect(showPlaces) { if (showPlaces) { page = "places"; zen.showPlaces.value = false } }
     val quickAdd by zen.quickAdd.collectAsState()
-    androidx.compose.runtime.LaunchedEffect(quickAdd) { if (quickAdd) { page = null; area = Area.Tasks } }
+    androidx.compose.runtime.LaunchedEffect(quickAdd) { if (quickAdd) { page = null; area = Area.Today } }
     val openList by zen.openList.collectAsState()
-    androidx.compose.runtime.LaunchedEffect(openList) { if (openList != null) { page = null; area = Area.Tasks } }
+    androidx.compose.runtime.LaunchedEffect(openList) {
+        // The launcher's "Today" shortcut opens the Today tab; any other list opens in Lists.
+        if (openList == "smart:TODAY") { page = null; area = Area.Today; zen.openList.value = null }
+        else if (openList != null) { page = null; area = Area.Lists }
+    }
     val showFocus by zen.showFocus.collectAsState()
     androidx.compose.runtime.LaunchedEffect(showFocus) {
-        if (showFocus) { page = null; area = Area.Focus; zen.showFocus.value = false }
+        if (showFocus) { page = "tool:Focus"; zen.showFocus.value = false }
     }
     when {
         page == "settings" -> { SettingsScreen(zen) { page = null }; return }
@@ -129,13 +143,15 @@ private fun ZenTaskRoot(zen: ZenApp) {
         page == "stats" -> { com.vuhpquang.zentask.android.ui.StatsScreen(zen) { page = null }; return }
         page == "search" -> { SearchScreen(zen, open = { page = "task:$it" }) { page = null }; return }
         page?.startsWith("task:") == true -> { TaskDetailScreen(zen, page!!.removePrefix("task:")) { page = null }; return }
+        page == "tool:Countdown" -> { CountdownScreen(zen) { page = null }; return }
+        page == "tool:Focus" -> { FocusScreen(zen) { page = null }; return }
     }
     val hiddenTabs by zen.hiddenTabs.collectAsState()
-    val shown = Area.entries.filter { it == Area.Tasks || it.name !in hiddenTabs }
-    // Turning off the tab being shown goes back to Tasks ("Start focus" may still open a hidden Focus).
-    androidx.compose.runtime.LaunchedEffect(hiddenTabs) { if (area !in shown) area = Area.Tasks }
+    val shown = Area.entries.filter { it == Area.Today || it.name !in hiddenTabs }
+    // Turning off the tab being shown goes back to Today.
+    androidx.compose.runtime.LaunchedEffect(hiddenTabs) { if (area !in shown) area = Area.Today }
     Scaffold(bottomBar = {
-        if (shown.size > 1) NavigationBar {
+        if (shown.size > 1) NavigationBar(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer) {
             for (a in shown) {
                 NavigationBarItem(selected = area == a, onClick = { area = a }, icon = { Icon(a.icon, null) }, label = { Text(a.title) })
             }
@@ -145,11 +161,11 @@ private fun ZenTaskRoot(zen: ZenApp) {
             // Areas cross-fade (Android's "Remove animations" setting turns it off).
             androidx.compose.animation.Crossfade(area, animationSpec = androidx.compose.animation.core.tween(180), label = "area") { shown ->
                 when (shown) {
-                    Area.Tasks -> TasksScreen(zen, openSettings = { page = "settings" }, openSearch = { page = "search" }, openStats = { page = "stats" })
+                    Area.Today -> TodayScreen(zen, openTask = { page = "task:$it" }, openSearch = { page = "search" })
                     Area.Calendar -> CalendarScreen(zen)
                     Area.Habits -> HabitsScreen(zen)
-                    Area.Countdown -> CountdownScreen(zen)
-                    Area.Focus -> FocusScreen(zen)
+                    Area.Lists -> TasksScreen(zen, openSettings = { page = "settings" }, openSearch = { page = "search" }, openStats = { page = "stats" },
+                        openTool = { page = "tool:${it.name}" })
                 }
             }
         }

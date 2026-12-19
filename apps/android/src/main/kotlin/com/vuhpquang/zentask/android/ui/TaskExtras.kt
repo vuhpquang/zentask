@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
@@ -116,21 +117,12 @@ fun offerUndoTrash(app: ZenApp, task: Task, snackbar: SnackbarHostState, scope: 
     }
 }
 
-/** The task's tags as removable chips, plus "Add tag". */
+/** The task's tags as one detail row; tap to edit them. */
 @Composable
 fun TagChips(app: ZenApp, index: TaskIndex?, task: Task) {
     var editing by remember { mutableStateOf(false) }
-    for (tag in task.tags) {
-        InputChip(
-            selected = false,
-            onClick = { editing = true },
-            label = { Text("#$tag") },
-            trailingIcon = {
-                Icon(Icons.Filled.Close, "Remove $tag", Modifier.size(18.dp).clickable { app.core.actions.setTags(task.id, task.tags - tag) })
-            },
-        )
-    }
-    AssistChip(onClick = { editing = true }, label = { Text(if (task.tags.isEmpty()) "Add tag" else "Tags") }, leadingIcon = { Icon(Icons.Filled.Tag, null) })
+    DetailRow(Icons.Outlined.Sell, if (task.tags.isEmpty()) "Add tags" else task.tags.joinToString("  ") { "#$it" }, onClick = { editing = true },
+        placeholder = task.tags.isEmpty())
     if (editing) TagDialog(index, task.tags, close = { editing = false }) { app.core.actions.setTags(task.id, it) }
 }
 

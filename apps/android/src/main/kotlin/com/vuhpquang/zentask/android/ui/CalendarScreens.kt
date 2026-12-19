@@ -1,5 +1,6 @@
 package com.vuhpquang.zentask.android.ui
 
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -165,9 +166,37 @@ fun CalendarScreen(app: ZenApp) {
         }
     }
 
-    Scaffold(topBar = {
+    val index by app.index.collectAsState()
+    // A task picked in "Not scheduled": the next tap on an empty slot gives it that time.
+    var placing by remember { mutableStateOf<com.vuhpquang.zentask.model.Task?>(null) }
+    var trayOpen by remember { mutableStateOf(false) }
+    val board = loaded(index, revision) { index?.let { app.core.todayBoard(it) } }
+    val unscheduled = board?.let { it.overdue + it.anyTime }.orEmpty()
+    val stamp = selected.year * 10_000 + selected.monthValue * 100 + selected.dayOfMonth
+    val dayHabits = loaded(revision, stamp) { app.core.habitRowsOn(stamp).filter { !it.archived && (it.dueToday || it.doneToday) } }.orEmpty()
+    Scaffold(containerColor = MaterialTheme.colorScheme.background, floatingActionButton = {
+        if (placing == null) AddFab("New task") { newAt = midnight(selected) + 9 * 3_600_000L }
+    }, bottomBar = {
+        if (mode != CalMode.MONTH && mode != CalMode.LIST && (unscheduled.isNotEmpty() || placing != null)) {
+            Row(
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Zen.border)
+                    .clickable { if (placing == null) trayOpen = true }.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val p = placing
+                if (p != null) {
+                    Text("Tap a time for “${p.title}”", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
+                    TextButton(onClick = { placing = null }) { Text("Cancel") }
+                } else {
+                    Text("Not scheduled · ${unscheduled.size}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Filled.KeyboardArrowUp, "Show")
+                }
+            }
+        }
+    }, topBar = {
         TopAppBar(
-            title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold) },
             actions = {
                 IconButton(onClick = { shift(-1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous") }
                 TextButton(onClick = { anchor = LocalDate.now(zone).toEpochDay() }) { Text("Today") }
@@ -192,13 +221,40 @@ fun CalendarScreen(app: ZenApp) {
                 )
             },
         ) {
-            when (mode) {
-                CalMode.MONTH -> MonthView(app, days, selected, options) { anchor = it.toEpochDay(); modeName = CalMode.DAY.name }
-                CalMode.LIST -> ListView(app, days) { event = it }
-                else -> TimeGrid(app, days, options, onEvent = { event = it }, onEmpty = { newAt = it })
+            Column {
+                if (mode != CalMode.MONTH && mode != CalMode.LIST && dayHabits.isNotEmpty()) {
+                    androidx.compose.foundation.lazy.LazyRow(
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        item { Text("Habits", style = MaterialTheme.typography.labelLarge, color = Zen.secondary) }
+                        items(dayHabits.size) { i ->
+                            val h = dayHabits[i]
+                            Row(
+                                Modifier.clip(RoundedCornerShape(16.dp)).background(if (h.doneToday) Zen.doneDay else MaterialTheme.colorScheme.surfaceContainer)
+                                    .border(1.dp, Zen.border, RoundedCornerShape(16.dp))
+                                    .clickable { app.core.habitCheckIn(h.habit.id, stamp) }.padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                HabitRing(h.doneToday, 20.dp)
+                                Spacer(Modifier.width(6.dp))
+                                Text(h.habit.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+                when (mode) {
+                    CalMode.MONTH -> MonthView(app, days, selected, options) { anchor = it.toEpochDay(); modeName = CalMode.DAY.name }
+                    CalMode.LIST -> ListView(app, days) { event = it }
+                    else -> TimeGrid(app, days, options, onEvent = { event = it }, onEmpty = { at ->
+                        val p = placing
+                        if (p != null) { app.core.actions.setDue(p.id, at, false); placing = null } else newAt = at
+                    })
+                }
             }
         }
     }
+    if (trayOpen) NotScheduledSheet(app, unscheduled, close = { trayOpen = false }) { placing = it; trayOpen = false }
     if (showOptions) ViewOptionsSheet(options, close = { showOptions = false }) { options = it; app.core.setCalendarView(it) }
     event?.let { e -> EventDialog(e) { event = null } }
     newAt?.let { at -> NewTaskAtDialog(app, at) { newAt = null } }
@@ -332,17 +388,24 @@ private fun Block(e: CalendarEntry, height: Dp, options: CalendarViewOptions, on
     val color = entryColor(e)
     val modern = options.itemStyle == "modern"
     // Classic: a solid pastel with deep text (Tone); Modern: a tint with a coloured edge. Done items fade.
-    val t = tone(color)
+    // Classic (round 4): a pale tinted fill, a stronger left bar, deep ink; tasks start with a small ring.
+    val t = blockTone(color)
     val fill = if (modern) color.copy(alpha = 0.2f) else t.fill
     val text = if (modern) MaterialTheme.colorScheme.onSurface else t.ink
     Row(Modifier.fillMaxSize().alpha(if (e.done) 0.6f else 1f).clip(RoundedCornerShape(6.dp)).background(fill).clickable(onClick = onClick)) {
-        if (modern) Box(Modifier.width(3.dp).fillMaxHeight().background(color))
+        Box(Modifier.width(3.dp).fillMaxHeight().background(if (modern) color else t.bar))
         Column(Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
-            Text(
-                e.title.ifEmpty { "Untitled" }, color = text, fontSize = 11.sp, fontWeight = FontWeight.Medium, lineHeight = 13.sp,
-                maxLines = if (height < 40.dp) 1 else 3, overflow = TextOverflow.Ellipsis,
-                textDecoration = if (e.done) TextDecoration.LineThrough else null,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (e.kind == "task") {
+                    Box(Modifier.size(9.dp).border(1.2.dp, text, CircleShape))
+                    Spacer(Modifier.width(3.dp))
+                }
+                Text(
+                    e.title.ifEmpty { "Untitled" }, color = text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 13.sp,
+                    maxLines = if (height < 40.dp) 1 else 3, overflow = TextOverflow.Ellipsis,
+                    textDecoration = if (e.done) TextDecoration.LineThrough else null,
+                )
+            }
             if (height >= 40.dp) Text(hm(e.start), color = text.copy(alpha = 0.85f), fontSize = 10.sp)
         }
     }
@@ -350,13 +413,15 @@ private fun Block(e: CalendarEntry, height: Dp, options: CalendarViewOptions, on
 
 @Composable
 private fun EntryChip(e: CalendarEntry, compact: Boolean, onClick: () -> Unit) {
-    val t = tone(entryColor(e))
-    Text(
-        e.title.ifEmpty { "Untitled" }, color = t.ink, fontSize = if (compact) 10.sp else 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        textDecoration = if (e.done) TextDecoration.LineThrough else null,
-        modifier = Modifier.fillMaxWidth().alpha(if (e.done) 0.6f else 1f).clip(RoundedCornerShape(4.dp)).background(t.fill)
-            .clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 2.dp),
-    )
+    val t = blockTone(entryColor(e))
+    Row(Modifier.fillMaxWidth().alpha(if (e.done) 0.6f else 1f).clip(RoundedCornerShape(4.dp)).background(t.fill).clickable(onClick = onClick)) {
+        Box(Modifier.width(3.dp).height(if (compact) 14.dp else 18.dp).background(t.bar))
+        Text(
+            e.title.ifEmpty { "Untitled" }, color = t.ink, fontSize = if (compact) 10.sp else 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontWeight = FontWeight.Medium, textDecoration = if (e.done) TextDecoration.LineThrough else null,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+        )
+    }
 }
 
 // MARK: Month
@@ -536,5 +601,35 @@ private fun OptionSwitch(title: String, on: Boolean, change: (Boolean) -> Unit) 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f))
         Switch(checked = on, onCheckedChange = change)
+    }
+}
+
+/** "Not scheduled": today's tasks without a time and overdue ones; picking one asks for a time on the grid. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NotScheduledSheet(app: ZenApp, rows: List<com.vuhpquang.zentask.tasks.TaskRow>, close: () -> Unit, place: (com.vuhpquang.zentask.model.Task) -> Unit) {
+    val index by app.index.collectAsState()
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = close, containerColor = MaterialTheme.colorScheme.background) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Caption("Not scheduled · ${rows.size}")
+            Text("Pick a task, then tap a time on the calendar.", style = MaterialTheme.typography.bodySmall, color = Zen.secondary,
+                modifier = Modifier.padding(bottom = 8.dp))
+            CardBox {
+                for (row in rows) {
+                    val day = index?.let { app.core.taskDayMillis(it, row.task) }
+                    CardRow(onClick = { place(row.task) }) {
+                        Swatch(ZenColors.hex(index?.projects?.firstOrNull { it.id == row.task.projectId }?.color) ?: MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Text(row.task.title.ifEmpty { "Untitled" }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (row.overdue && day != null) {
+                            Text(Instant.ofEpochMilli(day).atZone(zone).toLocalDate().format(DateTimeFormatter.ofPattern("d MMM")),
+                                style = MaterialTheme.typography.bodySmall, color = Zen.overdue)
+                        } else {
+                            Text("today", style = MaterialTheme.typography.bodySmall, color = Zen.secondary)
+                        }
+                    }
+                }
+            }
+        }
     }
 }

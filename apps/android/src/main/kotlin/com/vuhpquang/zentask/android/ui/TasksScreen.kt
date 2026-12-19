@@ -122,6 +122,10 @@ import com.vuhpquang.zentask.tasks.TaskRow
 import com.vuhpquang.zentask.tasks.TaskSection
 import com.vuhpquang.zentask.tasks.isDone
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Settings
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -213,17 +217,14 @@ fun liveLists(index: TaskIndex?): List<Project> =
     index?.projects.orEmpty().filter { !it.isInbox && !it.closed && it.trashedAt == null && !it.deleted }.sortedBy { it.sortOrder }
 
 @Composable
-fun TasksScreen(app: ZenApp, openSettings: () -> Unit, openSearch: () -> Unit, openStats: () -> Unit = {}) {
+fun TasksScreen(app: ZenApp, openSettings: () -> Unit, openSearch: () -> Unit, openStats: () -> Unit = {}, openTool: (com.vuhpquang.zentask.android.Tool) -> Unit = {}) {
     val index by app.index.collectAsState()
-    var pickKey by rememberSaveable { mutableStateOf("smart:TODAY") }
-    val pick = ListPick.parse(pickKey)
+    // "home" = the Lists tab itself (tools, smart lists, lists); any other key is the list being shown.
+    var pickKey by rememberSaveable { mutableStateOf(LISTS_HOME) }
     var openTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
-    val quickAddAsked by app.quickAdd.collectAsState()
-    androidx.compose.runtime.LaunchedEffect(quickAddAsked) { if (quickAddAsked) { adding = true; app.quickAdd.value = false } }
     val listAsked by app.openList.collectAsState()
     androidx.compose.runtime.LaunchedEffect(listAsked) { listAsked?.let { pickKey = it; app.openList.value = null } }
-    val drawer = rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
     var sorting by remember { mutableStateOf(false) }
@@ -233,33 +234,26 @@ fun TasksScreen(app: ZenApp, openSettings: () -> Unit, openSearch: () -> Unit, o
         TaskDetailScreen(app, id) { openTaskId = null }
         return
     }
-
-    androidx.activity.compose.BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        drawerContent = {
-            ListDrawer(app, index, pick, onPick = { pickKey = it.key; scope.launch { drawer.close() } }, openSettings = {
-                scope.launch { drawer.close() }
-                openSettings()
-            }, openStats = {
-                scope.launch { drawer.close() }
-                openStats()
-            })
-        },
-    ) {
+    if (pickKey == LISTS_HOME) {
+        ListsHome(app, index, onPick = { pickKey = it.key }, openSettings = openSettings, openStats = openStats, openSearch = openSearch, openTool = openTool)
+        return
+    }
+    val pick = ListPick.parse(pickKey)
+    androidx.activity.compose.BackHandler { pickKey = LISTS_HOME }
+    run {
         Scaffold(
             topBar = {
                 TopAppBar(
                     title = { Text(title(index, pick), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Filled.Menu, "Lists") } },
+                    navigationIcon = { IconButton(onClick = { pickKey = LISTS_HOME }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Lists") } },
                     actions = {
                         IconButton(onClick = openSearch) { Icon(Icons.Filled.Search, "Search") }
                         if (pick == ListPick.Smart(SmartList.TODAY)) IconButton(onClick = { planning = true }) { Icon(Icons.Filled.WbTwilight, "Plan my day") }
                         if (pick != ListPick.Matrix) IconButton(onClick = { sorting = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Group and sort") }
                         val project = (pick as? ListPick.InProject)?.let { p -> index?.projects?.firstOrNull { it.id == p.id } }
-                        if (project != null && project.id != Project.INBOX_ID) ListMenu(app, project) { pickKey = ListPick.Smart(SmartList.INBOX).key }
+                        if (project != null && project.id != Project.INBOX_ID) ListMenu(app, project) { pickKey = LISTS_HOME }
                         val filter = (pick as? ListPick.Custom)?.let { c -> index?.filters?.firstOrNull { it.id == c.id } }
-                        if (filter != null) FilterMenu(app, index, filter) { pickKey = ListPick.Smart(SmartList.TODAY).key }
+                        if (filter != null) FilterMenu(app, index, filter) { pickKey = LISTS_HOME }
                     },
                 )
             },
@@ -267,7 +261,7 @@ fun TasksScreen(app: ZenApp, openSettings: () -> Unit, openSearch: () -> Unit, o
             floatingActionButton = {
                 val kanban = (pick as? ListPick.InProject)?.let { p -> index?.projects?.firstOrNull { it.id == p.id }?.viewMode == "kanban" } == true
                 if (pick != ListPick.Matrix && !kanban && (pick !is ListPick.Smart || pick.list !in setOf(SmartList.COMPLETED, SmartList.WONT_DO, SmartList.TRASH))) {
-                    FloatingActionButton(onClick = { adding = true }) { Icon(Icons.Filled.Add, "Add task") }
+                    AddFab("Add task") { adding = true }
                 }
             },
         ) { padding ->
@@ -365,67 +359,115 @@ private fun title(index: TaskIndex?, pick: ListPick): String = when (pick) {
     ListPick.Matrix -> "Eisenhower Matrix"
 }
 
+private const val LISTS_HOME = "home"
+
+/**
+ * The Lists tab (spec 2026-12-19 §3): Countdown, Focus and Matrix as tiles, then smart lists, lists, tags, and Completed /
+ * Won't do / Trash. Tapping one opens it; back comes here.
+ */
 @Composable
-private fun ListDrawer(app: ZenApp, index: TaskIndex?, current: ListPick, onPick: (ListPick) -> Unit, openSettings: () -> Unit, openStats: () -> Unit) {
+private fun ListsHome(
+    app: ZenApp, index: TaskIndex?, onPick: (ListPick) -> Unit, openSettings: () -> Unit, openStats: () -> Unit,
+    openSearch: () -> Unit, openTool: (com.vuhpquang.zentask.android.Tool) -> Unit,
+) {
     val counts = remember(index) { index?.let { app.core.sidebarCounts(it) }.orEmpty() }
     fun count(p: ListPick) = counts[app.core.filterKey(p.filter)] ?: 0
-    ModalDrawerSheet {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
-            Text("ZenTask", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
-            for (list in listOf(SmartList.TODAY, SmartList.TOMORROW, SmartList.NEXT_7_DAYS, SmartList.INBOX, SmartList.ALL)) {
-                val p = ListPick.Smart(list)
-                DrawerRow(smartTitle(list), smartIcon(list), null, count(p), current == p) { onPick(p) }
+    val hidden by app.hiddenTabs.collectAsState()
+    var creating by remember { mutableStateOf(false) }
+    var newFilter by remember { mutableStateOf(false) }
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+        Column(
+            Modifier.padding(top = padding.calculateTopPadding()).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Lists", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                IconButton(onClick = openSearch) { Icon(Icons.Filled.Search, "Search") }
+                IconButton(onClick = openSettings) { Icon(Icons.Outlined.Settings, "Settings") }
             }
-            DrawerRow("Eisenhower Matrix", Icons.Filled.GridView, null, 0, current == ListPick.Matrix) { onPick(ListPick.Matrix) }
-            var creating by remember { mutableStateOf(false) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { DrawerHeading("Lists") }
-                IconButton(onClick = { creating = true }, modifier = Modifier.padding(end = 12.dp)) { Icon(Icons.Filled.Add, "New list") }
+            val tools = com.vuhpquang.zentask.android.Tool.entries.filter { it.name !in hidden }
+            if (tools.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (tool in tools) {
+                        val shape = RoundedCornerShape(16.dp)
+                        Column(
+                            Modifier.weight(1f).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Zen.border, shape)
+                                .clickable { if (tool == com.vuhpquang.zentask.android.Tool.Matrix) onPick(ListPick.Matrix) else openTool(tool) }
+                                .padding(vertical = 14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(tool.icon, null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.height(6.dp))
+                            Text(tool.title, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
             }
+            Caption("Smart lists", trailing = {
+                IconButton(onClick = { newFilter = true }) { Icon(Icons.Filled.Add, "New smart list", tint = Zen.secondary) }
+            })
+            CardBox {
+                for (list in listOf(SmartList.TOMORROW, SmartList.NEXT_7_DAYS, SmartList.INBOX, SmartList.ALL)) {
+                    if (app.core.smartListMode(list) == "hide") continue
+                    val p = ListPick.Smart(list)
+                    if (app.core.smartListMode(list) == "nonempty" && count(p) == 0) continue
+                    HomeRow(smartTitle(list), count(p), leading = { Icon(smartIcon(list), null, tint = Zen.secondary, modifier = Modifier.size(20.dp)) }) { onPick(p) }
+                }
+                for (f in index?.filters.orEmpty()) {
+                    val p = ListPick.Custom(f.id)
+                    HomeRow((f.icon?.let { "$it " } ?: "") + f.name, count(p), leading = { Icon(Icons.Outlined.FilterAlt, null, tint = Zen.secondary, modifier = Modifier.size(20.dp)) }) { onPick(p) }
+                }
+            }
+            if (newFilter) FilterEditorDialog(app, index, null, close = { newFilter = false }) { onPick(ListPick.Custom(it.id)) }
+            Spacer(Modifier.height(8.dp))
+            Caption("Lists", trailing = {
+                IconButton(onClick = { creating = true }) { Icon(Icons.Filled.Add, "New list", tint = Zen.secondary) }
+            })
             if (creating) {
                 ListDialog("New list", initialName = "", initialColor = LIST_COLORS.first(), confirm = "Create", close = { creating = false }) { name, color ->
                     val created = app.core.listActions.createList(name, color)
                     onPick(ListPick.InProject(created.id))
                 }
             }
-            for (project in liveLists(index)) {
-                val p = ListPick.InProject(project.id)
-                DrawerRow(project.name, Icons.AutoMirrored.Filled.List, ZenColors.hex(project.color), count(p), current == p) { onPick(p) }
+            CardBox {
+                for (project in liveLists(index)) {
+                    val p = ListPick.InProject(project.id)
+                    HomeRow(project.name, count(p), leading = { Swatch(ZenColors.hex(project.color) ?: MaterialTheme.colorScheme.primary, 12.dp) }) { onPick(p) }
+                }
+                if (liveLists(index).isEmpty()) CardRow { Text("No lists yet. Tap + to make one.", color = Zen.secondary) }
             }
-            var newFilter by remember { mutableStateOf(false) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { DrawerHeading("Smart lists") }
-                IconButton(onClick = { newFilter = true }, modifier = Modifier.padding(end = 12.dp)) { Icon(Icons.Filled.Add, "New smart list") }
-            }
-            if (newFilter) FilterEditorDialog(app, index, null, close = { newFilter = false }) { onPick(ListPick.Custom(it.id)) }
-            if (!index?.filters.isNullOrEmpty()) {
-                for (f in index!!.filters) {
-                    val p = ListPick.Custom(f.id)
-                    DrawerRow((f.icon?.let { "$it " } ?: "") + f.name, Icons.Outlined.FilterAlt, null, count(p), current == p) { onPick(p) }
+            val tags = index?.tags.orEmpty().filter { !it.deleted }
+            if (tags.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Caption("Tags")
+                CardBox {
+                    for (t in tags) {
+                        val p = ListPick.WithTag(t.name)
+                        HomeRow("#" + t.label.ifEmpty { t.name }, count(p), leading = { Icon(Icons.Filled.Tag, null, tint = ZenColors.hex(t.color) ?: Zen.secondary, modifier = Modifier.size(20.dp)) }) { onPick(p) }
+                    }
                 }
             }
-            if (!index?.tags.isNullOrEmpty()) {
-                DrawerHeading("Tags")
-                for (t in index!!.tags.filter { !it.deleted }) {
-                    val p = ListPick.WithTag(t.name)
-                    DrawerRow("#" + t.label.ifEmpty { t.name }, Icons.Filled.Tag, ZenColors.hex(t.color), count(p), current == p) { onPick(p) }
+            Spacer(Modifier.height(8.dp))
+            CardBox {
+                for (list in listOf(SmartList.COMPLETED, SmartList.WONT_DO, SmartList.TRASH)) {
+                    HomeRow(smartTitle(list), 0, leading = { Icon(smartIcon(list), null, tint = Zen.secondary, modifier = Modifier.size(20.dp)) }) { onPick(ListPick.Smart(list)) }
                 }
-            }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            for (list in listOf(SmartList.COMPLETED, SmartList.WONT_DO, SmartList.TRASH)) {
-                val p = ListPick.Smart(list)
-                DrawerRow(smartTitle(list), smartIcon(list), null, 0, current == p) { onPick(p) }
+                HomeRow("Statistics", 0, leading = { Icon(Icons.Outlined.BarChart, null, tint = Zen.secondary, modifier = Modifier.size(20.dp)) }, onClick = openStats)
             }
             val update by app.updater.state.collectAsState()
             (update as? com.vuhpquang.zentask.android.AppUpdater.State.Available)?.let { u ->
-                NavigationDrawerItem(
-                    label = { Text("Update to ${u.update.version}", color = MaterialTheme.colorScheme.primary) },
-                    selected = false, onClick = openSettings, modifier = Modifier.padding(horizontal = 12.dp),
-                )
+                TextButton(onClick = openSettings) { Text("Update to ${u.update.version}") }
             }
-            NavigationDrawerItem(label = { Text("Statistics") }, selected = false, onClick = openStats, modifier = Modifier.padding(horizontal = 12.dp))
-            NavigationDrawerItem(label = { Text("Settings") }, selected = false, onClick = openSettings, modifier = Modifier.padding(horizontal = 12.dp))
         }
+    }
+}
+
+@Composable
+private fun HomeRow(label: String, count: Int, leading: @Composable () -> Unit, onClick: () -> Unit) {
+    CardRow(onClick = onClick) {
+        Box(Modifier.width(32.dp)) { leading() }
+        Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (count > 0) Text("$count", style = MaterialTheme.typography.bodyMedium, color = Zen.secondary)
     }
 }
 
@@ -585,9 +627,9 @@ fun CheckCircleButton(task: Task, onToggle: () -> Unit) {
     val done = task.isDone || wontDo || ticked
     val fill by androidx.compose.animation.animateColorAsState(if (done) color.copy(alpha = 0.85f) else Color.Transparent, label = "check fill")
     Box(
-        Modifier.size(24.dp).clip(RoundedCornerShape(6.dp))
+        Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape)
             .background(fill)
-            .border(2.dp, color, RoundedCornerShape(6.dp))
+            .border(1.8.dp, color, androidx.compose.foundation.shape.CircleShape)
             .clickable {
                 if (task.isDone || wontDo) onToggle()
                 else if (!ticked) {
@@ -637,7 +679,7 @@ private fun TaskRowItem(app: ZenApp, index: TaskIndex?, row: TaskRow, showList: 
                 Text(
                     meta.joinToString("  ·  "),
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (row.overdue) ZenColors.high else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (row.overdue) Zen.overdue else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -658,7 +700,7 @@ fun preview(task: Task): String? {
 /** The quick-add bottom sheet: quick-add syntax (dates, #tag, !priority, ~list), chips for what it found. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun QuickAddSheet(app: ZenApp, index: TaskIndex?, pick: ListPick, close: () -> Unit) {
+internal fun QuickAddSheet(app: ZenApp, index: TaskIndex?, pick: ListPick, close: () -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var text by remember { mutableStateOf(app.quickAddText.value.also { app.quickAddText.value = "" }) }
     val focus = remember { FocusRequester() }
@@ -774,16 +816,29 @@ fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
                     value = title, onValueChange = { title = it },
                     textStyle = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
-                    colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
+                    colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
                 )
             }
-            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+            Column(Modifier.padding(vertical = 8.dp)) {
                 val day = index?.let { app.core.taskDayMillis(it, task) }
-                AssistChip(onClick = { picking = "date" }, label = { Text(day?.let { dateText(it, task) } ?: "Add date") }, leadingIcon = { Icon(Icons.Filled.CalendarMonth, null) })
+                DetailRow(Icons.Outlined.CalendarMonth, day?.let { dateText(it, task) } ?: "Add a date", onClick = { picking = "date" },
+                    placeholder = day == null, tint = if (day != null && !task.isDone && day < LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()) Zen.overdue else null)
+                if (day != null) ReminderChip(app, task, expanded = picking == "reminder", open = { picking = "reminder" }, close = { picking = null })
+                if (day != null) RepeatChip(app, task, day, expanded = picking == "repeat", open = { picking = "repeat" }, close = { picking = null })
+                if (day != null) StartRemindingChip(app, task, expanded = picking == "remindFrom", open = { picking = "remindFrom" }, close = { picking = null })
                 Box {
-                    AssistChip(onClick = { picking = "priority" }, label = { Text(priorityTitle(task.priority)) },
-                        leadingIcon = { Icon(Icons.Filled.Flag, null, tint = ZenColors.priority(task.priority, MaterialTheme.colorScheme.outline)) })
+                    val listColor = ZenColors.hex(index?.projects?.firstOrNull { it.id == task.projectId }?.color) ?: MaterialTheme.colorScheme.primary
+                    DetailRow(null, listName(index, task.projectId), onClick = { picking = "list" }, leading = { Swatch(listColor, 12.dp) })
+                    DropdownMenu(expanded = picking == "list", onDismissRequest = { picking = null }) {
+                        DropdownMenuItem(text = { Text("Inbox") }, onClick = { app.core.actions.move(task.id, Project.INBOX_ID); picking = null })
+                        for (p in liveLists(index)) DropdownMenuItem(text = { Text(p.name) }, onClick = { app.core.actions.move(task.id, p.id); picking = null })
+                    }
+                }
+                Box {
+                    val pc = ZenColors.priority(task.priority, Zen.secondary)
+                    DetailRow(if (task.priority > 0) Icons.Filled.Flag else Icons.Outlined.Flag, if (task.priority > 0) priorityTitle(task.priority) else "No priority",
+                        onClick = { picking = "priority" }, placeholder = task.priority == 0, tint = pc.takeIf { task.priority > 0 }, iconTint = pc, bold = task.priority > 0)
                     DropdownMenu(expanded = picking == "priority", onDismissRequest = { picking = null }) {
                         for ((p, name) in listOf(5 to "High", 3 to "Medium", 1 to "Low", 0 to "None")) {
                             DropdownMenuItem(text = { Text(name) }, leadingIcon = { Icon(Icons.Filled.Flag, null, tint = ZenColors.priority(p, MaterialTheme.colorScheme.outline)) },
@@ -791,19 +846,40 @@ fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
                         }
                     }
                 }
-                Box {
-                    AssistChip(onClick = { picking = "list" }, label = { Text(listName(index, task.projectId), maxLines = 1) })
-                    DropdownMenu(expanded = picking == "list", onDismissRequest = { picking = null }) {
-                        DropdownMenuItem(text = { Text("Inbox") }, onClick = { app.core.actions.move(task.id, Project.INBOX_ID); picking = null })
-                        for (p in liveLists(index)) DropdownMenuItem(text = { Text(p.name) }, onClick = { app.core.actions.move(task.id, p.id); picking = null })
+                TagChips(app, index, task)
+                LocationChip(app, task, expanded = picking == "location", open = { picking = "location" }, close = { picking = null }, managePlaces = { app.showPlaces.value = true })
+            }
+            val items = index?.items(task.id).orEmpty()
+            var addingStep by remember(taskId) { mutableStateOf(false) }
+            run {
+                val done = items.count { it.status != 0 }
+                Caption(if (items.isEmpty()) "Steps" else "Steps · $done/${items.size}", modifier = Modifier.padding(top = 8.dp), trailing = {
+                    IconButton(onClick = { addingStep = true }) { Icon(Icons.Filled.Add, "Add a step", tint = Zen.secondary) }
+                })
+                for (item in items) {
+                    Row(Modifier.fillMaxWidth().clickable { app.core.actions.toggleItem(item.id) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (item.status != 0) Icons.Filled.CheckCircle else Icons.Outlined.Circle, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(10.dp))
+                        Text(item.title, textDecoration = if (item.status != 0) TextDecoration.LineThrough else null)
                     }
                 }
-                if (day != null) ReminderChip(app, task, expanded = picking == "reminder", open = { picking = "reminder" }, close = { picking = null })
-                if (day != null) RepeatChip(app, task, day, expanded = picking == "repeat", open = { picking = "repeat" }, close = { picking = null })
-                if (day != null) StartRemindingChip(app, task, expanded = picking == "remindFrom", open = { picking = "remindFrom" }, close = { picking = null })
-                LocationChip(app, task, expanded = picking == "location", open = { picking = "location" }, close = { picking = null }, managePlaces = { app.showPlaces.value = true })
-                TagChips(app, index, task)
+                if (addingStep) AddLine("New step", newItem, { newItem = it }) { app.core.actions.addItem(task.id, newItem.trim()); newItem = "" }
             }
+            var addingSub by remember(taskId) { mutableStateOf(false) }
+            if (task.parentId == null) {
+                Caption("Subtasks", modifier = Modifier.padding(top = 8.dp), trailing = {
+                    IconButton(onClick = { addingSub = true }) { Icon(Icons.Filled.Add, "Add subtask", tint = Zen.secondary) }
+                })
+                for (sub in index?.subtasks(task.id).orEmpty()) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CheckCircleButton(sub) { toggleComplete(app, sub) }
+                        Spacer(Modifier.width(10.dp))
+                        Text(sub.title, textDecoration = if (sub.isDone) TextDecoration.LineThrough else null)
+                    }
+                }
+                if (addingSub) AddLine("New subtask", newSub, { newSub = it }) { runCatching { app.core.actions.addSubtask(task.id, newSub.trim()) }; newSub = "" }
+            }
+            Caption("Notes", modifier = Modifier.padding(top = 8.dp))
             var editingNotes by remember(taskId) { mutableStateOf(false) }
             if (!editingNotes && com.vuhpquang.zentask.tasks.MarkdownLite.hasMarkdown(notes)) {
                 // Markdown shown formatted; tap to edit, tap a to-do box to tick it.
@@ -818,7 +894,7 @@ fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
                 val focusNotes = remember { FocusRequester() }
                 var notesHadFocus by remember { mutableStateOf(false) }
                 OutlinedTextField(
-                    value = notes, onValueChange = { notes = it }, label = { Text("Notes (Markdown)") },
+                    value = notes, onValueChange = { notes = it }, placeholder = { Text("Notes (Markdown works)") },
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).focusRequester(focusNotes)
                         .onFocusChanged { f ->
                             // Edit mode from the first focus until focus really leaves (the first callback is "unfocused"),
@@ -831,29 +907,6 @@ fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
             }
             val rev by app.revision.collectAsState()
             AttachmentsSection(app, task.id, rev)
-            val items = index?.items(task.id).orEmpty()
-            if (items.isNotEmpty() || task.kind == Task.KIND_CHECKLIST) {
-                Text("Checklist", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-                for (item in items) {
-                    Row(Modifier.fillMaxWidth().clickable { app.core.actions.toggleItem(item.id) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (item.status != 0) Icons.Filled.CheckCircle else Icons.Outlined.Circle, null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(10.dp))
-                        Text(item.title, textDecoration = if (item.status != 0) TextDecoration.LineThrough else null)
-                    }
-                }
-                AddLine("Add item", newItem, { newItem = it }) { app.core.actions.addItem(task.id, newItem.trim()); newItem = "" }
-            }
-            if (task.parentId == null) {
-                Text("Subtasks", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-                for (sub in index?.subtasks(task.id).orEmpty()) {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CheckCircleButton(sub) { toggleComplete(app, sub) }
-                        Spacer(Modifier.width(10.dp))
-                        Text(sub.title, textDecoration = if (sub.isDone) TextDecoration.LineThrough else null)
-                    }
-                }
-                AddLine("Add subtask", newSub, { newSub = it }) { runCatching { app.core.actions.addSubtask(task.id, newSub.trim()) }; newSub = "" }
-            }
             Spacer(Modifier.height(48.dp))
         }
     }
@@ -872,11 +925,8 @@ private fun StartRemindingChip(app: ZenApp, task: Task, expanded: Boolean, open:
     // A value meant for the other cycle (day 20 on a weekly task) means nothing: show it as unset.
     val value = task.remindFrom?.takeIf { it in remindFromChoices(monthly) }
     Box {
-        AssistChip(onClick = open, label = {
-            Text(if (value == null) "Start reminding" else "Remind " + remindFromLabel(monthly, value).replaceFirstChar { it.lowercase() }, maxLines = 1)
-        }, leadingIcon = {
-            Icon(Icons.Filled.EventRepeat, null)
-        })
+        DetailRow(Icons.Filled.EventRepeat, if (value == null) "Start reminding: only on the day" else "Remind " + remindFromLabel(monthly, value).replaceFirstChar { it.lowercase() },
+            onClick = open, placeholder = value == null)
         DropdownMenu(expanded = expanded, onDismissRequest = close) {
             if (task.reminders.isEmpty()) DropdownMenuItem(text = { Text("Add a reminder time first") }, onClick = {}, enabled = false)
             for (d in remindFromChoices(monthly)) {
@@ -901,9 +951,7 @@ private fun RepeatChip(app: ZenApp, task: Task, dayMillis: Long, expanded: Boole
     )
     val rule = task.repeatRule
     Box {
-        AssistChip(onClick = open, label = { Text(rule?.let { app.core.describeRepeat(it) } ?: "Repeat", maxLines = 1) }, leadingIcon = {
-            Icon(Icons.Filled.Repeat, null, tint = if (rule != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-        })
+        DetailRow(Icons.Filled.Repeat, rule?.let { app.core.describeRepeat(it) } ?: "Does not repeat", onClick = open, placeholder = rule == null)
         DropdownMenu(expanded = expanded, onDismissRequest = close) {
             for ((r, title) in presets) {
                 DropdownMenuItem(
@@ -924,14 +972,12 @@ private fun RepeatChip(app: ZenApp, task: Task, dayMillis: Long, expanded: Boole
 private fun ReminderChip(app: ZenApp, task: Task, expanded: Boolean, open: () -> Unit, close: () -> Unit) {
     val presets = if (task.isAllDay) com.vuhpquang.zentask.tasks.ReminderPresets.allDay else com.vuhpquang.zentask.tasks.ReminderPresets.timed
     val label = when (task.reminders.size) {
-        0 -> "Reminder"
+        0 -> "No reminder"
         1 -> com.vuhpquang.zentask.tasks.ReminderPresets.title(task.reminders[0]) ?: "1 reminder"
         else -> "${task.reminders.size} reminders"
     }
     Box {
-        AssistChip(onClick = open, label = { Text(label, maxLines = 1) }, leadingIcon = {
-            Icon(if (task.reminders.isEmpty()) Icons.Outlined.NotificationsNone else Icons.Filled.Notifications, null)
-        })
+        DetailRow(Icons.Outlined.NotificationsNone, label, onClick = open, placeholder = task.reminders.isEmpty())
         DropdownMenu(expanded = expanded, onDismissRequest = close) {
             for ((trigger, title) in presets) {
                 val on = trigger in task.reminders
