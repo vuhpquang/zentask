@@ -216,6 +216,13 @@ class ZenTaskCore(
         return ids.size
     }
 
+    /** The Today screen: today's habits, events and timed tasks, tasks without a time, and overdue tasks. */
+    fun todayBoard(index: TaskIndex): com.vuhpquang.zentask.tasks.TodayBoard {
+        val z = zone()
+        val day = calendarDays(today().atStartOfDayIn(z).toEpochMilliseconds(), 1).firstOrNull()
+        return com.vuhpquang.zentask.tasks.TodayBoard.build(index, day, habitRows(), now(), z)
+    }
+
     /** "Plan my day" suggestions (overdue, coming up, important without a date). */
     fun dayPlan(index: TaskIndex): List<TaskSection> = index.dayPlan(now(), zone())
 
