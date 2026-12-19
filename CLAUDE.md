@@ -89,7 +89,9 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   Rail areas (`AppRail.swift`, `RailTab`): Today ⌘1 (`Today/TodayView.swift`, the shared `TodayBoard` via `TasksModel.today`,
   its own selection `todaySelection`, Settings → Habits "Show habits at the top of Today" = UserDefaults `today.showHabits`;
   right column = the selected task or `Today/ProgressPanel.swift` — streak/week/daily goal/completed per day from shared
-  `tasks/DailyProgress.kt` via `TasksModel.progress`, goal = synced Preference `progress.dailyGoal`, "New record" once a day),
+  `tasks/DailyProgress.kt` via `TasksModel.progress`, goal = synced Preference `progress.dailyGoal`, "New record" once a day;
+  on wide windows `Today/TodayTimeline.swift` sits between them: today's hours, blocks, now line, and Any time / Overdue rows
+  dropped on it get that time, 15-min steps),
   Calendar ⌘2, Habits ⌘3, Lists ⌘4, tools Countdown ⌘5 / Focus ⌘6 / Matrix ⌘7 (hidden via `features.<tab>`, Settings → Look),
   ⌘K search; last area = UserDefaults `main.area`.
   Lists area = `Tasks/TasksView` (sidebar | list | detail) driven by `TasksModel`, which reloads the

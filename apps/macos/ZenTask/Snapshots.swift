@@ -232,6 +232,7 @@ enum Snapshots {
         let window = { AnyView(MainWindow().modifier(Themed())).environment(model).environment(tasks).environment(panel).environment(focus) }
         UserDefaults.standard.set(RailTab.today.rawValue, forKey: RailTab.storageKey)
         both(window(), size: CGSize(width: 1280, height: 800), name: "today", dir: dir)
+        both(window(), size: CGSize(width: 1640, height: 1000), name: "today-wide", dir: dir)
         both(AnyView(ProgressSheet()).environment(tasks), size: CGSize(width: Theme.Progress.sheetWidth, height: Theme.Progress.sheetHeight), name: "today-progress", dir: dir)
         if let p = tasks.progress {
             both(AnyView(RecordCard(progress: p) {}), size: CGSize(width: Theme.Progress.recordWidth, height: 420), name: "today-record", dir: dir)

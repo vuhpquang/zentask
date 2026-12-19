@@ -22,6 +22,12 @@ struct TodayView: View {
     }
 
     var body: some View {
+        GeometryReader { geo in
+            content(showTimeline: geo.size.width - Theme.Today.detailWidth >= Theme.Timeline.mainMin + Theme.Timeline.width)
+        }
+    }
+
+    private func content(showTimeline: Bool) -> some View {
         HStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Card.sectionGap) {
@@ -41,6 +47,10 @@ struct TodayView: View {
             .background(themeColors.background ?? Color(nsColor: .windowBackgroundColor))
             .contentShape(Rectangle())
             .onTapGesture { tasks.todaySelection = nil }
+            if showTimeline {
+                Divider()
+                TodayTimeline().frame(width: Theme.Timeline.width)
+            }
             Divider()
             // The right side is never empty: the selected task, or Progress (streak, week, goal, this month).
             Group {
@@ -337,7 +347,9 @@ private struct TodayTaskLine: View {
         .background(selected ? Palette.selectedRow : .clear)
         .contentShape(Rectangle())
         .onTapGesture { tasks.todaySelection = task.id }
+        .draggable(task.id)
         .contextMenu { TaskMenu(task: task) }
+        .help("Drag onto the timeline (or the calendar) to give it a time")
     }
 }
 

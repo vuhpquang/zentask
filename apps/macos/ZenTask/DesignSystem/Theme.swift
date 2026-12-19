@@ -43,6 +43,20 @@ enum Theme {
         static let sectionGap: CGFloat = 22
     }
 
+    /** Today's timeline column (wide windows). */
+    enum Timeline {
+        static let width: CGFloat = 300
+        static let hourHeight: CGFloat = 48
+        static let gutter: CGFloat = 44
+        static let firstHour = 6
+        static let allDayHeight: CGFloat = 24
+        static let compact: CGFloat = 34
+        static let ringScale: CGFloat = 0.8
+        static let wash: Double = 0.4
+        /// Today's own content needs at least this much before the timeline joins it.
+        static let mainMin: CGFloat = 700
+    }
+
     /** Progress: streak, week, daily goal, completed per day (spec 2026-12-19-progress). */
     enum Progress {
         static let flameSmall: CGFloat = 34

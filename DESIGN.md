@@ -88,7 +88,8 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
 - `AppRail` + `MainWindow` — the rail and area switch (⌘1–7, ⌘K search over any area); last area in `main.area`.
 - `CardCaption`, `CardBox`, `AddButton`, `IconButton`, `AreaHeader` (`DesignSystem/Cards.swift`) — the revamp's
   building blocks; Android `Caption`, `CardBox`, `CardRow`, `HabitRing`, `AddFab`, `Swatch`, `DetailRow` (`ui/Components.kt`).
-- Today: `Today/TodayView.swift` (Mac) and `ui/TodayScreen.kt` (Android) over the shared `TodayBoard`.
+- Today: `Today/TodayView.swift` (Mac) and `ui/TodayScreen.kt` (Android) over the shared `TodayBoard`. Mac wide windows
+  add `TodayTimeline` (300 pt, today's hours, drop tasks to give them a time) when Today's content still gets 700 pt.
 - Task detail: icon toolbar (focus, move, trash, "…"), title with the priority ring, **icon + value rows**
   (`DetailRowLabel` / `DetailRow`: date, reminder, repeat, list swatch, priority, tags, place), "Steps · n/m" with a
   "+" icon, Notes, attachments.
