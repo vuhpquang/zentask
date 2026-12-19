@@ -109,6 +109,8 @@ enum Theme {
         static let barHeight: CGFloat = 18
         static let detailWidth: CGFloat = 360
         static let ringSize: CGFloat = 16
+        /** Done today rows before "and N more". */
+        static let doneShown = 6
         /** UserDefaults: show today's habits at the top (Settings → Habits). */
         static let showHabitsKey = "today.showHabits"
     }

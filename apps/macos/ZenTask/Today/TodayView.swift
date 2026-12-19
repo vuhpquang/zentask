@@ -36,6 +36,11 @@ struct TodayView: View {
                         if showHabits, !board.habits.isEmpty { HabitsStrip(habits: board.habits) }
                         ScheduleSection(board: board)
                         lower(board)
+                        if !board.picks.isEmpty { PickForToday(sections: board.picks) }
+                        HStack(alignment: .top, spacing: Theme.Space.l) {
+                            DoneToday(tasks: board.doneToday)
+                            if !board.countdowns.isEmpty { CountdownsSoon(cards: board.countdowns) }
+                        }
                     }
                 }
                 .padding(.horizontal, Theme.Space.xxl)
@@ -350,6 +355,129 @@ private struct TodayTaskLine: View {
         .draggable(task.id)
         .contextMenu { TaskMenu(task: task) }
         .help("Drag onto the timeline (or the calendar) to give it a time")
+    }
+}
+
+// MARK: Pick for today, Done today, Countdowns soon
+
+/// Suggestions when today is light: coming up this week, important without a date, Inbox. One click puts a task on
+/// today (its time kept); rows can also be dragged onto the timeline.
+private struct PickForToday: View {
+    @Environment(TasksModel.self) private var tasks
+    let sections: [TaskSection]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Card.captionGap) {
+            CardCaption("Pick for today")
+            CardBox {
+                ForEach(Array(sections.enumerated()), id: \.element.key) { i, section in
+                    Text(section.title)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Palette.secondaryText)
+                        .padding(.horizontal, Theme.Card.rowPadding)
+                        .padding(.top, i == 0 ? Theme.Space.xs : Theme.Space.m)
+                        .padding(.bottom, Theme.Space.xxs)
+                    ForEach(section.rows, id: \.task.id) { row in PickRow(row: row) }
+                }
+            }
+        }
+    }
+}
+
+private struct PickRow: View {
+    @Environment(TasksModel.self) private var tasks
+    let row: TaskRow
+
+    var body: some View {
+        let task = row.task
+        HStack(spacing: Theme.Space.m) {
+            TaskRing(task: task)
+            Text(task.title.isEmpty ? "Untitled" : task.title).lineLimit(1)
+            if !row.projectName.isEmpty && row.projectName != "Inbox" {
+                Text(row.projectName).font(.caption).foregroundStyle(Palette.secondaryText).lineLimit(1)
+            }
+            Spacer(minLength: Theme.Space.s)
+            if let day = tasks.day(of: task) {
+                Text(DateText.short(day: day, task: task)).font(.callout).foregroundStyle(Palette.secondaryText).lineLimit(1)
+            }
+            IconButton(symbol: "sun.max", help: "Do it today", tint: Color.themeAccent) {
+                withMotion { tasks.core.planToday(ids: [task.id]) }
+            }
+        }
+        .padding(.leading, Theme.Card.rowPadding)
+        .padding(.trailing, Theme.Space.s)
+        .frame(minHeight: Theme.Card.rowHeight)
+        .contentShape(Rectangle())
+        .onTapGesture { tasks.todaySelection = task.id }
+        .draggable(task.id)
+        .contextMenu { TaskMenu(task: task) }
+    }
+}
+
+/// What got done today (feeds the streak); the ring undoes.
+private struct DoneToday: View {
+    @Environment(TasksModel.self) private var tasks
+    let tasks_: [ZTask]
+
+    init(tasks: [ZTask]) { tasks_ = tasks }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Card.captionGap) {
+            CardCaption(tasks_.isEmpty ? "Done today" : "Done today · \(tasks_.count)", color: tasks_.isEmpty ? Palette.caption : Palette.done)
+            CardBox {
+                if tasks_.isEmpty { EmptyLine(text: "Nothing yet. Finish one to keep your streak") }
+                ForEach(tasks_.prefix(Theme.Today.doneShown), id: \.id) { task in
+                    HStack(spacing: Theme.Space.m) {
+                        TaskRing(task: task)
+                        Text(task.title.isEmpty ? "Untitled" : task.title).strikethrough().foregroundStyle(Palette.secondaryText).lineLimit(1)
+                        Spacer(minLength: Theme.Space.s)
+                        if let at = task.completedAt {
+                            Text(Clock.time(at.int64Value)).font(.caption).foregroundStyle(Palette.secondaryText)
+                        }
+                    }
+                    .padding(.horizontal, Theme.Card.rowPadding)
+                    .frame(minHeight: Theme.Card.rowHeight)
+                    .contentShape(Rectangle())
+                    .onTapGesture { tasks.todaySelection = task.id }
+                }
+                if tasks_.count > Theme.Today.doneShown {
+                    EmptyLine(text: "and \(tasks_.count - Theme.Today.doneShown) more")
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
+    }
+}
+
+/// The next countdowns: icon, name, days left.
+private struct CountdownsSoon: View {
+    let cards: [CountdownCard]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Card.captionGap) {
+            CardCaption("Countdowns")
+            CardBox {
+                ForEach(cards, id: \.countdown.id) { card in
+                    let color = CountdownLook.color(card.countdown)
+                    HStack(spacing: Theme.Space.m) {
+                        ZStack {
+                            Circle().fill(color.opacity(Theme.Opacity.iconFill))
+                            if let emoji = HabitLook.emoji(card.countdown.icon) { Text(emoji).font(.caption) }
+                            else { Image(systemName: CountdownLook.symbol(card.countdown.type)).font(.caption2).foregroundStyle(color) }
+                        }
+                        .frame(width: Theme.Today.ringSize + 6, height: Theme.Today.ringSize + 6)
+                        Text(card.countdown.name).lineLimit(1)
+                        Spacer(minLength: Theme.Space.s)
+                        Text(card.daysLeft == 0 ? "today" : card.daysLeft == 1 ? "tomorrow" : "in \(card.daysLeft) days")
+                            .font(.callout.weight(card.daysLeft <= 1 ? .semibold : .regular))
+                            .foregroundStyle(card.daysLeft <= 1 ? AnyShapeStyle(Palette.flameInk) : AnyShapeStyle(Palette.secondaryText))
+                    }
+                    .padding(.horizontal, Theme.Card.rowPadding)
+                    .frame(minHeight: Theme.Card.rowHeight)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
     }
 }
 

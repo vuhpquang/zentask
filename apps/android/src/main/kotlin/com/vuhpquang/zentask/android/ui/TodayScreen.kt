@@ -23,6 +23,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WbTwilight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -114,6 +116,9 @@ fun TodayScreen(app: ZenApp, openTask: (String) -> Unit, openSearch: () -> Unit,
                 if (showHabits && board.habits.isNotEmpty()) item(key = "habits") { HabitsStrip(app, board) }
                 item(key = "schedule") { Schedule(app, board, openTask) }
                 item(key = "rest") { AnyTimeAndOverdue(app, board, openTask) }
+                if (board.picks.isNotEmpty()) item(key = "picks") { PickForToday(app, board, openTask) }
+                item(key = "done") { DoneToday(app, board, openTask) }
+                if (board.countdowns.isNotEmpty()) item(key = "countdowns") { CountdownsSoon(board) }
             }
         }
     }
@@ -266,5 +271,80 @@ private fun TaskLine(app: ZenApp, row: TaskRow, overdueDate: String?, openTask: 
             textDecoration = if (task.isDone) TextDecoration.LineThrough else null,
         )
         if (overdueDate != null) Text(overdueDate, style = MaterialTheme.typography.bodyMedium, color = Zen.overdue)
+    }
+}
+
+/** Suggestions when today is light: coming up, important without a date, Inbox; the sun puts one on today. */
+@Composable
+private fun PickForToday(app: ZenApp, board: TodayBoard, openTask: (String) -> Unit) {
+    val index by app.index.collectAsState()
+    Column(Modifier.padding(top = 8.dp)) {
+        Caption("Pick for today")
+        CardBox {
+            for (section in board.picks) {
+                Text(section.title, style = MaterialTheme.typography.labelMedium, color = Zen.secondary, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
+                for (row in section.rows) {
+                    val task = row.task
+                    CardRow(onClick = { openTask(task.id) }) {
+                        CheckCircleButton(task) { toggleComplete(app, task) }
+                        Spacer(Modifier.width(14.dp))
+                        Text(task.title.ifEmpty { "Untitled" }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        index?.let { app.core.taskDayMillis(it, task) }?.let { day ->
+                            val d = Instant.ofEpochMilli(day).atZone(ZoneId.systemDefault()).toLocalDate()
+                            Text(if (d.isBefore(LocalDate.now().plusDays(7))) d.format(DateTimeFormatter.ofPattern("EEE")) else d.format(DateTimeFormatter.ofPattern("d MMM")),
+                                style = MaterialTheme.typography.bodySmall, color = Zen.secondary)
+                        }
+                        IconButton(onClick = { app.core.planToday(listOf(task.id)) }) {
+                            Icon(Icons.Filled.WbSunny, "Do it today", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** What got done today; the ring undoes. */
+@Composable
+private fun DoneToday(app: ZenApp, board: TodayBoard, openTask: (String) -> Unit) {
+    Column(Modifier.padding(top = 8.dp)) {
+        Caption(if (board.doneToday.isEmpty()) "Done today" else "Done today · ${board.doneToday.size}", color = if (board.doneToday.isEmpty()) Zen.secondary else ZenColors.done)
+        CardBox {
+            if (board.doneToday.isEmpty()) CardRow { Text("Nothing yet. Finish one to keep your streak", color = Zen.secondary) }
+            for (task in board.doneToday.take(6)) {
+                CardRow(onClick = { openTask(task.id) }) {
+                    CheckCircleButton(task) { toggleComplete(app, task) }
+                    Spacer(Modifier.width(14.dp))
+                    Text(task.title.ifEmpty { "Untitled" }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        textDecoration = TextDecoration.LineThrough, color = Zen.secondary)
+                    task.completedAt?.let { Text(hm(it), style = MaterialTheme.typography.bodySmall, color = Zen.secondary) }
+                }
+            }
+            if (board.doneToday.size > 6) CardRow { Text("and ${board.doneToday.size - 6} more", color = Zen.secondary) }
+        }
+    }
+}
+
+/** The next countdowns: name and days left. */
+@Composable
+private fun CountdownsSoon(board: TodayBoard) {
+    Column(Modifier.padding(top = 8.dp)) {
+        Caption("Countdowns")
+        CardBox {
+            for (card in board.countdowns) {
+                val c = card.countdown
+                CardRow {
+                    Box(Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background((ZenColors.hex(c.color) ?: MaterialTheme.colorScheme.primary).copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center) {
+                        Text(c.icon?.takeIf { it.length <= 2 } ?: c.name.take(1), style = MaterialTheme.typography.labelMedium)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(c.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(when (card.daysLeft) { 0 -> "today"; 1 -> "tomorrow"; else -> "in ${card.daysLeft} days" },
+                        style = MaterialTheme.typography.bodyMedium, color = if (card.daysLeft <= 1) Color(0xFFB8641E) else Zen.secondary,
+                        fontWeight = if (card.daysLeft <= 1) FontWeight.SemiBold else FontWeight.Normal)
+                }
+            }
+        }
     }
 }

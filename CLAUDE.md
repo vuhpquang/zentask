@@ -90,6 +90,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   its own selection `todaySelection`, Settings → Habits "Show habits at the top of Today" = UserDefaults `today.showHabits`;
   right column = the selected task or `Today/ProgressPanel.swift` — streak/week/daily goal/completed per day from shared
   `tasks/DailyProgress.kt` via `TasksModel.progress`, goal = synced Preference `progress.dailyGoal`, "New record" once a day;
+  below Any time / Overdue: Pick for today (`TodayBoard.picks`, sun = `core.planToday`), Done today, Countdowns (both apps);
   on wide windows `Today/TodayTimeline.swift` sits between them: today's hours, blocks, now line, and Any time / Overdue rows
   dropped on it get that time, 15-min steps),
   Calendar ⌘2, Habits ⌘3, Lists ⌘4, tools Countdown ⌘5 / Focus ⌘6 / Matrix ⌘7 (hidden via `features.<tab>`, Settings → Look),

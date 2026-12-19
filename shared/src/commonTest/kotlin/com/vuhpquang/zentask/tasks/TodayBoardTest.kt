@@ -78,4 +78,18 @@ class TodayBoardTest {
         assertEquals(listOf("watch", "pmp"), b.habits.map { it.habit.id })
         assertEquals(1, b.habitsLeft)
     }
+
+    @Test
+    fun picksDoneTodayAndCountdowns() {
+        val done = Task(id = "d", title = "d", status = TaskStatus.COMPLETED, completedAt = ms("2026-12-21T08:00"))
+        val old = Task(id = "o", title = "o", status = TaskStatus.COMPLETED, completedAt = ms("2026-12-20T08:00"))
+        val index = TaskIndex(listOf(done, old, t("soon", "2026-12-23T09:00"), t("inbox"), t("big", project = "work").copy(priority = 5)),
+            projects, emptyList(), emptyList(), emptyList())
+        val cd = { id: String, days: Int -> com.vuhpquang.zentask.habits.CountdownCard(com.vuhpquang.zentask.model.Countdown(id = id, name = id), 0, days, -1) }
+        val b = TodayBoard.build(index, null, emptyList(), now, zone, listOf(cd("trip", 12), cd("past", -3), cd("bday", 2)))
+        assertEquals(listOf("d"), b.doneToday.map { it.id })
+        assertEquals(listOf("plan:upcoming", "plan:important", "plan:inbox"), b.picks.map { it.key })
+        assertEquals(listOf("inbox"), b.picks.last().rows.map { it.task.id }, "high priority shows under Important, not Inbox")
+        assertEquals(listOf("bday", "trip"), b.countdowns.map { it.countdown.id })
+    }
 }

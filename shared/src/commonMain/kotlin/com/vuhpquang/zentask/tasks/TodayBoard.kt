@@ -2,7 +2,10 @@ package com.vuhpquang.zentask.tasks
 
 import com.vuhpquang.zentask.calendar.CalendarDay
 import com.vuhpquang.zentask.calendar.CalendarEntry
+import com.vuhpquang.zentask.habits.CountdownCard
 import com.vuhpquang.zentask.habits.HabitRow
+import com.vuhpquang.zentask.model.Priority
+import com.vuhpquang.zentask.model.Task
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -36,17 +39,27 @@ data class TodayBoard(
     val schedule: List<ScheduleItem>,
     val anyTime: List<TaskRow>,
     val overdue: List<TaskRow>,
+    /** "Pick for today": Coming up this week, Important without a date, Inbox without a date (a few each). */
+    val picks: List<TaskSection> = emptyList(),
+    /** Tasks completed today, latest first. */
+    val doneToday: List<Task> = emptyList(),
+    /** The next countdowns (today or later), soonest first. */
+    val countdowns: List<CountdownCard> = emptyList(),
 ) {
     val eventCount: Int get() = allDay.count { it.kind == "event" } + schedule.count { !it.isTask }
     val taskCount: Int get() = schedule.count { it.isTask } + anyTime.size
     val habitsLeft: Int get() = habits.count { !it.doneToday }
 
     companion object {
+        /** Rows shown per "Pick for today" group, and countdowns shown. */
+        const val PICKS = 4
+        const val COUNTDOWNS = 4
+
         /**
          * Pure: [day] is today's calendar content (events of visible calendars; its tasks and habits are ignored,
          * they come from [index] and [habits] so calendar filters never hide a task from Today).
          */
-        fun build(index: TaskIndex, day: CalendarDay?, habits: List<HabitRow>, now: Instant, zone: TimeZone): TodayBoard {
+        fun build(index: TaskIndex, day: CalendarDay?, habits: List<HabitRow>, now: Instant, zone: TimeZone, countdowns: List<CountdownCard> = emptyList()): TodayBoard {
             val today = now.toLocalDateTime(zone).date
             val colours = index.projects.associate { it.id to it.color }
             val rows = index.rows(TaskFilter.Smart(SmartList.TODAY), now, zone)
@@ -65,7 +78,16 @@ data class TodayBoard(
                 ).sortedWith(compareBy({ it.start }, { it.isTask }, { it.title }))
             val allDay = day?.allDay.orEmpty().filter { it.kind == "event" || it.kind == "countdown" }
             val todaysHabits = habits.filter { !it.archived && (it.dueToday || it.doneToday) }
-            return TodayBoard(todaysHabits, allDay, schedule, anyTime, overdue)
+            val plan = index.dayPlan(now, zone, PICKS).filter { it.key != "plan:overdue" }
+            val inbox = index.rows(TaskFilter.Smart(SmartList.INBOX), now, zone)
+                .filter { it.task.startDate == null && it.task.dueDate == null && it.task.priority != Priority.HIGH }
+                .take(PICKS)
+            val picks = plan + listOfNotNull(inbox.takeIf { it.isNotEmpty() }?.let { TaskSection("Inbox", it, key = "plan:inbox") })
+            val doneToday = index.allTasks.filter { t ->
+                t.isDone && t.trashedAt == null && t.completedAt?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(zone).date == today } == true
+            }.sortedByDescending { it.completedAt }
+            val soon = countdowns.filter { it.countdown.archivedAt == null && !it.countdown.deleted && it.daysLeft >= 0 }.sortedBy { it.daysLeft }.take(COUNTDOWNS)
+            return TodayBoard(todaysHabits, allDay, schedule, anyTime, overdue, picks, doneToday, soon)
         }
     }
 }

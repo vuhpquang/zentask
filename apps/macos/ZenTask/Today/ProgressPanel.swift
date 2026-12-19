@@ -23,8 +23,6 @@ struct ProgressPanel: View {
                         }
                         DayBars(days: p.month, height: Theme.Progress.barsHeight)
                     }
-                    Divider()
-                    ComingUp()
                     Button("See the month") { showingMonth = true }
                         .buttonStyle(.link)
                         .padding(.top, Theme.Space.xs)
@@ -222,43 +220,6 @@ struct DayBars: View {
             .font(.caption2)
             .foregroundStyle(Palette.secondaryText)
         }
-    }
-}
-
-/// The next few dated tasks after today.
-private struct ComingUp: View {
-    @Environment(TasksModel.self) private var tasks
-
-    var body: some View {
-        let rows = upcoming
-        VStack(alignment: .leading, spacing: Theme.Space.xs) {
-            CardCaption("Coming up")
-            if rows.isEmpty {
-                Text("Nothing in the next 7 days").font(.callout).foregroundStyle(Palette.secondaryText)
-            }
-            ForEach(rows, id: \.task.id) { row in
-                HStack(spacing: Theme.Space.s) {
-                    TaskRing(task: row.task)
-                    Text(row.task.title.isEmpty ? "Untitled" : row.task.title).lineLimit(1)
-                    Spacer(minLength: Theme.Space.s)
-                    if let day = tasks.day(of: row.task) {
-                        Text(DateText.short(day: day, task: row.task)).font(.caption).foregroundStyle(Palette.secondaryText)
-                    }
-                }
-                .frame(minHeight: Theme.Card.rowHeight - Theme.Space.xs)
-                .contentShape(Rectangle())
-                .onTapGesture { tasks.todaySelection = row.task.id }
-            }
-        }
-    }
-
-    private var upcoming: [TaskRow] {
-        guard let index = tasks.index else { return [] }
-        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: .now)) ?? .now
-        return Array(tasks.core.sections(index: index, filter: TaskFilterSmart(list: .next7Days), options: ViewOptions(sort: "", group: "", showCompleted: false, order: "", hideCompleted: true, hideDetails: false, view: ""))
-            .flatMap(\.rows)
-            .filter { tasks.day(of: $0.task).map { $0 >= tomorrow } == true }
-            .prefix(Theme.Progress.comingUp))
     }
 }
 
