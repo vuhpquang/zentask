@@ -1,7 +1,15 @@
 package com.vuhpquang.zentask.tasks
 
+import com.vuhpquang.zentask.habits.Stamp
 import com.vuhpquang.zentask.model.Task
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
 
 /**
@@ -43,15 +51,69 @@ object ReminderPlanner {
         val until = from + days * 24 * HOUR
         val out = mutableListOf<PlannedReminder>()
         for (t in tasks) {
-            if (t.deleted || t.trashedAt != null || !t.isOpen || t.reminders.isEmpty()) continue
-            val anchor = t.startDate ?: t.dueDate ?: continue
-            for (trigger in t.reminders.distinct()) {
-                val offset = offsetMillis(trigger) ?: continue
-                val fire = anchor + if (t.isAllDay) allDayOffset(offset, allDayMinutes) else offset
-                if (fire in (from + 1)..until) out += PlannedReminder("zt.${t.id}.${trigger.removePrefix("TRIGGER:")}", t.id, t.title, fire)
-            }
+            for ((id, fire) in fireTimes(t, zone, allDayMinutes, from + 1, until)) out += PlannedReminder(id, t.id, t.title, fire)
         }
         return out.sortedBy { it.fireAt }.take(limit)
+    }
+
+    /**
+     * Every time reminder of an open, live task firing in [from]..[until] (inclusive), as (id, fire millis): its
+     * triggers, plus for a weekly / monthly task with [Task.remindFrom] one a day from [startDay] on, while it stays
+     * open (`zt.<id>.from<yyyyMMdd>`), at the time of day of its earliest trigger on its day. Ignores place conditions.
+     */
+    fun fireTimes(t: Task, zone: TimeZone, allDayMinutes: Int, from: Long, until: Long): List<Pair<String, Long>> {
+        if (t.deleted || t.trashedAt != null || !t.isOpen || t.reminders.isEmpty()) return emptyList()
+        val anchor = t.startDate ?: t.dueDate ?: return emptyList()
+        val regular = t.reminders.distinct().mapNotNull { trigger ->
+            val offset = offsetMillis(trigger) ?: return@mapNotNull null
+            "zt.${t.id}.${trigger.removePrefix("TRIGGER:")}" to anchor + if (t.isAllDay) allDayOffset(offset, allDayMinutes) else offset
+        }
+        val out = regular.filter { it.second in from..until }.toMutableList()
+        fun day(ms: Long) = Instant.fromEpochMilliseconds(ms).toLocalDateTime(zone).date
+        val anchorDay = day(anchor)
+        val start = startDay(t.remindFrom, t.repeatRule, anchorDay) ?: return out
+        if (regular.isEmpty() || from > until) return out
+        val onDay = regular.map { it.second }.filter { day(it) == anchorDay }
+        val ref = Instant.fromEpochMilliseconds(onDay.minOrNull() ?: regular.minOf { it.second }).toLocalDateTime(zone)
+        val minute = ref.hour * 60 + ref.minute
+        var d = maxOf(start, day(from))
+        val last = day(until)
+        while (d <= last) {
+            if (d != anchorDay || onDay.isEmpty()) {
+                val fire = d.atStartOfDayIn(zone).toEpochMilliseconds() + minute * 60_000L
+                if (fire in from..until) out += "zt.${t.id}.from${Stamp.of(d)}" to fire
+            }
+            d = d.plus(1, DateTimeUnit.DAY)
+        }
+        return out
+    }
+
+    /**
+     * First day of a weekly / monthly task's "start reminding" ([Task.remindFrom], habit encoding): the latest day on
+     * or before [due] that matches it, at most one cycle back. Null for other rules or values that don't fit the rule.
+     */
+    fun startDay(remindFrom: Int?, repeatRule: String?, due: LocalDate): LocalDate? {
+        val from = remindFrom ?: return null
+        val freq = repeatRule?.removePrefix("RRULE:")?.split(';')
+            ?.firstNotNullOfOrNull { part -> part.split('=').takeIf { it.size == 2 && it[0] == "FREQ" }?.get(1) }
+        fun clamp(year: Int, month: Int, day: Int): LocalDate {
+            val first = LocalDate(year, month, 1)
+            val last = first.plus(1, DateTimeUnit.MONTH).minus(1, DateTimeUnit.DAY).day
+            return LocalDate(year, month, minOf(day, last))
+        }
+        fun inMonthOrBefore(pick: (LocalDate) -> LocalDate): LocalDate {
+            val here = pick(LocalDate(due.year, due.month, 1))
+            return if (here <= due) here else pick(LocalDate(due.year, due.month, 1).minus(1, DateTimeUnit.MONTH))
+        }
+        return when (freq) {
+            "WEEKLY" -> if (from in 1..7) due.minus((due.dayOfWeek.isoDayNumber - from + 7) % 7, DateTimeUnit.DAY) else null
+            "MONTHLY" -> when (from) {
+                in 1..31 -> inMonthOrBefore { first -> clamp(first.year, first.month.ordinal + 1, from) }
+                in 101..107 -> inMonthOrBefore { first -> first.plus((from - 100 - first.dayOfWeek.isoDayNumber + 7) % 7, DateTimeUnit.DAY) }
+                else -> null
+            }
+            else -> null
+        }
     }
 
     /**

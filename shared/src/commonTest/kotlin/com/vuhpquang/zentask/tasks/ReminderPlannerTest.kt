@@ -1,11 +1,13 @@
 package com.vuhpquang.zentask.tasks
 
 import com.vuhpquang.zentask.model.Task
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ReminderPlannerTest {
@@ -76,5 +78,62 @@ class ReminderPlannerTest {
             ReminderPresets.convert(listOf("TRIGGER:PT9H", "TRIGGER:-PT15H", "TRIGGER:-P1DT15H", "TRIGGER:-P6DT15H"), toAllDay = false))
         assertEquals("1 day early", ReminderPresets.title("TRIGGER:-PT15H"))
         assertEquals(null, ReminderPresets.title("TRIGGER:-PT45M"))
+    }
+
+    private val weekly = "RRULE:FREQ=WEEKLY;INTERVAL=1"
+    private val monthly = "RRULE:FREQ=MONTHLY;INTERVAL=1"
+    private fun d(s: String) = LocalDate.parse(s)
+
+    @Test
+    fun startDayWeekly() {
+        val fri = d("2026-12-25")
+        assertEquals(d("2026-12-24"), ReminderPlanner.startDay(4, weekly, fri))
+        assertEquals(d("2026-12-25"), ReminderPlanner.startDay(5, weekly, fri))
+        assertEquals(d("2026-12-19"), ReminderPlanner.startDay(6, weekly, fri))
+    }
+
+    @Test
+    fun startDayMonthlyDay() {
+        assertEquals(d("2026-12-20"), ReminderPlanner.startDay(20, monthly, d("2026-12-25")))
+        assertEquals(d("2026-11-28"), ReminderPlanner.startDay(28, monthly, d("2026-12-25")))
+    }
+
+    @Test
+    fun startDayMonthlyClampsToMonthEnd() {
+        assertEquals(d("2027-02-28"), ReminderPlanner.startDay(31, monthly, d("2027-03-05")))
+        assertEquals(d("2026-11-30"), ReminderPlanner.startDay(31, monthly, d("2026-11-30")))
+    }
+
+    @Test
+    fun startDayFirstWeekday() {
+        assertEquals(d("2026-12-07"), ReminderPlanner.startDay(101, monthly, d("2026-12-25")))
+        assertEquals(d("2026-11-02"), ReminderPlanner.startDay(101, monthly, d("2026-12-03")))
+    }
+
+    @Test
+    fun startDayNullForDailyOrNoRule() {
+        assertNull(ReminderPlanner.startDay(4, "RRULE:FREQ=DAILY;INTERVAL=1", d("2026-12-25")))
+        assertNull(ReminderPlanner.startDay(4, null, d("2026-12-25")))
+        assertNull(ReminderPlanner.startDay(null, weekly, d("2026-12-25")))
+        assertNull(ReminderPlanner.startDay(20, weekly, d("2026-12-25")), "a day of the month means nothing to a weekly task")
+    }
+
+    private val rent = Task(id = "rent", title = "Pay rent", dueDate = ms("2026-12-25T09:00"), repeatRule = monthly, remindFrom = 20, reminders = listOf("TRIGGER:PT0S"))
+
+    @Test
+    fun upcomingAddsDailyStartReminders() {
+        val at = LocalDateTime.parse("2026-12-19T10:00").toInstant(zone)
+        // Days after the due day follow while it stays open (see upcomingKeepsRemindingAfterDueWhileOpen).
+        val r = ReminderPlanner.upcoming(listOf(rent), at, zone).take(6)
+        assertEquals((20..25).map { ms("2026-12-${it}T09:00") }, r.map { it.fireAt })
+        assertEquals((20..24).map { "zt.rent.from202612$it" } + "zt.rent.PT0S", r.map { it.id })
+    }
+
+    @Test
+    fun upcomingKeepsRemindingAfterDueWhileOpen() {
+        val at = LocalDateTime.parse("2026-12-27T08:00").toInstant(zone)
+        val r = ReminderPlanner.upcoming(listOf(rent), at, zone).map { it.fireAt }
+        assertTrue(ms("2026-12-27T09:00") in r && ms("2026-12-28T09:00") in r, "$r")
+        assertTrue(ReminderPlanner.upcoming(listOf(rent.copy(status = 2)), at, zone).isEmpty())
     }
 }
