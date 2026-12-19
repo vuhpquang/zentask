@@ -63,7 +63,7 @@ struct SidebarView: View {
                 }
             }
             if !tasks.tags.isEmpty {
-                Section("Tags") {
+                Section {
                     ForEach(tasks.tags, id: \.id) { tag in
                         Label {
                             Text(tag.label.isEmpty ? tag.name : tag.label)
@@ -73,6 +73,8 @@ struct SidebarView: View {
                         .modifier(select(.tag(tag.name)))
                         .dropDestination(for: String.self) { ids, _ in tasks.drop(ids, onto: .tag(tag.name)) }
                     }
+                } header: {
+                    CardCaption("Tags")
                 }
             }
             if !tasks.archivedProjects.isEmpty {
@@ -105,7 +107,7 @@ struct SidebarView: View {
 
     /// A sidebar-style List tints icons with the app's AccentColor asset, not `.tint`, so themed icons set it here.
     private func icon(_ symbol: String) -> some View {
-        Image(systemName: symbol).foregroundStyle(themeColors.accent)
+        Image(systemName: symbol).foregroundStyle(Palette.secondaryText)
     }
 
     private func select(_ item: SidebarItem, counted: Bool = true) -> SidebarSelect {
@@ -122,7 +124,9 @@ struct SidebarView: View {
         Label {
             Text(project.name)
         } icon: {
-            Image(systemName: "list.bullet").foregroundStyle(Color(hex: project.color) ?? .secondary)
+            RoundedRectangle(cornerRadius: Theme.Detail.swatchRadius, style: .continuous)
+                .fill(Color(hex: project.color) ?? Palette.secondaryText)
+                .frame(width: Theme.Detail.swatch, height: Theme.Detail.swatch)
         }
         .modifier(select(.project(project.id)))
         .contextMenu { ListMenu(project: project) }
@@ -170,9 +174,9 @@ private struct SectionHeader<Items: View>: View {
 
     var body: some View {
         HStack {
-            Text(title)
+            CardCaption(title)
             Spacer()
-            Menu { items() } label: { Image(systemName: "plus") }
+            Menu { items() } label: { Image(systemName: "plus").foregroundStyle(Palette.secondaryText) }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()

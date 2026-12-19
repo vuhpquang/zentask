@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings → Appearance: light/dark and a colour theme.
+/// Settings → Look: light/dark, a colour theme, and which tools sit in the rail.
 struct AppearanceSettings: View {
     @AppStorage("appearance.mode") private var mode = AppearanceMode.system.rawValue
     @AppStorage("appearance.theme") private var themeId = "default"
@@ -19,7 +19,16 @@ struct AppearanceSettings: View {
                     Text("\(theme.name) has only a \(theme.light == nil ? "dark" : "light") look.").foregroundStyle(.secondary)
                 }
             }
-            Section("Theme") {
+            Section {
+                ForEach(RailTab.allCases.filter { $0.canHide }, id: \.self) { tab in
+                    FeatureToggle(tab: tab)
+                }
+            } header: {
+                Text("Show in the rail")
+            } footer: {
+                Text("Today, Calendar, Habits and Lists are always there.").foregroundStyle(.secondary)
+            }
+            Section("Colours") {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.Size.themeCard), spacing: Theme.Space.m)], spacing: Theme.Space.m) {
                     ForEach(AppTheme.all) { t in
                         Button { themeId = t.id } label: { ThemeCard(theme: t, selected: t.id == themeId) }

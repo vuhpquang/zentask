@@ -30,7 +30,7 @@ struct PlanDayView: View {
                                         HStack(spacing: Theme.Space.s) {
                                             if let day = tasks.day(of: row.task) {
                                                 Label(DateText.short(day: day, task: row.task), systemImage: "calendar")
-                                                    .foregroundStyle(row.overdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                                                    .foregroundStyle(row.overdue ? AnyShapeStyle(Palette.overdue) : AnyShapeStyle(.secondary))
                                             }
                                             if !row.projectName.isEmpty { Text(row.projectName).foregroundStyle(.secondary) }
                                         }

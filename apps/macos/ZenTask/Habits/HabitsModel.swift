@@ -98,7 +98,7 @@ final class HabitsModel {
     /// Active habits by section (TickTick's habit sections), in section order; ones without a section last.
     var groups: [Group] {
         let live = active
-        guard !sections.isEmpty else { return live.isEmpty ? [] : [Group(key: "all", title: nil, rows: live)] }
+        guard !sections.isEmpty else { return Self.byFrequency(live) }
         let known = Set(sections.map(\.id))
         var out = sections.compactMap { s -> Group? in
             let r = live.filter { $0.habit.sectionId == s.id }
@@ -106,6 +106,19 @@ final class HabitsModel {
         }
         let rest = live.filter { $0.habit.sectionId.map { !known.contains($0) } ?? true }
         if !rest.isEmpty { out.append(Group(key: "others", title: "Others", rows: rest)) }
+        return out
+    }
+
+    /// Without sections: Every day, Each week, Each month (by the habit's rule), in that order.
+    static func byFrequency(_ rows: [HabitRow]) -> [Group] {
+        let kinds: [(String, String, String)] = [("freq:daily", "Every day", "FREQ=DAILY"), ("freq:weekly", "Each week", "FREQ=WEEKLY"),
+                                                 ("freq:monthly", "Each month", "FREQ=MONTHLY")]
+        var out = kinds.compactMap { key, title, rule -> Group? in
+            let r = rows.filter { $0.habit.repeatRule?.contains(rule) == true }
+            return r.isEmpty ? nil : Group(key: key, title: title, rows: r)
+        }
+        let rest = rows.filter { row in !kinds.contains { row.habit.repeatRule?.contains($0.2) == true } }
+        if !rest.isEmpty { out.append(Group(key: "others", title: out.isEmpty ? nil : "Other", rows: rest)) }
         return out
     }
 
@@ -282,7 +295,13 @@ struct HabitDraft: Equatable {
 
     private static let codes = [1: "SU", 2: "MO", 3: "TU", 4: "WE", 5: "TH", 6: "FR", 7: "SA"]
 
-    init() {}
+    /// UserDefaults: the reminder a new habit starts with ("HH:mm"; empty = none). Settings → Habits.
+    static let defaultReminderKey = "habits.defaultReminder"
+
+    /// A new habit: starts with the default reminder time, if one is set.
+    init() {
+        if let time = UserDefaults.standard.string(forKey: Self.defaultReminderKey), !time.isEmpty { reminders = [time] }
+    }
 
     init(habit: Habit) {
         name = habit.name

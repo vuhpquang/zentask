@@ -77,10 +77,10 @@ enum Snapshots {
             both(AnyView(HotkeySettings().frame(width: Theme.Size.settingsWidth)), size: CGSize(width: 540, height: 560), name: "settings-hotkeys", dir: dir)
             both(AnyView(SearchOverlay(open: { _, _ in }, close: {})).environment(tasks), size: CGSize(width: 600, height: 340), name: "search", dir: dir)
             both(AnyView(AppearanceSettings().frame(width: Theme.Size.settingsWidth)), size: CGSize(width: 540, height: 420), name: "settings-appearance", dir: dir)
-            both(AnyView(GeneralSettings().frame(width: Theme.Size.settingsWidth)), size: CGSize(width: 540, height: 760), name: "settings-general", dir: dir)
+            both(AnyView(GeneralSettings().frame(width: Theme.Size.settingsWidth)).environment(CalendarModel(core: model.core)), size: CGSize(width: 540, height: 760), name: "settings-general", dir: dir)
             // The whole Settings window (app-shell's SettingsShell with ZenTask's style), incl. the shared panes.
             let shellCalendar = CalendarModel(core: model.core)
-            for pane in [SettingsPane.general, .updates, .about] {
+            for pane in SettingsPane.own + [.updates, .about] {
                 UserDefaults.standard.set(pane.rawValue, forKey: SettingsPane.storageKey)
                 both(AnyView(SettingsView().environment(model).environment(tasks).environment(shellCalendar).modifier(Themed())),
                      size: CGSize(width: Theme.Size.settingsSidebar + Theme.Size.settingsWidth, height: Theme.Size.settingsHeight),
@@ -235,6 +235,15 @@ enum Snapshots {
         tasks.sidebar = .project(personal.id)
         wait { await tasks.settle() }
         both(window(), size: windowSize, name: "lists", dir: dir)
+        // Every Settings pane in the real window (app-shell's shell + ZenTask's style).
+        let shellCalendar = CalendarModel(core: core)
+        for pane in SettingsPane.own + [.updates, .about] {
+            UserDefaults.standard.set(pane.rawValue, forKey: SettingsPane.storageKey)
+            both(AnyView(SettingsView().environment(model).environment(tasks).environment(shellCalendar)),
+                 size: CGSize(width: Theme.Size.settingsSidebar + Theme.Size.settingsWidth, height: Theme.Size.settingsHeight),
+                 name: "settings-pane-\(pane.rawValue)", dir: dir)
+        }
+        UserDefaults.standard.set(SettingsPane.general.rawValue, forKey: SettingsPane.storageKey)
     }
 
     private static let windowSize = CGSize(width: 1100, height: 720)

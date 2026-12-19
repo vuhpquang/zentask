@@ -177,20 +177,24 @@ final class HabitsModelTests: XCTestCase {
         XCTAssertTrue(SearchOverlay.fold("Chụp hình đồ kỉ niệm").contains(SearchOverlay.fold("do ki niem")))
     }
 
-    func testHabitsWithoutSectionsFormOneUntitledGroupAndWeekIsMondayFirst() async throws {
+    func testHabitsWithoutSectionsGroupByFrequencyAndWeekIsMondayFirst() async throws {
         let m = model()
         var d = HabitDraft()
         d.name = "Read"
         m.save(d, original: nil)
+        var w = HabitDraft()
+        w.name = "Gym"
+        w.frequency = .timesAWeek(3)
+        m.save(w, original: nil)
         await m.reload()
-        XCTAssertEqual(m.groups.count, 1)
-        XCTAssertNil(m.groups.first?.title)
+        XCTAssertEqual(m.groups.map(\.title), ["Every day", "Each week"])
+        XCTAssertEqual(m.groups.map(\.key), ["freq:daily", "freq:weekly"])
         XCTAssertEqual(m.week.count, 7)
         XCTAssertEqual(m.calendar.component(.weekday, from: m.weekDays()[0]), 2, "Monday")
         XCTAssertEqual(m.weekDays().map(m.stamp), m.week.map(\.stamp))
-        m.toggleFold("all")
-        XCTAssertTrue(m.isFolded("all"))
-        m.toggleFold("all")
+        m.toggleFold("freq:daily")
+        XCTAssertTrue(m.isFolded("freq:daily"))
+        m.toggleFold("freq:daily")
     }
 
     func testKeyComboStoresAndDisplays() throws {

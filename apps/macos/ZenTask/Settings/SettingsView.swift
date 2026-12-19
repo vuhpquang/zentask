@@ -8,22 +8,40 @@ import UniformTypeIdentifiers
 /// The Settings panes, in sidebar order. Raw values are stored (`settings.pane`): add, never rename.
 /// `updates` and `about` are the shared app-shell panes; SettingsShell draws them after ZenTask's own.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, account, ticktick, smartLists, notifications, calendars, dateTime, appearance, hotkeys, updates, about
+    case general, account, ticktick, smartLists, notifications, calendars, dateTime, appearance, hotkeys, habits, updates, about
     var id: String { rawValue }
 
+    /// Plain names (revamp 2026-12-19); the raw values stay as stored.
     var title: String {
         switch self {
         case .general: "General"
-        case .account: "Account"
-        case .ticktick: "TickTick"
-        case .smartLists: "Smart lists"
-        case .notifications: "Notifications"
-        case .calendars: "Calendars"
+        case .account: "Account & sync"
+        case .ticktick: "Import from TickTick"
+        case .smartLists: "Lists & smart lists"
+        case .notifications: "Reminders"
+        case .calendars: "Calendar"
         case .dateTime: "Date & Time"
-        case .appearance: "Appearance"
-        case .hotkeys: "Hotkeys"
+        case .appearance: "Look"
+        case .hotkeys: "Keyboard shortcuts"
+        case .habits: "Habits"
         case .updates: "Updates"
         case .about: "About"
+        }
+    }
+
+    /// One line at the top of the pane: what it is for.
+    var summary: String {
+        switch self {
+        case .general, .dateTime: "The app itself: starting up, sounds, dates."
+        case .notifications: "When ZenTask notifies you, and what a new task gets by default."
+        case .calendars: "Calendars shown next to your tasks, and how the calendar opens."
+        case .habits: "How habits show up and remind you."
+        case .smartLists: "What the Lists tab shows, and how new tasks are read."
+        case .appearance: "Light or dark, colours, and which tools sit in the rail."
+        case .hotkeys: "Keys that work everywhere on this Mac, and inside ZenTask."
+        case .account: "Your ZenTask server keeps the Mac and the phone in step."
+        case .ticktick: "Copy your TickTick tasks and habits into ZenTask."
+        case .updates, .about: ""
         }
     }
 
@@ -31,13 +49,14 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         case .general: "gearshape"
         case .account: "person.crop.circle"
-        case .ticktick: "arrow.down.circle"
-        case .smartLists: "line.3.horizontal.decrease.circle"
-        case .notifications: "bell.badge"
+        case .ticktick: "square.and.arrow.down"
+        case .smartLists: "list.bullet"
+        case .notifications: "bell"
         case .calendars: "calendar"
         case .dateTime: "clock"
         case .appearance: "paintpalette"
         case .hotkeys: "command"
+        case .habits: "checkmark.circle"
         case .updates: "arrow.down.circle"
         case .about: "info.circle"
         }
@@ -45,9 +64,27 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     static let storageKey = "settings.pane"
 
-    /// ZenTask's own pages, in sidebar order.
-    static let own: [SettingsPane] = [.general, .account, .ticktick, .smartLists, .notifications, .calendars,
-                                      .dateTime, .appearance, .hotkeys]
+    /// ZenTask's own pages, in sidebar order (Date & Time is part of General now).
+    static let own: [SettingsPane] = [.general, .notifications, .calendars, .habits, .smartLists, .appearance, .hotkeys,
+                                      .account, .ticktick]
+}
+
+/// A pane's one-line description above its form.
+private struct PaneSummary: ViewModifier {
+    let pane: SettingsPane
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .top, spacing: 0) {
+            if !pane.summary.isEmpty {
+                Text(pane.summary)
+                    .font(.callout)
+                    .foregroundStyle(Palette.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Theme.Space.xl)
+                    .padding(.top, Theme.Space.l)
+            }
+        }
+    }
 }
 
 /// Settings window (⌘,): app-shell's SettingsShell — ZenTask's panes, then the shared Updates and About —
@@ -57,11 +94,15 @@ struct SettingsView: View {
     @AppStorage(SettingsPane.storageKey) private var paneId = SettingsPane.general.rawValue
 
     var body: some View {
+        shell.onAppear { if paneId == SettingsPane.dateTime.rawValue { paneId = SettingsPane.general.rawValue } }
+    }
+
+    private var shell: some View {
         SettingsShell(
             app: .zenTask,
             updater: .shared,
             panes: SettingsPane.own.map { pane in
-                SettingsKit.SettingsPane(id: pane.rawValue, title: pane.title, systemImage: pane.symbol) { content(pane) }
+                SettingsKit.SettingsPane(id: pane.rawValue, title: pane.title, systemImage: pane.symbol) { content(pane).modifier(PaneSummary(pane: pane)) }
             },
             selection: $paneId,
             style: style
@@ -93,7 +134,8 @@ struct SettingsView: View {
         case .smartLists: SmartListSettings()
         case .notifications: NotificationSettings()
         case .calendars: CalendarSettings()
-        case .dateTime: DateTimeSettings()
+        case .dateTime: GeneralSettings()
+        case .habits: HabitSettings()
         case .appearance: AppearanceSettings()
         case .hotkeys: HotkeySettings()
         case .updates, .about: EmptyView() // drawn by SettingsShell
@@ -257,6 +299,7 @@ struct ProblemLabel: View {
 /// Settings → Smart lists: which built-in lists the sidebar shows (as TickTick's Smart List settings).
 struct SmartListSettings: View {
     @Environment(AppModel.self) private var app
+    @AppStorage("quickadd.dates") private var recogniseDates = true
     @State private var modes: [SmartList: String] = [:]
 
     var body: some View {
@@ -268,7 +311,7 @@ struct SmartListSettings: View {
                         modes[list] = mode
                     })) {
                         Text("Show").tag("show")
-                        Text("Show if not empty").tag("nonempty")
+                        Text("If not empty").tag("nonempty")
                         Text("Hide").tag("hide")
                     } label: {
                         Label(TasksModel.title(list), systemImage: TasksModel.symbol(list))
@@ -278,6 +321,13 @@ struct SmartListSettings: View {
                 Text("Smart lists")
             } footer: {
                 Text("Your own smart lists are made with the + next to Smart lists in the sidebar. These choices sync to all your devices")
+            }
+            Section {
+                Toggle("Understand dates while typing", isOn: $recogniseDates)
+            } header: {
+                Text("New tasks")
+            } footer: {
+                Text("\"tomorrow 9am\" or \"mai 9h\" becomes the task's date. Off: date words stay in the title. #tag, !priority and ~list always work")
             }
         }
         .formStyle(.grouped)

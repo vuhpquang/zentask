@@ -87,7 +87,7 @@ private struct MatrixRow: View {
             if !row.projectName.isEmpty { Text(row.projectName).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             if let day = tasks.day(of: row.task) {
                 Text(DateText.short(day: day, task: row.task)).font(.caption)
-                    .foregroundStyle(row.overdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(row.overdue ? AnyShapeStyle(Palette.overdue) : AnyShapeStyle(.secondary))
             }
         }
         .padding(.vertical, Theme.Space.s)

@@ -99,7 +99,7 @@ private struct MenuBarRow: View {
                     if let day = tasks.day(of: row.task), !row.task.isAllDay || row.overdue {
                         Text(DateText.short(day: day, task: row.task))
                             .font(.caption)
-                            .foregroundStyle(row.overdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                            .foregroundStyle(row.overdue ? AnyShapeStyle(Palette.overdue) : AnyShapeStyle(.secondary))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

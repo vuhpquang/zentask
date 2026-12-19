@@ -85,7 +85,7 @@ struct TaskListView: View {
                             GroupHeaderRow(
                                 title: section.title, count: section.rows.count, collapsed: folded,
                                 trailing: section.key == "date:Overdue" && !isReadOnlyList
-                                    ? ("Move to today", "arrow.uturn.forward", { tasks.moveOverdueToToday() }) : nil
+                                    ? ("Move all to today", "calendar.badge.clock", { tasks.moveOverdueToToday() }) : nil
                             ) { tasks.toggleCollapsed(section, in: scope) }
                                 .dropDestination(for: String.self) { ids, _ in tasks.drop(ids, intoColumn: section.columnId) }
                                 .contextMenu {
@@ -245,7 +245,7 @@ struct TaskRowView: View {
             if let day = tasks.day(of: task) {
                 Label(DateText.short(day: day, task: task), systemImage: "calendar")
                     .labelStyle(.titleAndIcon)
-                    .foregroundStyle(row?.overdue == true ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(row?.overdue == true ? AnyShapeStyle(Palette.overdue) : AnyShapeStyle(.secondary))
             }
             if task.repeatRule != nil {
                 Image(systemName: "repeat").foregroundStyle(.secondary)

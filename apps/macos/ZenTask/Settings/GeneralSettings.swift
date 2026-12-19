@@ -1,13 +1,15 @@
 import ServiceManagement
 import SwiftUI
 
-/// Settings → General: launch at login, completion sound, quick-add date recognition, which areas show.
+/// Settings → General: starting up, sounds, dates and weeks, Plan my day, CalSlide.
 struct GeneralSettings: View {
+    @Environment(CalendarModel.self) private var cal
     @AppStorage("sound.complete") private var sound = "Pop"
-    @AppStorage("quickadd.dates") private var recogniseDates = true
     @AppStorage(TasksModel.planDayAutoKey) private var planDayAuto = true
     @AppStorage(Theme.MenuBar.showKey) private var showMenuBar = true
     @AppStorage(CalSlideFeed.settingKey) private var shareWithCalSlide = true
+    @AppStorage("calendar.weekStart") private var weekStart = 2
+    @AppStorage("calendar.weekNumbers") private var weekNumbers = false
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
 
@@ -18,35 +20,38 @@ struct GeneralSettings: View {
             Section {
                 Toggle("Open ZenTask when you log in", isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
                 Toggle("Show Today in the menu bar", isOn: $showMenuBar)
-                if let loginError { Text(loginError).font(.caption).foregroundStyle(.red) }
-                Picker("Sound when completing a task", selection: $sound) {
+                if let loginError { Text(loginError).font(.caption).foregroundStyle(Palette.overdue) }
+                Picker("Sound when you complete a task", selection: $sound) {
                     ForEach(Self.sounds, id: \.self) { Text($0.isEmpty ? "None" : $0).tag($0) }
                 }
                 .onChange(of: sound) { _, s in if !s.isEmpty { NSSound(named: NSSound.Name(s))?.play() } }
             }
+            Section("Dates and weeks") {
+                Picker("Start the week on", selection: $weekStart) {
+                    Text("Monday").tag(2)
+                    Text("Sunday").tag(1)
+                    Text("Saturday").tag(7)
+                }
+                .onChange(of: weekStart) { _, _ in cal.calendar = CalendarModel.mondayFirst(); _Concurrency.Task { await cal.reload() } }
+                Toggle("Show week numbers", isOn: $weekNumbers)
+                Toggle("Show Vietnamese lunar dates", isOn: Binding(get: { cal.viewOptions.showLunar }, set: { cal.setViewOptions(cal.viewOptions.with(showLunar: $0)) }))
+            }
             Section {
-                Toggle("Recognise dates while typing a task", isOn: $recogniseDates)
+                Toggle("Offer \"Plan my day\"", isOn: $planDayAuto)
+            } header: {
+                Text("Each morning")
             } footer: {
-                Text("\"tomorrow 9am\" becomes the task's date. Off: date words stay in the title. #tags, !priority and ~list always work.")
+                Text("The first time you open Today each day, pick overdue and upcoming tasks to do today.")
                     .foregroundStyle(.secondary)
             }
             Section {
-                Toggle("Offer \"Plan my day\" each morning", isOn: $planDayAuto)
-            } footer: {
-                Text("The first time you open Today each day, pick overdue and upcoming tasks to do today. Also in Today's … menu.")
-                    .foregroundStyle(.secondary)
-            }
-            Section {
-                Toggle("Share tasks with CalSlide on this Mac", isOn: $shareWithCalSlide)
+                Toggle("Share tasks with CalSlide", isOn: $shareWithCalSlide)
                     .onChange(of: shareWithCalSlide) { _, _ in CalSlideFeed.settingChanged() }
+            } header: {
+                Text("Other apps on this Mac")
             } footer: {
                 Text("The file stays on this Mac.")
                     .foregroundStyle(.secondary)
-            }
-            Section("Show in the sidebar rail") {
-                ForEach(RailTab.allCases.filter { $0.canHide }, id: \.self) { tab in
-                    FeatureToggle(tab: tab)
-                }
             }
         }
         .formStyle(.grouped)
@@ -63,7 +68,7 @@ struct GeneralSettings: View {
     }
 }
 
-private struct FeatureToggle: View {
+struct FeatureToggle: View {
     let tab: RailTab
     @AppStorage private var shown: Bool
 
@@ -77,24 +82,30 @@ private struct FeatureToggle: View {
     }
 }
 
-/// Settings → Date & Time: first day of the week, week numbers, lunar dates.
-struct DateTimeSettings: View {
+/// Settings → Habits: where habits show and the reminder time a new habit starts with.
+struct HabitSettings: View {
     @Environment(CalendarModel.self) private var cal
-    @AppStorage("calendar.weekStart") private var weekStart = 2
-    @AppStorage("calendar.weekNumbers") private var weekNumbers = false
+    @AppStorage(Theme.Today.showHabitsKey) private var showOnToday = true
+    @AppStorage(HabitDraft.defaultReminderKey) private var defaultReminder = ""
 
     var body: some View {
         Form {
-            Picker("Start the week on", selection: $weekStart) {
-                Text("Monday").tag(2)
-                Text("Sunday").tag(1)
-                Text("Saturday").tag(7)
+            Section {
+                Toggle("Show habits at the top of Today", isOn: $showOnToday)
+                Toggle("Show habits on the calendar", isOn: Binding(get: { cal.viewOptions.showHabits }, set: { cal.setViewOptions(cal.viewOptions.with(showHabits: $0)) }))
             }
-            .onChange(of: weekStart) { _, _ in cal.calendar = CalendarModel.mondayFirst(); _Concurrency.Task { await cal.reload() } }
-            Toggle("Show week numbers", isOn: $weekNumbers)
-            Toggle("Show Vietnamese lunar dates", isOn: Binding(get: { cal.viewOptions.showLunar }, set: { cal.setViewOptions(cal.viewOptions.with(showLunar: $0)) }))
+            Section {
+                Picker("Reminder time for new habits", selection: $defaultReminder) {
+                    Text("None").tag("")
+                    ForEach(Array(stride(from: 6, through: 23, by: 1)), id: \.self) { h in
+                        Text(String(format: "%02d:00", h)).tag(String(format: "%02d:00", h))
+                    }
+                }
+            } footer: {
+                Text("A new habit starts with this reminder; change it on the habit any time. Archived habits keep their history at the bottom of Habits.")
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
     }
 }
-

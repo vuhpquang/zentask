@@ -51,71 +51,101 @@ struct HabitsView: View {
 
 private struct HabitBoardPane: View {
     @Environment(HabitsModel.self) private var habits
-    @AppStorage("habits.grid") private var grid = true
+    /// Cards (the old look) or rows (the default since the revamp).
+    @AppStorage("habits.cards") private var grid = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s) {
-                Text("Habits").font(.title2.weight(.bold))
-                Spacer()
-                Button { grid.toggle() } label: {
-                    Image(systemName: grid ? "list.bullet" : "square.grid.2x2").font(.title3)
-                        .frame(width: Theme.Habits.headerButton, height: Theme.Habits.headerButton)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: Theme.Card.sectionGap) {
+                AreaHeader(title: "Habits", subtitle: subtitle) {
+                    IconButton(symbol: grid ? "list.bullet" : "square.grid.2x2", help: grid ? "Show as rows" : "Show as cards") { grid.toggle() }
+                    AddButton(help: "New habit") { habits.sheet = .new }
                 }
-                .buttonStyle(.borderless)
-                .help(grid ? "Show as a list" : "Show as cards")
-                Button { habits.sheet = .new } label: {
-                    Image(systemName: "plus").font(.title3).frame(width: Theme.Habits.headerButton, height: Theme.Habits.headerButton)
-                }
-                .buttonStyle(.borderless)
-                .help("New habit")
-            }
-            .padding(.horizontal, Theme.Space.l)
-            .padding(.top, Theme.Space.m)
-            WeekRings()
-                .padding(.horizontal, Theme.Space.l)
-                .padding(.vertical, Theme.Space.m)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: Theme.Space.s) {
-                    ForEach(habits.groups, id: \.key) { group in
-                        if let title = group.title {
-                            GroupHeaderRow(title: title, count: group.rows.count, collapsed: habits.isFolded(group.key)) {
-                                habits.toggleFold(group.key)
+                ForEach(habits.groups, id: \.key) { group in
+                    VStack(alignment: .leading, spacing: Theme.Card.captionGap) {
+                        Button { habits.toggleFold(group.key) } label: {
+                            CardCaption(text: group.title ?? "Habits") {
+                                if habits.isFolded(group.key) {
+                                    Text("\(group.rows.count)").font(.caption).foregroundStyle(Palette.secondaryText)
+                                } else if !grid {
+                                    DayInitials()
+                                }
                             }
-                            .padding(.horizontal, Theme.Space.s)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .help(habits.isFolded(group.key) ? "Show" : "Hide")
                         if !habits.isFolded(group.key) {
                             if grid {
                                 LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.Habits.cardMin), spacing: Theme.Space.m)], spacing: Theme.Space.m) {
                                     ForEach(group.rows, id: \.habit.id) { HabitCard(row: $0) }
                                 }
                             } else {
-                                ForEach(group.rows, id: \.habit.id) { HabitRowView(row: $0) }
+                                CardBox(padding: 0) {
+                                    ForEach(group.rows, id: \.habit.id) { HabitRowView(row: $0) }
+                                }
                             }
                         }
                     }
-                    if !habits.archived.isEmpty {
-                        GroupHeaderRow(title: "Archived", count: habits.archived.count, collapsed: !habits.showArchived) { habits.showArchived.toggle() }
-                            .padding(.horizontal, Theme.Space.s)
-                            .padding(.top, Theme.Space.m)
+                }
+                if !habits.archived.isEmpty {
+                    VStack(alignment: .leading, spacing: Theme.Card.captionGap) {
+                        Button { habits.showArchived.toggle() } label: {
+                            CardCaption(text: "Archived") {
+                                Image(systemName: habits.showArchived ? "chevron.down" : "chevron.right").font(.caption).foregroundStyle(Palette.secondaryText)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                         if habits.showArchived {
-                            ForEach(habits.archived, id: \.habit.id) { HabitRowView(row: $0).opacity(Theme.Opacity.archived) }
+                            CardBox(padding: 0) {
+                                ForEach(habits.archived, id: \.habit.id) { HabitRowView(row: $0).opacity(Theme.Opacity.archived) }
+                            }
                         }
                     }
                 }
-                .padding(.horizontal, Theme.Space.l)
-                .padding(.bottom, Theme.Space.l)
             }
-            .overlay {
-                if habits.rows.isEmpty {
-                    ContentUnavailableView("No habits yet", systemImage: "target", description: Text("Click + to add your first habit"))
-                }
-            }
-            .focusable()
-            .focusEffectDisabled()
-            .onKeyPress(.downArrow) { habits.moveSelection(1); return .handled }
-            .onKeyPress(.upArrow) { habits.moveSelection(-1); return .handled }
+            .padding(.horizontal, Theme.Space.xxl)
+            .padding(.top, Theme.Space.xl + Theme.Space.xs)
+            .padding(.bottom, Theme.Space.xl)
         }
+        .overlay {
+            if habits.rows.isEmpty {
+                ContentUnavailableView("No habits yet", systemImage: "checkmark.circle", description: Text("Click + to add your first habit"))
+            }
+        }
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress(.downArrow) { habits.moveSelection(1); return .handled }
+        .onKeyPress(.upArrow) { habits.moveSelection(-1); return .handled }
+    }
+
+    /// "Monday, 21 December · 1 of 3 done today".
+    private var subtitle: String {
+        let date = Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        let due = habits.rows.filter { !$0.archived && ($0.dueToday || $0.doneToday) }
+        guard !due.isEmpty else { return date }
+        return date + " · \(due.filter(\.doneToday).count) of \(due.count) done today"
+    }
+}
+
+/// The last seven days' initials above the rows' dots ("T W T F S S Today").
+private struct DayInitials: View {
+    @Environment(HabitsModel.self) private var habits
+
+    var body: some View {
+        HStack(spacing: Theme.Habits.dotSpacing) {
+            ForEach(habits.lastDays(), id: \.self) { day in
+                let isToday = habits.stamp(day) == habits.today
+                Text(isToday ? "Today" : day.formatted(.dateTime.weekday(.abbreviated)))
+                    .font(.caption2.weight(isToday ? .semibold : .regular))
+                    .foregroundStyle(isToday ? AnyShapeStyle(.tint) : AnyShapeStyle(Palette.secondaryText))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .frame(width: Theme.Habits.dot + Theme.Habits.dotGap)
+            }
+        }
+        .padding(.trailing, Theme.Card.rowPadding - Theme.Habits.dotGap / 2)
     }
 }
 
@@ -213,6 +243,7 @@ private struct HabitCard: View {
     }
 }
 
+/// A habit row: today's ring, name and its line, then the last seven days as dots.
 private struct HabitRowView: View {
     @Environment(HabitsModel.self) private var habits
     let row: HabitRow
@@ -220,39 +251,33 @@ private struct HabitRowView: View {
 
     var body: some View {
         HStack(spacing: Theme.Space.m) {
-            HabitIcon(habit: row.habit, size: Theme.Habits.rowIcon)
+            Button { habits.tap(row, on: .now) } label: { HabitRing(done: row.doneToday, size: Theme.Today.habitRing - 2) }
+                .buttonStyle(.plain)
+                .help(row.doneToday ? "Undo today's check-in" : "Check in for today")
             VStack(alignment: .leading, spacing: Theme.Space.xxs) {
-                Text(row.habit.name).font(.body.weight(.medium)).lineLimit(1)
-                HStack(spacing: Theme.Space.s) {
-                    if row.stats.currentStreak > 0 {
-                        Label { Text("\(row.stats.currentStreak) \(row.stats.unit)") } icon: { Image(systemName: "flame.fill").foregroundStyle(.orange) }
-                    }
-                    Text(row.schedule).foregroundStyle(.secondary)
-                }
-                .font(.caption)
-                .lineLimit(1)
+                Text(row.habit.name).font(.body.weight(.semibold)).lineLimit(1)
+                Text(HabitText.line(row)).font(.caption)
+                    .foregroundStyle(row.doneToday ? AnyShapeStyle(Palette.done) : AnyShapeStyle(Palette.secondaryText))
+                    .lineLimit(1)
             }
             Spacer(minLength: Theme.Space.s)
             HStack(spacing: Theme.Habits.dotSpacing) {
                 ForEach(habits.lastDays(), id: \.self) { day in
-                    DayDot(row: row, day: day)
+                    DayDot(row: row, day: day).frame(width: Theme.Habits.dot + Theme.Habits.dotGap)
                 }
             }
         }
-        .padding(.vertical, Theme.Space.s)
-        .padding(.horizontal, Theme.Space.s)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous)
-                .fill(selected ? AnyShapeStyle(HabitLook.color(row.habit).opacity(Theme.Opacity.chip)) : AnyShapeStyle(.clear))
-        )
-        .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+        .padding(.vertical, Theme.Space.s + Theme.Space.xxs)
+        .padding(.horizontal, Theme.Card.rowPadding)
+        .background(selected ? Palette.selectedRow : .clear)
+        .contentShape(Rectangle())
         .onTapGesture { habits.selection = row.habit.id }
         .contextMenu { HabitMenu(habit: row.habit) }
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     }
 }
 
-/// One day of the strip: weekday letter over a circle you can click.
+/// One day: green when done, a red ring when a daily habit was missed, an accent ring today; click to check in.
 private struct DayDot: View {
     @Environment(HabitsModel.self) private var habits
     let row: HabitRow
@@ -260,18 +285,31 @@ private struct DayDot: View {
 
     var body: some View {
         let isToday = habits.stamp(day) == habits.today
-        VStack(spacing: Theme.Space.xxs) {
-            Text(day.formatted(.dateTime.weekday(.narrow)))
-                .font(.caption2.weight(isToday ? .bold : .regular))
-                .foregroundStyle(isToday ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
-            Button { habits.tap(row, on: day) } label: {
-                CheckCircle(done: habits.isDone(row, day), progress: progress, color: HabitLook.color(row.habit), size: Theme.Habits.dot, emphasised: isToday)
+        let done = habits.isDone(row, day)
+        let missed = !done && !isToday && habits.value(row, day) == 0 && row.habit.repeatRule?.contains("FREQ=DAILY") == true
+        Button { habits.tap(row, on: day) } label: {
+            ZStack {
+                if done {
+                    Circle().fill(Palette.doneFill)
+                } else if progress > 0 {
+                    Circle().strokeBorder(Palette.border, lineWidth: Theme.Habits.ring)
+                    Circle().trim(from: 0, to: progress)
+                        .stroke(Palette.doneFill, style: StrokeStyle(lineWidth: Theme.Habits.progressRing, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .padding(Theme.Habits.ring)
+                } else {
+                    Circle().strokeBorder(isToday ? AnyShapeStyle(.tint) : missed ? AnyShapeStyle(Palette.missedRing) : AnyShapeStyle(Palette.border),
+                                          lineWidth: isToday ? Theme.Habits.ringStrong : Theme.Habits.ring)
+                }
             }
-            .buttonStyle(.plain)
-            .help(help)
-            .contextMenu {
-                if habits.value(row, day) > 0 { Button("Clear", systemImage: "xmark.circle") { habits.clear(row, on: day) } }
-            }
+            .frame(width: Theme.Habits.dot, height: Theme.Habits.dot)
+            .contentShape(Circle())
+            .animation(Motion.pop, value: done)
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .contextMenu {
+            if habits.value(row, day) > 0 { Button("Clear", systemImage: "xmark.circle") { habits.clear(row, on: day) } }
         }
     }
 
@@ -346,42 +384,51 @@ private struct HabitDetail: View {
         let color = HabitLook.color(row.habit)
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.xl) {
-                HStack(spacing: Theme.Space.l) {
-                    HabitIcon(habit: row.habit, size: Theme.Habits.heroIcon)
-                    VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                        Text(row.habit.name).font(.title.weight(.bold))
-                        Text(subtitle).font(.callout).foregroundStyle(.secondary)
-                    }
+                HStack(spacing: Theme.Space.xs) {
                     Spacer()
+                    IconButton(symbol: "pencil", help: "Edit habit") { habits.sheet = .edit(row.habit.id) }
+                    IconButton(symbol: row.habit.archivedAt == nil ? "archivebox" : "tray.and.arrow.up",
+                               help: row.habit.archivedAt == nil ? "Archive" : "Unarchive") { habits.archive(row.habit) }
                     Menu { HabitMenu(habit: row.habit) } label: {
-                        Image(systemName: "ellipsis.circle").font(.title2)
+                        Image(systemName: "ellipsis").font(.system(size: Theme.IconButton.icon)).foregroundStyle(Palette.secondaryText)
+                            .frame(width: Theme.IconButton.size, height: Theme.IconButton.size)
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.button).buttonStyle(.plain)
                     .menuIndicator(.hidden)
                     .fixedSize()
                     .help("More")
                 }
-                CheckInCard(row: row, color: color).id(row.habit.id)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.Space.m), count: 4), spacing: Theme.Space.m) {
-                    StatCard(title: "Current streak", value: "\(row.stats.currentStreak)", unit: row.stats.unit, symbol: "flame.fill", tint: .orange)
-                    StatCard(title: "Longest streak", value: "\(row.stats.longestStreak)", unit: row.stats.unit, symbol: "trophy.fill", tint: Theme.Habits.gold)
-                    StatCard(title: "Check-ins", value: "\(row.stats.totalDays)", unit: "days", symbol: "checkmark.seal.fill", tint: color)
-                    let month = habits.monthStats(row)
-                    StatCard(title: "This month", value: "\(Int((month.rate * 100).rounded()))%", unit: "\(month.done) days", symbol: "chart.bar.fill", tint: .purple)
+                .padding(.bottom, -Theme.Space.l)
+                HStack(spacing: Theme.Space.m) {
+                    if HabitLook.emoji(row.habit.icon) != nil { HabitIcon(habit: row.habit, size: Theme.Habits.rowIcon) }
+                    VStack(alignment: .leading, spacing: Theme.Space.xxs) {
+                        Text(row.habit.name).font(.title2.weight(.bold))
+                        Text(subtitle).font(.callout).foregroundStyle(Palette.secondaryText)
+                    }
                 }
+                HStack(spacing: Theme.Space.m) {
+                    StatCard(value: "\(row.stats.currentStreak)", title: "\(row.stats.unit) in a row")
+                    StatCard(value: "\(row.stats.longestStreak)", title: "best streak")
+                    StatCard(value: "\(row.stats.totalDays)", title: "days done")
+                }
+                if row.habit.type == Habit.companion.TYPE_REAL { CheckInCard(row: row, color: color).id(row.habit.id) }
                 MonthMap(row: row, color: color)
+                VStack(alignment: .leading, spacing: Theme.Space.xxs) {
+                    Button { habits.sheet = .edit(row.habit.id) } label: {
+                        DetailRowLabel(symbol: "bell", text: row.habit.reminders.isEmpty ? "No reminder" : "Remind me at " + row.habit.reminders.joined(separator: ", "),
+                                       placeholder: row.habit.reminders.isEmpty)
+                    }
+                    .buttonStyle(.plain)
+                }
                 if !row.habit.encouragement.isEmpty {
-                    Text("“\(row.habit.encouragement)”").font(.callout.italic()).foregroundStyle(.secondary)
+                    Text("“\(row.habit.encouragement)”").font(.callout.italic()).foregroundStyle(Palette.secondaryText)
                 }
             }
-            .padding(Theme.Space.xl)
+            .padding(.horizontal, Theme.Space.xl)
+            .padding(.vertical, Theme.Space.l)
             .frame(maxWidth: Theme.Detail.maxWidth)
             .frame(maxWidth: .infinity)
         }
-        .background(
-            LinearGradient(colors: [color.opacity(Theme.Habits.wash), .clear], startPoint: .top, endPoint: .center)
-                .ignoresSafeArea()
-        )
     }
 
     private var subtitle: String {
@@ -470,23 +517,19 @@ private struct CheckInCard: View {
     }
 }
 
+/// A grey stat tile: a big number over a plain label ("12 · best streak").
 private struct StatCard: View {
-    let title: String
     let value: String
-    let unit: String
-    let symbol: String
-    let tint: Color
+    let title: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.xs) {
-            Image(systemName: symbol).font(.title3).foregroundStyle(tint)
-            Text(value).font(.title.weight(.bold).monospacedDigit())
-            Text(unit).font(.caption).foregroundStyle(.secondary)
-            Text(title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: Theme.Space.xxs) {
+            Text(value).font(.title2.weight(.bold).monospacedDigit())
+            Text(title).font(.caption).foregroundStyle(Palette.secondaryText).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Theme.Detail.cardPadding)
-        .background(RoundedRectangle(cornerRadius: Theme.Detail.cardRadius, style: .continuous).fill(tint.opacity(Theme.Opacity.chipFill)))
+        .padding(Theme.Space.m)
+        .background(Palette.selectedRow.opacity(Theme.Opacity.field), in: RoundedRectangle(cornerRadius: Theme.Detail.cardRadius, style: .continuous))
     }
 }
 
@@ -504,11 +547,9 @@ private struct MonthMap: View {
             HStack {
                 Text(habits.month.formatted(.dateTime.month(.wide).year())).font(.headline)
                 Spacer()
-                Button { step(-1) } label: { Image(systemName: "chevron.left") }.help("Previous month")
-                Button("Today") { habits.month = .now }
-                Button { step(1) } label: { Image(systemName: "chevron.right") }.help("Next month")
+                IconButton(symbol: "chevron.left", help: "Previous month") { step(-1) }
+                IconButton(symbol: "chevron.right", help: "Next month") { step(1) }
             }
-            .buttonStyle(.borderless)
             HStack(spacing: 0) {
                 ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, s in
                     Text(s).font(.caption.weight(.medium)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
@@ -526,8 +567,6 @@ private struct MonthMap: View {
                 }
             }
         }
-        .padding(Theme.Detail.cardPadding)
-        .background(RoundedRectangle(cornerRadius: Theme.Detail.cardRadius, style: .continuous).fill(.background.secondary))
     }
 
     private func cell(_ day: Date) -> some View {
@@ -535,20 +574,30 @@ private struct MonthMap: View {
         let partial = !done && habits.value(row, day) > 0
         let isToday = habits.stamp(day) == habits.today
         let future = habits.isFuture(day)
+        let missed = !done && !partial && !future && !isToday && row.habit.repeatRule?.contains("FREQ=DAILY") == true
+            && habits.stamp(day) >= Self.stamp(row.habit.createdAt, habits)
+        let shape = RoundedRectangle(cornerRadius: Theme.Habits.monthRadius, style: .continuous)
         return Button { habits.tap(row, on: day) } label: {
             Text("\(habits.calendar.component(.day, from: day))")
                 .font(.callout.weight(done || isToday ? .semibold : .regular).monospacedDigit())
-                .foregroundStyle(done ? AnyShapeStyle(tone.ink) : future ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
-                .frame(width: Theme.Habits.monthDot, height: Theme.Habits.monthDot)
-                .background(Circle().fill(done ? AnyShapeStyle(tone.fillStrong) : partial ? AnyShapeStyle(color.opacity(Theme.Opacity.partial)) : AnyShapeStyle(.clear)))
-                .overlay(Circle().strokeBorder(color, lineWidth: isToday && !done ? Theme.Habits.ringStrong : 0))
-                .contentShape(Circle())
+                .foregroundStyle(done ? AnyShapeStyle(Palette.doneDayInk) : missed ? AnyShapeStyle(Palette.missedDayInk) : future ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
+                .frame(maxWidth: .infinity)
+                .frame(height: Theme.Habits.monthDot)
+                .background(shape.fill(done ? AnyShapeStyle(Palette.doneDay) : missed ? AnyShapeStyle(Palette.missedDay) : partial ? AnyShapeStyle(Palette.doneDay.opacity(Theme.Opacity.card)) : AnyShapeStyle(.clear)))
+                .overlay(shape.strokeBorder(.tint, lineWidth: isToday ? Theme.Habits.ringStrong : 0))
+                .padding(.horizontal, Theme.Space.xxs)
+                .contentShape(shape)
         }
         .buttonStyle(.plain)
         .disabled(future)
         .contextMenu {
             if habits.value(row, day) > 0 { Button("Clear", systemImage: "xmark.circle") { habits.clear(row, on: day) } }
         }
+    }
+
+    /// yyyyMMdd of the day the habit was made (missed days start there).
+    private static func stamp(_ createdAt: Int64, _ habits: HabitsModel) -> Int32 {
+        createdAt > 0 ? habits.stamp(Date(timeIntervalSince1970: Double(createdAt) / 1000)) : 0
     }
 
     private var weekdaySymbols: [String] {

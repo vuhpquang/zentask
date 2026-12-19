@@ -89,7 +89,7 @@ private struct KanbanCard: View {
             HStack(spacing: Theme.Space.s) {
                 if let day = tasks.day(of: row.task) {
                     Label(DateText.short(day: day, task: row.task), systemImage: "calendar")
-                        .foregroundStyle(row.overdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(row.overdue ? AnyShapeStyle(Palette.overdue) : AnyShapeStyle(.secondary))
                 }
                 ForEach(row.task.tags.prefix(2), id: \.self) { TagPill(name: $0, color: tasks.tagColor($0)) }
                 if row.checklistTotal > 0 { Label("\(row.checklistDone)/\(row.checklistTotal)", systemImage: "checklist").foregroundStyle(.secondary) }

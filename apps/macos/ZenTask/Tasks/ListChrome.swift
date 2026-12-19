@@ -27,6 +27,9 @@ struct ListHeader<More: View>: View {
                 HStack(spacing: Theme.Space.s) {
                     ListGlyph(item: item)
                     Text(tasks.title(of: item)).font(.title2.weight(.bold)).lineLimit(1)
+                    if tasks.count(item) > 0 {
+                        Text("\(tasks.count(item))").font(.callout.monospacedDigit()).foregroundStyle(Palette.secondaryText)
+                    }
                     Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(.secondary)
                 }
                 .contentShape(Rectangle())
@@ -67,7 +70,9 @@ struct ListGlyph: View {
             Image(systemName: TasksModel.symbol(list)).font(.title3).foregroundStyle(.tint)
         case .project(let id):
             let p = tasks.projects.first { $0.id == id }
-            Image(systemName: "list.bullet").font(.title3).foregroundStyle(Color(hex: p?.color) ?? .themeAccent)
+            RoundedRectangle(cornerRadius: Theme.Detail.swatchRadius + 1, style: .continuous)
+                .fill(Color(hex: p?.color) ?? .themeAccent)
+                .frame(width: Theme.List.glyphSwatch, height: Theme.List.glyphSwatch)
         case .tag(let name):
             Image(systemName: "number").font(.title3).foregroundStyle(Color(hex: tasks.tagColor(name)) ?? .themeAccent)
         case .custom(let id):
@@ -210,10 +215,7 @@ struct GroupHeaderRow: View {
         HStack {
             header
             if let trailing {
-                Button(trailing.title, systemImage: trailing.symbol, action: trailing.run)
-                    .buttonStyle(.borderless)
-                    .font(.callout)
-                    .help(trailing.title)
+                IconButton(symbol: trailing.symbol, help: trailing.title, tint: Color.themeAccent, action: trailing.run)
             }
         }
     }
@@ -228,8 +230,10 @@ struct GroupHeaderRow: View {
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(collapsed ? 0 : 90))
                     .frame(width: Theme.Space.m)
-                Text(title).font(.headline)
-                Text("\(count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                Text(title.uppercased() + " · \(count)")
+                    .font(.caption.weight(.semibold))
+                    .tracking(Theme.Card.captionTracking)
+                    .foregroundStyle(title == "Overdue" ? Palette.overdue : Palette.caption)
                 Spacer()
             }
             .padding(.vertical, Theme.Space.xs)

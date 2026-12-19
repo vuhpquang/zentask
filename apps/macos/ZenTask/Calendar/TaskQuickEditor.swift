@@ -125,7 +125,7 @@ struct TaskQuickEditor: View {
 
     private func dateTint(_ task: ZTask) -> AnyShapeStyle {
         guard let day = tasks.day(of: task) else { return AnyShapeStyle(.secondary) }
-        if !task.isDone, day < Calendar.current.startOfDay(for: .now) { return AnyShapeStyle(.red) }
+        if !task.isDone, day < Calendar.current.startOfDay(for: .now) { return AnyShapeStyle(Palette.overdue) }
         return AnyShapeStyle(.tint)
     }
 }

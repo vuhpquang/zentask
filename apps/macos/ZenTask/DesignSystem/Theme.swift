@@ -253,6 +253,7 @@ enum Theme {
         static let pickerRow: CGFloat = 32
         static let pickerIcon: CGFloat = 20
         static let barWidth: CGFloat = 3
+        static let glyphSwatch: CGFloat = 14
         static let foldAnimation: Animation = .snappy(duration: 0.28)
     }
 
@@ -369,10 +370,13 @@ enum Theme {
         static let amountField: CGFloat = 80
         static let addButton: CGFloat = 56
         static let monthCell: CGFloat = 44
-        static let monthDot: CGFloat = 36
+        static let monthDot: CGFloat = 34
         static let weekdayChip: CGFloat = 38
         static let sheetWidth: CGFloat = 520
         static let dotSpacing: CGFloat = 3
+        /// Extra width per day column so the initials above line up with the dots.
+        static let dotGap: CGFloat = 12
+        static let monthRadius: CGFloat = 8
         static let detailWidth: CGFloat = 460
         static let cardMin: CGFloat = 250
         static let weekRing: CGFloat = 3
@@ -400,7 +404,7 @@ enum Theme {
         static let heroIcon: CGFloat = 44
         static let summaryWidth: CGFloat = 420
         static let settingsWidth: CGFloat = 540
-        static let settingsSidebar: CGFloat = 190
+        static let settingsSidebar: CGFloat = 210
         static let settingsHeight: CGFloat = 560
         static let sidebarMin: CGFloat = 200
         static let sheetWidth: CGFloat = 380
