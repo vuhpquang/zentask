@@ -157,8 +157,18 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   drive with `adb shell input`, `adb exec-out screencap -p`). Install steps for the phone: setup-guide §7.
 - `apps/wear/` — Wear OS app (module `:wear`, same inclusion rule as `:android`; same applicationId). Standalone:
   its own `ZenTaskCore` + DB, signs in once with the server password on the watch and syncs itself (no phone
-  Data Layer). `WearZen` (state: today's open tasks + today's habits), `WearActivity` (Wear Material 3: Today list
-  with tick to complete, habit check-in, sign in/sync/sign out). Emulator: `Wear_API36` (`-port 5556`).
+  Data Layer). Deliberately tiny (owner, 2026-12-19): only **Today** and **Add task**, with big buttons for a 40 mm
+  Galaxy Watch 7 (≈192 dp round; 60–64 dp tall, full width). `WearZen` (state: today's open tasks + the lists Add task
+  offers; `addTask(title, listId, WearDay)`), `WearAdd.kt` (pure, tested in `src/test`: `WearLists.pick` = the open lists
+  whose name starts with "personal" / "work" ignoring emoji, else Inbox; `WearDay` → Today/Tomorrow filter or no date),
+  `WearActivity` (Wear Material 3 + `SwipeDismissableNavHost`: today → list → day; tapping a list launches
+  `RecognizerIntent` in vi-VN (Gboard on Wear answers it), falling back to Wear RemoteInput; day = Today | Tomorrow side
+  by side + Skip; then a `SuccessConfirmationDialog` "Added" over Today. List and day screens are fixed Columns,
+  not scrolling lists, so every button is on screen at once). Sign in shows at the bottom of Today when signed out,
+  Sign out when signed in. No habits on the watch any more. Debug seed (`.dev` only):
+  `adb shell am broadcast -n com.vuhpquang.zentask.dev/com.vuhpquang.zentask.wear.DebugSeedReceiver`.
+  Emulators: `Wear_API36` (large round, `-port 5556`), `Wear_Small_API36` (small round 384 px @320 = 192 dp, like the
+  40 mm watch; `hw.lcd.circular=true`, `-port 5558`).
 - In-app updates (every platform must have one, owner's rule 2026-11-09; not the watch yet): shared
   `update/AppUpdates.kt` parses the latest GitHub release and names each platform's asset. Mac:
   the shared **app-shell** kit (`Vendor/app-shell`, a git submodule pinned by commit, xcodegen `packages: AppShell`;

@@ -5,7 +5,6 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import com.vuhpquang.zentask.ZenTaskCore
-import com.vuhpquang.zentask.habits.HabitRow
 import com.vuhpquang.zentask.model.Task
 import com.vuhpquang.zentask.store.AndroidPlatform
 import com.vuhpquang.zentask.tasks.SmartList
@@ -35,8 +34,8 @@ class WearApplication : Application() {
     }
 }
 
-/** What the watch shows: today's open tasks and today's habits. */
-data class WearToday(val tasks: List<Task>, val habits: List<HabitRow>)
+/** What the watch shows: today's open tasks, and the lists Add task offers. */
+data class WearToday(val tasks: List<Task>, val lists: List<WearList>)
 
 /**
  * The watch app's state. It is a full ZenTask device of its own: the shared core with its own database,
@@ -77,13 +76,16 @@ class WearZen(context: Context) {
         val index = core.loadIndex()
         val filter = TaskFilter.Smart(SmartList.TODAY)
         val tasks = core.sections(index, filter, core.viewOptions(filter)).filter { !it.isCompleted }.flatMap { s -> s.rows.map { it.task } }
-        val habits = core.habitRows().filter { !it.archived && (it.dueToday || it.doneToday) }
-        return WearToday(tasks, habits)
+        return WearToday(tasks, WearLists.pick(index.projects))
     }
 
     fun complete(taskId: String) = core.actions.complete(taskId)
 
-    fun checkIn(habitId: String) = core.habitCheckIn(habitId, core.todayStamp())
+    /** A new task in [listId], due [day] (all-day, with the default reminders), or undated. */
+    fun addTask(title: String, listId: String, day: WearDay) {
+        if (title.isBlank()) return
+        core.actions.create(title, day.filter, projectId = listId)
+    }
 
     suspend fun signIn(password: String): String? = try {
         val token = core.login(password, deviceName())

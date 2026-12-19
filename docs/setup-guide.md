@@ -491,7 +491,10 @@ App tự kiểm tra lúc mở và mỗi 6 giờ. Bản 0.9.0 cũng chưa có nú
 ## 8. Cài ZenTask lên Galaxy Watch (Wear OS 5 trở lên)
 
 App trên đồng hồ chạy độc lập: tự sync với server, không cần app trên điện thoại đang mở.
-Nó hiện task hôm nay (bấm ô để hoàn thành) và habit hôm nay (bấm để check-in).
+Chỉ có hai việc, nút to cho đồng hồ nhỏ (40 mm):
+- **Today**: task hôm nay, bấm ô để hoàn thành.
+- **Add task**: chọn list (Personal / Works) → nói tên task (tiếng Việt) → chọn Today / Tomorrow / Skip (không ngày) → "Added".
+  Không có máy nhận giọng nói thì đồng hồ mở màn nhập của Wear (giọng nói / bàn phím).
 
 ### 8.1 Lấy file APK
 

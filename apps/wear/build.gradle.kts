@@ -43,6 +43,9 @@ dependencies {
     implementation(libs.compose.material.icons)
     implementation(libs.wear.compose.material3)
     implementation(libs.wear.compose.foundation)
+    implementation(libs.wear.compose.navigation)
+    implementation(libs.wear.input)
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.runtime.compose)
+    testImplementation(kotlin("test-junit"))
 }
