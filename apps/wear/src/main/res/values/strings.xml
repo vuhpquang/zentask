@@ -2,5 +2,7 @@
 <resources>
     <string name="app_name">ZenTask</string>
     <string name="tile_today">ZenTask Today</string>
+    <string name="tile_quick_add">ZenTask Quick add</string>
+    <string name="tile_progress">ZenTask Progress</string>
     <string name="complication_today">Tasks left today</string>
 </resources>

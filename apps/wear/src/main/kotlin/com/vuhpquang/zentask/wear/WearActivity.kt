@@ -83,13 +83,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 class WearActivity : ComponentActivity() {
-    /** Set by the tile and the complication: open straight on the list picker. */
-    private val openAdd = MutableStateFlow(false)
+    /** Set by the tiles and the complication: open straight on the list picker, or on voice input for one list. */
+    private val openAdd = MutableStateFlow<AddRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val zen = (application as WearApplication).zen
-        openAdd.value = intent?.getBooleanExtra(EXTRA_ADD, false) == true
+        openAdd.value = intent?.let(::addRequest)
         setContent {
             // ZenTask's dark accent; watch faces are always dark.
             MaterialTheme(colorScheme = ColorScheme(primary = Accent, onPrimary = OnAccent)) {
@@ -100,7 +100,7 @@ class WearActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_ADD, false)) openAdd.value = true
+        addRequest(intent)?.let { openAdd.value = it }
     }
 
     override fun onResume() {
@@ -116,10 +116,18 @@ class WearActivity : ComponentActivity() {
         (application as WearApplication).zen.flushPending()
     }
 
+    private fun addRequest(intent: Intent): AddRequest? =
+        if (intent.getBooleanExtra(EXTRA_ADD, false)) AddRequest(intent.getStringExtra(EXTRA_LIST)) else null
+
     companion object {
         const val EXTRA_ADD = "add"
+        /** With [EXTRA_ADD]: the list whose voice input opens at once (Quick add tile). */
+        const val EXTRA_LIST = "listId"
     }
 }
+
+/** Open Add task; [listId] skips the list picker and starts voice input for that list. */
+data class AddRequest(val listId: String?, val at: Long = System.nanoTime())
 
 private val Accent = Color(0xFF8B8CFF)
 private val OnAccent = Color(0xFF14143A)
@@ -137,20 +145,21 @@ private val BigButtonHeight = 64.dp
  * The tile and the complication open the list picker directly.
  */
 @Composable
-private fun WearApp(zen: WearZen, openAdd: MutableStateFlow<Boolean>) {
+private fun WearApp(zen: WearZen, openAdd: MutableStateFlow<AddRequest?>) {
     val nav = rememberSwipeDismissableNavController()
     val haptics = LocalHapticFeedback.current
     var draftList by remember { mutableStateOf<WearList?>(null) }
     var draftTitle by remember { mutableStateOf("") }
     var added by remember { mutableStateOf<WearAdded?>(null) }
     val wantsAdd by openAdd.collectAsState()
+    var autoList by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(wantsAdd) {
-        if (wantsAdd) {
-            nav.popBackStack("today", inclusive = false)
-            nav.navigate("list")
-            openAdd.value = false
-        }
+        val request = wantsAdd ?: return@LaunchedEffect
+        nav.popBackStack("today", inclusive = false)
+        autoList = request.listId
+        nav.navigate("list")
+        openAdd.value = null
     }
 
     fun showAdded(a: WearAdded) {
@@ -162,7 +171,7 @@ private fun WearApp(zen: WearZen, openAdd: MutableStateFlow<Boolean>) {
     SwipeDismissableNavHost(navController = nav, startDestination = "today") {
         composable("today") { TodayScreen(zen, onAdd = { nav.navigate("list") }) }
         composable("list") {
-            ListScreen(zen, onTitle = { list, text ->
+            ListScreen(zen, autoListId = autoList, onAutoStarted = { autoList = null }, onTitle = { list, text ->
                 draftList = list
                 val spoken = zen.addSpoken(text, list.id)
                 if (spoken != null) {
@@ -360,7 +369,7 @@ private fun AskForNotifications(zen: WearZen) {
  * voice input straight away.
  */
 @Composable
-private fun ListScreen(zen: WearZen, onTitle: (WearList, String) -> Unit) {
+private fun ListScreen(zen: WearZen, autoListId: String?, onAutoStarted: () -> Unit, onTitle: (WearList, String) -> Unit) {
     val today by zen.today.collectAsState()
     var pending by remember { mutableStateOf<WearList?>(null) }
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -372,6 +381,21 @@ private fun ListScreen(zen: WearZen, onTitle: (WearList, String) -> Unit) {
         typedTitle(result)?.let(zen::cleanTitle)?.let { onTitle(list, it) }
     }
     val lists = today?.lists.orEmpty()
+    fun speakFor(list: WearList) {
+        pending = list
+        try {
+            speech.launch(speechIntent())
+        } catch (_: ActivityNotFoundException) {
+            keyboard.launch(keyboardIntent())
+        }
+    }
+    // From the Quick add tile: go straight to voice input for that list (back = this list picker).
+    LaunchedEffect(autoListId, lists) {
+        val id = autoListId ?: return@LaunchedEffect
+        val list = lists.firstOrNull { it.id == id } ?: return@LaunchedEffect
+        onAutoStarted()
+        speakFor(list)
+    }
     val state = rememberScalingLazyListState(initialCenterItemIndex = 1)
     ScreenScaffold(scrollState = state) { padding ->
         ScalingLazyColumn(state = state, contentPadding = padding, modifier = Modifier.fillMaxWidth()) {
@@ -383,14 +407,7 @@ private fun ListScreen(zen: WearZen, onTitle: (WearList, String) -> Unit) {
                 }
                 item(key = list.id) {
                     Button(
-                        onClick = {
-                            pending = list
-                            try {
-                                speech.launch(speechIntent())
-                            } catch (_: ActivityNotFoundException) {
-                                keyboard.launch(keyboardIntent())
-                            }
-                        },
+                        onClick = { speakFor(list) },
                         colors = if (i == 0) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = if (list.pinned) 60.dp else 52.dp),
                         icon = when {

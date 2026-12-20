@@ -27,11 +27,32 @@
             </intent-filter>
         </activity>
 
-        <!-- Tile: swipe from the watch face. -->
+        <!-- Tiles: swipe from the watch face (Today, Quick add, Progress). -->
         <service
             android:name=".TodayTileService"
             android:exported="true"
             android:label="@string/tile_today"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@mipmap/ic_launcher" />
+        </service>
+
+        <service
+            android:name=".QuickAddTileService"
+            android:exported="true"
+            android:label="@string/tile_quick_add"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@mipmap/ic_launcher" />
+        </service>
+        <service
+            android:name=".ProgressTileService"
+            android:exported="true"
+            android:label="@string/tile_progress"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
                 <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />

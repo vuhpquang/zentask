@@ -54,9 +54,21 @@ class WearApplication : Application() {
 /** One task row: the task and its small second line (a time today, "2 days ago" when overdue). */
 data class WearRow(val task: Task, val label: String?)
 
-/** What the watch shows: overdue and today's open tasks, the lists Add task offers, and tasks done today. */
-data class WearToday(val overdue: List<WearRow>, val tasks: List<WearRow>, val lists: List<WearList>, val doneToday: Int) {
+/** What the watch shows: overdue and today's open tasks, the lists Add task offers, tasks done today and the streak. */
+data class WearToday(
+    val overdue: List<WearRow>,
+    val tasks: List<WearRow>,
+    val lists: List<WearList>,
+    val doneToday: Int,
+    val streak: Int = 0,
+) {
     val left: Int get() = overdue.size + tasks.size
+
+    /** Overdue first, then today's (the tiles' order). */
+    val ordered: List<WearRow> get() = overdue + tasks
+
+    /** The next thing to do: the first timed task today, else the first overdue, else the first any-time one. */
+    val next: WearRow? get() = tasks.firstOrNull { it.label != null } ?: overdue.firstOrNull() ?: tasks.firstOrNull()
 }
 
 /** A task just added from the watch, for the "Added" screen (and its Undo). */
@@ -116,6 +128,14 @@ class WearZen(private val context: Context) {
     /** Today's state now, loading it if the app process has just started (tile and complication requests). */
     suspend fun snapshot(): WearToday = today.value ?: withContext(Dispatchers.Default) { load().first }
 
+    /** Today's state read from the database right now (after a tile tick, before the debounced reload). */
+    suspend fun freshSnapshot(): WearToday = withContext(Dispatchers.Default) { load().first }.also { loaded.value = it }
+
+    /** Completes a task at once (tile taps: the tile itself is the confirmation, there's no Undo there). */
+    fun completeNow(taskId: String) {
+        if (core.task(taskId)?.status == TaskStatus.OPEN) core.actions.complete(taskId)
+    }
+
     private suspend fun load(): Pair<WearToday, List<PlannedReminder>> {
         val index = core.loadIndex()
         val zone = TimeZone.currentSystemDefault()
@@ -132,7 +152,8 @@ class WearZen(private val context: Context) {
         val todayRows = current.map { t -> WearRow(t, t.dueDate?.takeIf { !t.isAllDay }?.let { WearLabels.time(it, zone) }) }
         val doneToday = index.allTasks.count { it.status == TaskStatus.COMPLETED && (it.completedAt ?: 0) >= todayStart && !it.deleted }
         val planned = core.plannedReminders(index).filter { it.kind == PlannedReminder.KIND_TASK }
-        return WearToday(overdueRows, todayRows, WearLists.pick(index.projects), doneToday) to planned
+        val streak = runCatching { core.progress(index).streak }.getOrDefault(0)
+        return WearToday(overdueRows, todayRows, WearLists.pick(index.projects), doneToday, streak) to planned
     }
 
     /** Ticks [task]: it leaves the list now and is completed after [UNDO_MS] unless [undoDone] runs first. */
