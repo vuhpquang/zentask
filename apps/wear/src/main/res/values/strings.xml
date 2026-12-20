@@ -4,5 +4,11 @@
     <string name="tile_today">ZenTask Today</string>
     <string name="tile_quick_add">ZenTask Quick add</string>
     <string name="tile_progress">ZenTask Progress</string>
+    <string name="widget_add_task">ZenTask Add task</string>
+    <string name="widget_add_task_description">Speak a new task straight into a list</string>
+    <string name="widget_today">ZenTask Today</string>
+    <string name="widget_today_description">The next three tasks; tap a ring to tick one</string>
+    <string name="widget_next_task">ZenTask Next task</string>
+    <string name="widget_next_task_description">Your next task with a check to finish it</string>
     <string name="complication_today">Tasks left today</string>
 </resources>

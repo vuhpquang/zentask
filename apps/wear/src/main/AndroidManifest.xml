@@ -60,6 +60,42 @@
             <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@mipmap/ic_launcher" />
         </service>
 
+        <!-- Cards for the One UI 9 Watch / Wear OS 7 tile stack (Wear Widgets). Widget action only, no tile
+             fallback: One UI 8 keeps the full tiles above and doesn't list these. -->
+        <service
+            android:name=".AddTaskWidgetService"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/widget_add_task"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.glance.wear.action.BIND_WIDGET_PROVIDER" />
+            </intent-filter>
+            <meta-data android:name="androidx.glance.wear.widget.provider" android:resource="@xml/widget_add_task" />
+        </service>
+        <service
+            android:name=".TodayWidgetService"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/widget_today"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.glance.wear.action.BIND_WIDGET_PROVIDER" />
+            </intent-filter>
+            <meta-data android:name="androidx.glance.wear.widget.provider" android:resource="@xml/widget_today" />
+        </service>
+        <service
+            android:name=".NextTaskWidgetService"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/widget_next_task"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.glance.wear.action.BIND_WIDGET_PROVIDER" />
+            </intent-filter>
+            <meta-data android:name="androidx.glance.wear.widget.provider" android:resource="@xml/widget_next_task" />
+        </service>
+
         <!-- Complication: tasks left today; updated on demand when the list changes. -->
         <service
             android:name=".TodayComplicationService"
@@ -75,6 +111,7 @@
         </service>
 
         <receiver android:name=".WearReminderReceiver" android:exported="false" />
+        <receiver android:name=".WidgetTickReceiver" android:exported="false" />
         <receiver android:name=".WearUpdateInstallReceiver" android:exported="false" />
         <receiver android:name=".WearBootReceiver" android:exported="true">
             <intent-filter>

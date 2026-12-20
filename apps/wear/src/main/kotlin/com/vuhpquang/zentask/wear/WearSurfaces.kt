@@ -52,8 +52,8 @@ import com.google.common.util.concurrent.ListenableFuture
 object WearSurfaces {
     private var last: WearGlance? = null
 
-    /** Asks the system to redraw the tiles and the complication when what they show changed. */
-    fun refresh(context: Context, today: WearToday) {
+    /** Asks the system to redraw the tiles, the cards and the complication when what they show changed. */
+    fun refresh(context: Context, today: WearToday, scope: kotlinx.coroutines.CoroutineScope) {
         val glance = WearGlance.of(today)
         if (glance == last) return
         last = glance
@@ -61,6 +61,7 @@ object WearSurfaces {
             runCatching { TileService.getUpdater(context).requestUpdate(tile) }
         }
         runCatching { ComplicationDataSourceUpdateRequester.create(context, ComponentName(context, TodayComplicationService::class.java)).requestUpdateAll() }
+        WearWidgets.refresh(context, scope)
     }
 
     /** Opens the app straight on the list picker (Add task). */

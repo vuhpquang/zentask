@@ -53,10 +53,14 @@ $ADB -s <IP>:<cổng kết nối> install -r ~/Downloads/ZenTask-Wear-0.1.0.apk
    (xem/thu hồi trong app Mac như bước 6.4 của `setup-guide.md`).
 3. Xong thì tắt **Gỡ lỗi ADB** cho đỡ tốn pin, và bật lại Bluetooth nếu đã tắt ở bước 2.
 
-## 5. Tile và complication (không bắt buộc)
+## 5. Tile, thẻ và complication (không bắt buộc)
 
-- **Tile**: ở mặt đồng hồ vuốt sang trái tới cuối danh sách tile → **+ Thêm** → chọn **ZenTask Today**.
-  Tile hiện số task còn lại hôm nay, 2 task kế tiếp và nút **+ Add** to ở dưới cùng.
+- **Tile (One UI Watch 8)**: ở mặt đồng hồ vuốt sang trái tới cuối danh sách tile → **+ Thêm** → chọn một hay nhiều:
+  - **ZenTask Today**: 2 task kế tiếp (vòng đỏ = trễ hạn). **Chạm một dòng là tick xong ngay trên tile**; nút + mở Add task.
+  - **ZenTask Quick add**: 4 vòng tròn Personal, Works, list kế tiếp, More. Chạm một list là nói tên task ngay.
+  - **ZenTask Progress**: vòng tiến độ task hôm nay, chuỗi ngày (streak), task kế tiếp, nút + Add.
+- **Thẻ (One UI Watch 9 trở lên)**: trong chồng thẻ, thêm **ZenTask Add task** (thẻ nhỏ), **ZenTask Today** (thẻ lớn,
+  chạm vòng tròn để tick), **ZenTask Next task** (thẻ nhỏ, nút ✓). One UI 8 không hiện các thẻ này, chỉ hiện tile ở trên.
 - **Complication**: chạm giữ mặt đồng hồ → **Tùy chỉnh** → chọn một ô complication → **ZenTask → Tasks left today**.
   Số ở giữa là task còn lại; vòng tròn đầy dần khi tick. Chạm vào là mở Add task.
 

@@ -115,7 +115,7 @@ class WearZen(private val context: Context) {
                     val (t, planned) = withContext(Dispatchers.Default) { load() }
                     loaded.value = t
                     withContext(Dispatchers.Default) { reminders.sync(planned) }
-                    WearSurfaces.refresh(context, t)
+                    WearSurfaces.refresh(context, t, scope)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

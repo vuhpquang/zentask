@@ -187,16 +187,30 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
     to be that version (`--es pretend ''` clears it).
   - `WearReminders` (trimmed `Reminders`): task reminders only (`plannedReminders` kind task), exact alarms, Done /
     Snooze 15 min / 1 hour, `WearBootReceiver` re-arms; phone notification bridging off (`BridgingManager`).
-  - `WearSurfaces.kt`: `TodayTileService` (protolayout-material3: count, next two, `textEdgeButton` "+ Add") and
-    `TodayComplicationService` (RANGED_VALUE done/total with the count as text, SHORT_TEXT); both redrawn from
-    `WearSurfaces.refresh` when `WearGlance` changes.
+  - Tiles (`WearSurfaces.kt`, ProtoLayout material3, full round: what One UI Watch 8 shows for third-party apps):
+    `TodayTileService` (two 44 dp rows, overdue first; a row tap is a `LoadAction` whose id `TileClicks.done(task, drawnAt)`
+    completes the task in the next `onTileRequest`, `handled` stops a repeat), `QuickAddTileService` (2×2 circles: first
+    three `WearLists.pick` lists + More; a list opens `WearActivity` with `EXTRA_ADD` + `EXTRA_LIST` = voice input at
+    once), `ProgressTileService` (`circularProgressIndicator` ring of done/total, streak from `core.progress`, next task).
+    Each primaryLayout is wrapped in a box (`TileKit.bare`) so the system doesn't add the app icon above the title (no
+    room on 40 mm). Icons are tinted vector resources (`ic_tile_*`, resources version `TileKit.RES_VERSION`). Pure model:
+    `WearTileModel.kt` (`WearGlance`, `TileClicks`, tested). `TodayComplicationService` (RANGED_VALUE done/total with the
+    count as text, SHORT_TEXT). All redrawn from `WearSurfaces.refresh` when `WearGlance` changes.
+  - Cards for One UI 9 Watch / Wear OS 7 (`WearWidgets.kt`, Wear Widgets = `androidx.glance.wear` + Remote Compose,
+    **alpha**): `AddTaskWidget` (SMALL: mic opens the app, Speak chip → list picker), `TodayWidget` (LARGE: three rows,
+    a row tap broadcasts to `WidgetTickReceiver` → `completeNow`), `NextTaskWidget` (SMALL: next task + check). Services
+    declare only `BIND_WIDGET_PROVIDER` (`res/xml/widget_*.xml`, previews in `drawable-nodpi` cropped from emulator
+    renders), so Wear OS 6 / One UI 8 doesn't list them and keeps the full tiles. Pushed with `triggerUpdateAll` from
+    `WearWidgets.refresh` (one at a time, errors logged). Kotlin opt-in `ExperimentalRemoteCreationComposeApi` in
+    `build.gradle.kts`. Emulator `Wear7_Small` (API 37, `-port 5560`): `add-tile --ecn component <pkg>/…WidgetService
+    --ei type 1` (LARGE) / `2` (SMALL). The AOSP emulator shows each card on its own page; Samsung stacks them.
   - Debug seed (`.dev`): `adb shell am broadcast -n com.vuhpquang.zentask.dev/com.vuhpquang.zentask.wear.DebugSeedReceiver`
     (lists + tasks incl. overdue/timed; `--es remind "Title"` = task due in 70 s with an on-time reminder).
     Tile/complication on the emulator: `am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation add-tile
     --ecn component <pkg>/com.vuhpquang.zentask.wear.TodayTileService` (then `DEBUG_SYSUI … show-tile --ei index 0`);
     `set-watchface` to `…rwf/…analogarc.AnalogArcWatchFaceService` then `set-complication … --ei slot 0 --ei type 5`.
   - Emulators: `Wear_API36` (large round, `-port 5556`), `Wear_Small_API36` (small round 384 px @320 = 192 dp, like the
-    40 mm watch; `hw.lcd.circular=true`, `-port 5558`).
+    40 mm watch; `hw.lcd.circular=true`, `-port 5558`), `Wear7_Small` (same size, Wear OS 7 / API 37, `-port 5560`).
 - In-app updates (every platform must have one, owner's rule 2026-11-09; the watch has one since Wear 0.1.0): shared
   `update/AppUpdates.kt` parses the latest GitHub release and names each platform's asset. Mac:
   the shared **app-shell** kit (`Vendor/app-shell`, a git submodule pinned by commit, xcodegen `packages: AppShell`;

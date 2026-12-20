@@ -37,7 +37,10 @@ android {
     }
 }
 
-kotlin { jvmToolchain(17) }
+kotlin {
+    jvmToolchain(17)
+    compilerOptions { freeCompilerArgs.add("-opt-in=androidx.compose.remote.creation.compose.ExperimentalRemoteCreationComposeApi") }
+}
 
 dependencies {
     implementation(project(":shared"))
@@ -55,6 +58,12 @@ dependencies {
     implementation(libs.wear.complications.source)
     implementation(libs.wear.phone.interactions)
     implementation(libs.concurrent.futures)
+    // Wear Widgets (Glance + Remote Compose, alpha): ZenTask's cards in the One UI 9 Watch / Wear OS 7 tile stack.
+    implementation(libs.glance.wear)
+    implementation(libs.glance.wear.core)
+    implementation(libs.remote.creation.compose)
+    implementation(libs.remote.core)
+    implementation(libs.wear.remote.material3)
     implementation(libs.androidx.core.ktx)
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.runtime.compose)

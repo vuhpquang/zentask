@@ -11,6 +11,7 @@ data class WearGlance(
     val quickLists: List<WearList>,
     val nextTitle: String?,
     val nextLabel: String?,
+    val nextTaskId: String? = null,
 ) {
     data class GlanceRow(val taskId: String, val title: String, val label: String?, val overdue: Boolean)
 
@@ -36,6 +37,7 @@ data class WearGlance(
                 quickLists = t.lists.take(QUICK_LISTS),
                 nextTitle = next?.task?.title?.ifBlank { "Untitled" },
                 nextLabel = next?.let { r -> if (r.task.id in overdueIds) "Overdue" else r.label?.let { "Next · $it" } ?: "Next" },
+                nextTaskId = next?.task?.id,
             )
         }
     }

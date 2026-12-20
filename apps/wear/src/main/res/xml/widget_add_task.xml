@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wearwidget-provider
+    description="@string/widget_add_task_description"
+    icon="@mipmap/ic_launcher"
+    label="@string/widget_add_task"
+    preferredType="SMALL">
+    <container type="SMALL" previewImage="@drawable/widget_add_task_preview" />
+</wearwidget-provider>
