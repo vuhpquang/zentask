@@ -413,7 +413,7 @@ fun SettingsScreen(app: ZenApp, close: () -> Unit) {
                     Caption("Dark colours", modifier = Modifier.padding(top = 10.dp))
                     PaletteGrid(ThemePalettes.dark, darkId) { app.setThemeDark(it) }
                 }
-                "about" -> { UpdatesSection(app.updater); AboutSection(app.updater.currentVersion) }
+                "about" -> { UpdatesSection(app.updater); UsageDataSection(); AboutSection(app.updater.currentVersion) }
                 else -> {
                     CardBox {
                         SettingsRow(Icons.Filled.Refresh, MaterialTheme.colorScheme.primary, if (signedIn) "Signed in" else "Not signed in",
@@ -569,6 +569,21 @@ private fun UpdatesSection(updater: com.vuhpquang.zentask.android.AppUpdater) {
             OutlinedButton(onClick = { scope.launch { updater.check() } }) { Text("Check for updates") }
         }
     }
+}
+
+/** Settings → About & updates → Privacy: the Pulse switch (on by default; off deletes what is queued). */
+@Composable
+private fun UsageDataSection() {
+    var on by remember { mutableStateOf(com.vuhpquang.zentask.android.Telemetry.isEnabled) }
+    Text("Privacy", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+    CardBox {
+        CardRow {
+            Text("Share anonymous usage data", Modifier.weight(1f))
+            Switch(checked = on, onCheckedChange = { on = it; com.vuhpquang.zentask.android.Telemetry.setEnabled(it) })
+        }
+    }
+    Text("Sends app launches, updates and the features you use to pulse.vuhpquang.com. No names, tasks or content, and no IP address is stored.",
+        style = MaterialTheme.typography.bodySmall, color = Zen.secondary, modifier = Modifier.padding(horizontal = 4.dp))
 }
 
 fun syncText(status: SyncStatus): String = when (status) {

@@ -83,6 +83,7 @@ class AppUpdater(private val context: Context) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Update check failed", e)
+            Telemetry.track("update_failed", mapOf("reason" to "check_failed"))
             State.Failed("Couldn't check for updates. Check the connection and try again.")
         }
     }
@@ -113,6 +114,7 @@ class AppUpdater(private val context: Context) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Update install failed", e)
+            Telemetry.track("update_failed", mapOf("reason" to "download_failed", "to" to update.version))
             _state.value = State.Failed("The update didn't download. Try again.")
         }
     }
@@ -125,6 +127,9 @@ class AppUpdater(private val context: Context) {
     private var pending: AvailableUpdate? = null
 
     internal fun installerResult(status: Int, message: String?) {
+        updateFailureReason(status)?.let { reason ->
+            Telemetry.track("update_failed", buildMap { put("reason", reason); pending?.let { put("to", it.version) } })
+        }
         _state.value = when (status) {
             PackageInstaller.STATUS_SUCCESS -> State.UpToDate
             PackageInstaller.STATUS_FAILURE_ABORTED -> pending?.let { State.Available(it) } ?: State.Idle
@@ -207,6 +212,14 @@ class AppUpdater(private val context: Context) {
         private const val KEY_LAST_CHECK = "lastCheck"
         private const val CHECK_EVERY = 6 * 60 * 60 * 1000L
     }
+}
+
+/** Pulse `update_failed` reason for a PackageInstaller result; null for success and for the owner cancelling. */
+internal fun updateFailureReason(status: Int): String? = when (status) {
+    PackageInstaller.STATUS_SUCCESS, PackageInstaller.STATUS_FAILURE_ABORTED -> null
+    PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "signature_mismatch"
+    PackageInstaller.STATUS_FAILURE_STORAGE -> "no_storage"
+    else -> "install_failed"
 }
 
 /** PackageInstaller's answers: show its confirmation screen, or report the result. */

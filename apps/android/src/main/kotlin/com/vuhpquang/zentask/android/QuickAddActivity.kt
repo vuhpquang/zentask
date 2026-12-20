@@ -23,6 +23,7 @@ class QuickAddActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val zen = (application as ZenTaskApplication).zen
+        if (savedInstanceState == null) Telemetry.feature("quick_add_card")
         val projectId = intent.getStringExtra(EXTRA_PROJECT)
         val today = intent.getStringExtra(EXTRA_TODAY) != null || intent.getBooleanExtra(EXTRA_TODAY, false)
         setContent {

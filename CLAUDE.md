@@ -160,6 +160,15 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   in-app updates only install over a copy signed with the same key, so keep that file).
   `AppUpdater.kt`: in-app update (GitHub latest release → `ZenTask-X.Y.Z-android.apk` → PackageInstaller,
   `UpdateInstallReceiver` shows the system confirm); checked on resume every 6 h; Settings → Updates.
+  Usage analytics (hub rule `.claude/rules/pulse.md`): `Pulse.kt` (pure client, tested in `src/test/…/PulseClientTest.kt`:
+  validation, queue file `files/pulse-queue.json` ≤ 1000, ≤ 500 a day, batches of 100, 2xx/4xx/backoff 1 min → 6 h) +
+  `Telemetry.kt` (source `zentask-android`, prefs `zentask.pulse`: random `installId`, `lastVersion`, `enabled`; one
+  background thread; `app_launched`/`app_updated` when a process's first activity opens; sends 10 s later, hourly and when
+  the app goes to the background). `feature_opened` ids: areas `today`/`calendar`/`habits`/`lists`, pages `settings`,
+  `search`, `stats`, `progress`, `places`, `task_detail`, tools `countdown`/`focus`/`matrix`, `quick_add` (sheet),
+  `quick_add_card` (home-screen card) — ids are dashboard keys, add, never rename. `update_failed` reasons from `AppUpdater`:
+  `check_failed`, `download_failed`, `signature_mismatch`, `no_storage`, `install_failed`. Switch: Settings → About & updates
+  → Privacy. Debug builds log payloads (logcat `ZenTaskPulse`); `DebugPulseReceiver --es delivery send|log|off`.
   Build: `./gradlew :android:assembleDebug`; test on the emulator (`emulator -avd Medium_API37_1 -no-window`,
   drive with `adb shell input`, `adb exec-out screencap -p`). Install steps for the phone: setup-guide §7.
 - `apps/wear/` — Wear OS app (module `:wear`, same inclusion rule as `:android`; same applicationId). **Own version line**

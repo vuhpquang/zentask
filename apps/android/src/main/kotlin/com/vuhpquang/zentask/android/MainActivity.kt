@@ -139,6 +139,15 @@ private fun ZenTaskRoot(zen: ZenApp) {
     androidx.compose.runtime.LaunchedEffect(showFocus) {
         if (showFocus) { page = "tool:Focus"; zen.showFocus.value = false }
     }
+    // Pulse `feature_opened`: each area and page once per visit (not again on a rotation).
+    var trackedArea by rememberSaveable { mutableStateOf<String?>(null) }
+    var trackedPage by rememberSaveable { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(area) {
+        if (trackedArea != area.name) { trackedArea = area.name; Telemetry.feature(areaFeature(area.name)) }
+    }
+    androidx.compose.runtime.LaunchedEffect(page) {
+        if (page != trackedPage) { trackedPage = page; page?.let(::pageFeature)?.let(Telemetry::feature) }
+    }
     when {
         page == "settings" -> { SettingsScreen(zen) { page = null }; return }
         page == "places" -> { com.vuhpquang.zentask.android.ui.PlacesScreen(zen) { page = null }; return }

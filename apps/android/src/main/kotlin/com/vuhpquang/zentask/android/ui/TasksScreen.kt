@@ -392,7 +392,7 @@ private fun ListsHome(
                         val shape = RoundedCornerShape(16.dp)
                         Column(
                             Modifier.weight(1f).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Zen.border, shape)
-                                .clickable { if (tool == com.vuhpquang.zentask.android.Tool.Matrix) onPick(ListPick.Matrix) else openTool(tool) }
+                                .clickable { if (tool == com.vuhpquang.zentask.android.Tool.Matrix) { com.vuhpquang.zentask.android.Telemetry.feature("matrix"); onPick(ListPick.Matrix) } else openTool(tool) }
                                 .padding(vertical = 14.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -701,6 +701,7 @@ fun preview(task: Task): String? {
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun QuickAddSheet(app: ZenApp, index: TaskIndex?, pick: ListPick, close: () -> Unit) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.vuhpquang.zentask.android.Telemetry.feature("quick_add") }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var text by remember { mutableStateOf(app.quickAddText.value.also { app.quickAddText.value = "" }) }
     val focus = remember { FocusRequester() }
