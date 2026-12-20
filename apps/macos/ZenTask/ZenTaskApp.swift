@@ -1,6 +1,7 @@
 import AboutKit
 import AppShellCore
 import SwiftUI
+import TelemetryKit
 import UpdaterKit
 
 @main
@@ -14,6 +15,8 @@ struct ZenTaskApp: App {
     @State private var focus: FocusModel
 
     init() {
+        // Usage analytics first, so Settings → Updates (incl. the snapshots of it) has the Privacy switch.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil { Telemetry.startZenTask() }
         if let dir = ProcessInfo.processInfo.environment["ZENTASK_SNAPSHOT"] {
             Snapshots.render(to: URL(fileURLWithPath: dir))
             exit(0)
@@ -148,10 +151,15 @@ struct MainWindow: View {
                 .keyboardShortcut("k", modifiers: .command)
                 .hidden()
         }
-        .onChange(of: tab) { _, t in UserDefaults.standard.set(t.rawValue, forKey: RailTab.storageKey) }
+        .onChange(of: tab) { _, t in
+            UserDefaults.standard.set(t.rawValue, forKey: RailTab.storageKey)
+            Usage.opened(t.feature)
+        }
+        .onChange(of: searching) { _, open in if open { Usage.opened("search") } }
         .environment(\.openSearch) { withMotion { searching = true } }
         .environment(\.searchOpen, searching)
         .onAppear {
+            Usage.opened(tab.feature) // the area the window opens on
             IntentBridge.openArea = { tab = $0 }
             let open = openWindow
             MainWindowOpener.open = { open(id: "main") }

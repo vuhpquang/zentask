@@ -5,7 +5,7 @@ options:
     macOS: "26.0"
   createIntermediateGroups: true
 packages:
-  # Shared updater / About / Settings shell — git submodule at the repo root (git submodule update --init).
+  # Shared updater / About / Settings shell / usage analytics (TelemetryKit) — git submodule at the repo root (git submodule update --init).
   AppShell:
     path: ../../Vendor/app-shell
 settings:
@@ -38,6 +38,8 @@ targets:
         product: AboutKit
       - package: AppShell
         product: SettingsKit
+      - package: AppShell
+        product: TelemetryKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.vuhpquang.zentask

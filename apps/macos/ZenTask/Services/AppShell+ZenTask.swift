@@ -1,10 +1,12 @@
 import AboutKit
 import AppShellCore
 import SwiftUI
+import TelemetryKit
 import UpdaterKit
 
 // ZenTask's values for the shared app shell (Vendor/app-shell): who it is, where its releases are and
-// where the update setting lives (`updates.autoCheck` in UserDefaults — the key stays as it was).
+// where the update setting lives (`updates.autoCheck` in UserDefaults — the key stays as it was), and its
+// usage analytics source (Pulse, hub rule `.claude/rules/pulse.md`).
 
 extension AppIdentity {
     static let zenTask = AppIdentity(
@@ -37,5 +39,24 @@ extension WhatsNewTracker {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             WhatsNewWindow.show(app: .zenTask, version: version, tracker: shared)
         }
+    }
+}
+
+extension Telemetry {
+    /// Anonymous usage events to Pulse as `zentask-macos` (the App Depot slug Pulse allow-lists). Call once at
+    /// launch, before Settings is built: Settings → Updates shows the Privacy switch when `Telemetry.shared` is set.
+    /// DEBUG builds send nothing (`APPSHELL_TELEMETRY_LOG=1` prints the payloads instead).
+    @MainActor static func startZenTask() {
+        configure(source: "zentask-macos", identity: .zenTask)
+    }
+}
+
+/// `feature_opened {feature}` — call where the user navigates to something (a model's state change, a window or
+/// sheet being shown), never from a view body. Ids are Pulse dashboard keys shared with the Android app where the
+/// screens match: add, never rename; never user content (task titles, list names, …).
+@MainActor
+enum Usage {
+    static func opened(_ feature: String) {
+        Telemetry.shared?.track("feature_opened", ["feature": .string(feature)])
     }
 }

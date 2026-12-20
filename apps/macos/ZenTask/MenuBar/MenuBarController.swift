@@ -48,6 +48,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             popover.performClose(sender)
         } else {
             tasks?.start()
+            Usage.opened("menu_bar")
             popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
         }

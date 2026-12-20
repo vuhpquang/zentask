@@ -75,7 +75,15 @@ final class TasksModel {
     let core: ZenTaskCore
 
     var sidebar: SidebarItem = .smart(.today) { didSet { showingSummary = false; showingStats = false; recompute(); if oldValue != sidebar { selection = nil; offerDayPlan() } } }
-    var selection: String?
+    /// Opening the detail pane (none → a task) is Pulse's `task_detail`; selecting a task just created isn't.
+    var selection: String? { didSet { if oldValue == nil, selection != nil, !selectingCreated { Usage.opened("task_detail") } } }
+    @ObservationIgnored private var selectingCreated = false
+
+    private func selectCreated(_ id: String) {
+        selectingCreated = true
+        selection = id
+        selectingCreated = false
+    }
     var showCompleted = false
     /// The task a "Delete permanently" confirmation is open for.
     var confirmDelete: ZTask?
@@ -125,8 +133,8 @@ final class TasksModel {
     private(set) var options = ViewOptions(sort: "", group: "", showCompleted: false, order: "", hideCompleted: false, hideDetails: false, view: "")
 
     /// The Summary page is shown in the list column instead of a list.
-    var showingSummary = false { didSet { if showingSummary { showingStats = false } } }
-    var showingStats = false { didSet { if showingStats { showingSummary = false } } }
+    var showingSummary = false { didSet { if showingSummary { showingStats = false; if !oldValue { Usage.opened("summary") } } } }
+    var showingStats = false { didSet { if showingStats { showingSummary = false; if !oldValue { Usage.opened("stats") } } } }
 
     /// "list", "kanban" or "timeline" for the list being viewed (a project keeps its own, synced with TickTick).
     var viewMode: String {
@@ -214,7 +222,7 @@ final class TasksModel {
     /// The Today area's content (habits, schedule, any time, overdue), rebuilt with the index.
     private(set) var today: TodayBoard?
     /// The task shown beside Today (its own selection, so Lists keeps its own).
-    var todaySelection: String?
+    var todaySelection: String? { didSet { if oldValue == nil, todaySelection != nil { Usage.opened("task_detail") } } }
     /// The Today area is on screen ("Plan my day" is offered there too).
     var todayShown = false { didSet { if todayShown { offerDayPlan() } } }
 
@@ -369,7 +377,7 @@ final class TasksModel {
     func quickAdd(_ text: String, ignored: Set<Int> = []) {
         let skip = Set(withoutDates(text, ignored).map { KotlinInt(int: Int32($0)) })
         guard let task = core.quickAdd(text: text, filter: sidebar.filter, projects: quickAddProjects, ignored: skip) else { return }
-        selection = task.id
+        selectCreated(task.id)
     }
 
     func parse(_ text: String, ignored: Set<Int> = []) -> QuickAdd {
@@ -423,7 +431,7 @@ final class TasksModel {
     /** A new task from a template, in the list being viewed; selects it. */
     func use(template: TaskTemplate) {
         guard let t = core.templateActions.use(id: template.id, filter: sidebar.filter, projectId: currentProject?.id) else { return }
-        selection = t.id
+        selectCreated(t.id)
     }
 
     // MARK: Plan my day

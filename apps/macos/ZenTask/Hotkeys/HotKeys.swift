@@ -156,6 +156,7 @@ final class QuickAddWindow {
     }
 
     func show(tasks: TasksModel) {
+        Usage.opened("quick_add")
         panel?.close()
         let p = KeyPanel(contentRect: NSRect(x: 0, y: 0, width: Theme.Composer.width, height: 300),
                          styleMask: [.titled, .fullSizeContentView, .closable], backing: .buffered, defer: false)

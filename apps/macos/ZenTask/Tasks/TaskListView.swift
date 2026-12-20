@@ -35,9 +35,9 @@ struct TaskListView: View {
                     }
                     if tasks.templates.isEmpty { Text("No templates yet: right-click a task → Save as template") }
                     Divider()
-                    Button("Manage templates…") { tasks.sheet = .templates }
+                    Button("Manage templates…") { tasks.sheet = .templates; Usage.opened("templates") }
                 }
-                Button("Plan my day…", systemImage: "sun.horizon") { tasks.sheet = .planDay }
+                Button("Plan my day…", systemImage: "sun.horizon") { tasks.sheet = .planDay; Usage.opened("plan_day") }
                 if tasks.overdueCount > 0 {
                     Button("Move \(tasks.overdueCount) overdue to today", systemImage: "arrow.uturn.forward") { tasks.moveOverdueToToday() }
                 }

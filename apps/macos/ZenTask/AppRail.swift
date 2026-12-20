@@ -8,6 +8,19 @@ enum RailTab: String, Hashable, CaseIterable {
     /// The old Tasks area is Lists now (intents and tests still say `.tasks`).
     static let tasks = RailTab.lists
 
+    /// Pulse `feature_opened` id (same as the Android tabs/tools); a dashboard key, never rename.
+    var feature: String {
+        switch self {
+        case .today: "today"
+        case .calendar: "calendar"
+        case .habits: "habits"
+        case .lists: "lists"
+        case .countdown: "countdown"
+        case .focus: "focus"
+        case .matrix: "matrix"
+        }
+    }
+
     var title: String {
         switch self {
         case .today: "Today"

@@ -22,7 +22,10 @@ struct PlacesSheet: View {
             }
         }
         .frame(width: Theme.Places.width, height: Theme.Places.height)
-        .onAppear(perform: reload)
+        .onAppear {
+            reload()
+            Usage.opened("places") // once per presentation (Lists "…" menu or the habit editor)
+        }
     }
 
     private func reload() { places = tasks.core.placeActions.list() }

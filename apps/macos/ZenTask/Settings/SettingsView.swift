@@ -94,7 +94,10 @@ struct SettingsView: View {
     @AppStorage(SettingsPane.storageKey) private var paneId = SettingsPane.general.rawValue
 
     var body: some View {
-        shell.onAppear { if paneId == SettingsPane.dateTime.rawValue { paneId = SettingsPane.general.rawValue } }
+        shell.onAppear {
+            if paneId == SettingsPane.dateTime.rawValue { paneId = SettingsPane.general.rawValue }
+            Usage.opened("settings") // the Settings window was opened
+        }
     }
 
     private var shell: some View {

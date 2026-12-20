@@ -25,9 +25,10 @@ Setup: [`docs/setup-guide.md`](docs/setup-guide.md)
 
 ## Privacy
 
-The Android app sends anonymous usage data (app launches, updates and the features you open, with a random install id) to
-[pulse.vuhpquang.com](https://pulse.vuhpquang.com); no names, tasks or content, and no IP address is stored. Turn it off in
-Settings → About & updates → Share anonymous usage data.
+The Mac and Android apps send anonymous usage data (app launches, updates and the features you open, with a random
+install id) to [pulse.vuhpquang.com](https://pulse.vuhpquang.com); no names, tasks or content, and no IP address is
+stored. Turn it off in Settings → Share anonymous usage data: on the Mac under Updates → Privacy, on Android under
+About & updates.
 
 ## License
 
