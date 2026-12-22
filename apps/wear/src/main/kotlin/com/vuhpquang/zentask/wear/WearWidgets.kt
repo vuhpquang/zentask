@@ -92,7 +92,7 @@ object WearWidgets {
 
     internal fun openIntent(ctx: Context, request: Int, add: Boolean, listId: String? = null): PendingIntent {
         val intent = Intent(ctx, WearActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        if (add) intent.putExtra(WearActivity.EXTRA_ADD, true)
+        intent.putExtra(if (add) WearActivity.EXTRA_ADD else WearActivity.EXTRA_HOME, true)
         if (listId != null) intent.putExtra(WearActivity.EXTRA_LIST, listId)
         return PendingIntent.getActivity(ctx, request, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
@@ -180,16 +180,23 @@ class TodayWidgetService : GlanceWearWidgetService() {
 private fun TodayCard(g: WearGlance) {
     val open = rememberPendingIntentAction { ctx -> WearWidgets.openIntent(ctx, 210, add = false) }
     RemoteColumn(
-        modifier = RemoteModifier.fillMaxSize().padding(14.rdp, 10.rdp),
-        verticalArrangement = RemoteArrangement.spacedBy(6.rdp),
+        modifier = RemoteModifier.fillMaxSize().padding(14.rdp, 6.rdp),
+        verticalArrangement = RemoteArrangement.spacedBy(4.rdp),
         horizontalAlignment = RemoteAlignment.CenterHorizontally,
     ) {
-        RemoteText(
-            (if (g.left == 0) "All done" else "Today · ${g.left}").rs,
-            modifier = RemoteModifier.clickable(open),
-            color = WidgetColours.softAccent.rc,
-            style = RemoteMaterialTheme.typography.titleSmall,
-        )
+        // The whole header line opens the app. Not the whole card: a clickable parent takes the rows' taps.
+        RemoteRow(
+            modifier = RemoteModifier.fillMaxWidth().clickable(open).padding(0.rdp, 4.rdp),
+            horizontalArrangement = RemoteArrangement.Center,
+            verticalAlignment = RemoteAlignment.CenterVertically,
+        ) {
+            RemoteText(
+                (if (g.left == 0) "All done" else "Today · ${g.left}").rs,
+                color = WidgetColours.softAccent.rc,
+                style = RemoteMaterialTheme.typography.titleSmall,
+            )
+            RemoteIcon(RemoteImageVector.vectorResource(R.drawable.ic_tile_open), "Open ZenTask".rs, RemoteModifier.size(14.rdp), WidgetColours.softAccent.rc)
+        }
         if (g.rows.isEmpty()) {
             RemoteText("Nothing left for today".rs, color = WidgetColours.softAccent.rc, style = RemoteMaterialTheme.typography.bodySmall)
         }

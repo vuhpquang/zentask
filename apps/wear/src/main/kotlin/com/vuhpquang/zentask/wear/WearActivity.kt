@@ -85,6 +85,8 @@ import kotlinx.coroutines.launch
 class WearActivity : ComponentActivity() {
     /** Set by the tiles and the complication: open straight on the list picker, or on voice input for one list. */
     private val openAdd = MutableStateFlow<AddRequest?>(null)
+    /** Set when a tile or card opens the app: back to Today if it was left on another screen. */
+    private val openHome = MutableStateFlow(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -93,7 +95,7 @@ class WearActivity : ComponentActivity() {
         setContent {
             // ZenTask's dark accent; watch faces are always dark.
             MaterialTheme(colorScheme = ColorScheme(primary = Accent, onPrimary = OnAccent)) {
-                AppScaffold { WearApp(zen, openAdd) }
+                AppScaffold { WearApp(zen, openAdd, openHome) }
             }
         }
     }
@@ -101,6 +103,7 @@ class WearActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         addRequest(intent)?.let { openAdd.value = it }
+        if (intent.getBooleanExtra(EXTRA_HOME, false)) openHome.value = true
     }
 
     override fun onResume() {
@@ -121,6 +124,8 @@ class WearActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_ADD = "add"
+        /** Show Today (the title of a tile or card). */
+        const val EXTRA_HOME = "home"
         /** With [EXTRA_ADD]: the list whose voice input opens at once (Quick add tile). */
         const val EXTRA_LIST = "listId"
     }
@@ -145,7 +150,7 @@ private val BigButtonHeight = 64.dp
  * The tile and the complication open the list picker directly.
  */
 @Composable
-private fun WearApp(zen: WearZen, openAdd: MutableStateFlow<AddRequest?>) {
+private fun WearApp(zen: WearZen, openAdd: MutableStateFlow<AddRequest?>, openHome: MutableStateFlow<Boolean>) {
     val nav = rememberSwipeDismissableNavController()
     val haptics = LocalHapticFeedback.current
     var draftList by remember { mutableStateOf<WearList?>(null) }
@@ -160,6 +165,13 @@ private fun WearApp(zen: WearZen, openAdd: MutableStateFlow<AddRequest?>) {
         autoList = request.listId
         nav.navigate("list")
         openAdd.value = null
+    }
+
+    val wantsHome by openHome.collectAsState()
+    LaunchedEffect(wantsHome) {
+        if (!wantsHome) return@LaunchedEffect
+        nav.popBackStack("today", inclusive = false)
+        openHome.value = false
     }
 
     fun showAdded(a: WearAdded) {

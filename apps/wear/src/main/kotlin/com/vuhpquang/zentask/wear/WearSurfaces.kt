@@ -32,7 +32,11 @@ import androidx.wear.protolayout.material3.text
 import androidx.wear.protolayout.material3.textButton
 import androidx.wear.protolayout.material3.textEdgeButton
 import androidx.wear.protolayout.modifiers.LayoutModifier
+import androidx.wear.protolayout.modifiers.background
 import androidx.wear.protolayout.modifiers.clickable
+import androidx.wear.protolayout.modifiers.clip
+import androidx.wear.protolayout.modifiers.contentDescription
+import androidx.wear.protolayout.modifiers.padding
 import androidx.wear.protolayout.types.LayoutColor
 import androidx.wear.protolayout.types.layoutString
 import androidx.wear.tiles.RequestBuilders
@@ -74,7 +78,7 @@ object WearSurfaces {
 
 /** Shared look and pieces of the three tiles. */
 internal object TileKit {
-    const val RES_VERSION = "2"
+    const val RES_VERSION = "3"
     val accent = LayoutColor(0xFF8B8CFF.toInt())
     val onAccent = LayoutColor(0xFF14143A.toInt())
     val accentSoft = LayoutColor(0xFFC9C8FF.toInt())
@@ -91,7 +95,10 @@ internal object TileKit {
 
     fun activity(context: Context) = ComponentName(context, WearActivity::class.java)
 
-    fun openApp(context: Context) = clickable(launchAction(activity(context)), "open")
+    /** The app on its Today screen, wherever it was left. */
+    fun openApp(context: Context) = clickable(
+        launchAction(activity(context), mapOf(WearActivity.EXTRA_HOME to ActionBuilders.booleanExtra(true))), "open",
+    )
 
     fun openAdd(context: Context, listId: String? = null) = clickable(
         launchAction(
@@ -118,6 +125,7 @@ internal object TileKit {
             .addIdToImageMapping("ring", image(R.drawable.ic_tile_ring))
             .addIdToImageMapping("plus", image(R.drawable.ic_tile_plus))
             .addIdToImageMapping("more", image(R.drawable.ic_tile_more))
+            .addIdToImageMapping("open", image(R.drawable.ic_tile_open))
             .addIdToImageMapping("mic", image(R.drawable.ic_tile_mic))
             .build()
     }
@@ -162,15 +170,11 @@ class TodayTileService : ZenTileService() {
             val ctx = this@TodayTileService
             TileKit.tile(
                 materialScope(ctx, requestParams.deviceConfiguration, allowDynamicTheme = false, defaultColorScheme = TileKit.scheme) {
-                    TileKit.bare(primaryLayout(
-                        titleSlot = {
-                            text(
-                                (if (g.left == 0) "Today" else "Today · ${g.left}").layoutString,
-                                color = TileKit.accentSoft,
-                                modifier = LayoutModifier.clickable(TileKit.openApp(ctx)),
-                            )
-                        },
-                        mainSlot = {
+                    // Laid out by hand, not with primaryLayout: its title slot leaves no room for a button on 40 mm.
+                    box(
+                        box(openPill(ctx, g.left), width = expand(), height = expand(), verticalAlignment = LayoutElementBuilders.VERTICAL_ALIGN_TOP,
+                            modifier = LayoutModifier.padding(top = PILL_TOP, start = 0f, end = 0f, bottom = 0f)),
+                        box(
                             if (g.rows.isEmpty()) {
                                 text("All done for today".layoutString, color = TileKit.muted, typography = Typography.BODY_MEDIUM)
                             } else {
@@ -183,13 +187,31 @@ class TodayTileService : ZenTileService() {
                                     }.flatten().toTypedArray(),
                                     width = expand(),
                                 )
-                            }
-                        },
-                        bottomSlot = { with(TileKit) { plusEdge(ctx) } },
-                    ))
+                            },
+                            width = expand(),
+                            height = expand(),
+                            modifier = LayoutModifier.padding(start = SIDE, end = SIDE, top = PILL_TOP + PILL_HEIGHT, bottom = EDGE_HEIGHT),
+                        ),
+                        box(with(TileKit) { plusEdge(ctx) }, width = expand(), height = expand(), verticalAlignment = LayoutElementBuilders.VERTICAL_ALIGN_BOTTOM),
+                        width = expand(),
+                        height = expand(),
+                        modifier = LayoutModifier.clickable(TileKit.openApp(ctx)),
+                    )
                 },
             )
         }
+
+    /** "Today · 8 ›": a button, so it's clear that it opens the app. */
+    private fun MaterialScope.openPill(ctx: Context, left: Int) = box(
+        row(
+            text((if (left == 0) "Today" else "Today · $left").layoutString, color = TileKit.accentSoft, typography = Typography.TITLE_SMALL),
+            spacer(width = dp(2f)),
+            icon("open", width = dp(14f), height = dp(14f), tintColor = TileKit.accentSoft),
+        ),
+        height = dp(PILL_HEIGHT),
+        modifier = LayoutModifier.contentDescription("Open ZenTask").clickable(TileKit.openApp(ctx)).background(TileKit.slate).clip(PILL_HEIGHT / 2)
+            .padding(start = 12f, end = 8f, top = 0f, bottom = 0f),
+    )
 
     private fun MaterialScope.taskRow(r: WearGlance.GlanceRow, clickId: String): LayoutElementBuilders.LayoutElement {
         val tint = if (r.overdue) TileKit.overdue else TileKit.accent
@@ -214,6 +236,12 @@ class TodayTileService : ZenTileService() {
          */
         const val ROWS = 2
         const val ROW_HEIGHT = 44f
+
+        /** 192 dp tall: 12 + 32 for the button, 92 for the rows, the rest for the "+" at the bottom edge. */
+        const val PILL_TOP = 12f
+        const val PILL_HEIGHT = 32f
+        const val EDGE_HEIGHT = 50f
+        const val SIDE = 14f
     }
 }
 
@@ -236,6 +264,7 @@ class QuickAddTileService : ZenTileService() {
                                 row(circles.getOrElse(2) { spacer(width = dp(CIRCLE)) }, spacer(width = dp(5f)), circles.getOrElse(3) { spacer(width = dp(CIRCLE)) }),
                             )
                         },
+                        onClick = TileKit.openApp(ctx),
                     ))
                 },
             )
@@ -247,7 +276,7 @@ class QuickAddTileService : ZenTileService() {
         height = dp(CIRCLE),
         shape = shapes.full,
         style = androidx.wear.protolayout.material3.TextButtonStyle.smallTextButtonStyle(),
-        contentPadding = androidx.wear.protolayout.modifiers.padding(2f),
+        contentPadding = padding(2f),
         colors = ButtonColors(containerColor = colour, labelColor = LayoutColor(0xFFFFFFFF.toInt())),
         labelContent = {
             column(
@@ -265,7 +294,7 @@ class QuickAddTileService : ZenTileService() {
         height = dp(CIRCLE),
         shape = shapes.full,
         style = androidx.wear.protolayout.material3.TextButtonStyle.smallTextButtonStyle(),
-        contentPadding = androidx.wear.protolayout.modifiers.padding(2f),
+        contentPadding = padding(2f),
         colors = ButtonColors(containerColor = TileKit.slate, labelColor = LayoutColor(0xFFFFFFFF.toInt())),
         labelContent = { column(icon("more", tintColor = LayoutColor(0xFFFFFFFF.toInt())), text("More".layoutString, typography = Typography.BODY_EXTRA_SMALL)) },
     )
