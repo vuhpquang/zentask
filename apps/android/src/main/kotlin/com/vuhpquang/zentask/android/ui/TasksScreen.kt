@@ -111,6 +111,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.vuhpquang.zentask.android.ViewState
 import com.vuhpquang.zentask.android.ZenApp
 import com.vuhpquang.zentask.model.Project
 import com.vuhpquang.zentask.model.Task
@@ -220,15 +221,23 @@ fun liveLists(index: TaskIndex?): List<Project> =
 fun TasksScreen(app: ZenApp, openSettings: () -> Unit, openSearch: () -> Unit, openStats: () -> Unit = {}, openTool: (com.vuhpquang.zentask.android.Tool) -> Unit = {}) {
     val index by app.index.collectAsState()
     // "home" = the Lists tab itself (tools, smart lists, lists); any other key is the list being shown.
-    var pickKey by rememberSaveable { mutableStateOf(LISTS_HOME) }
+    var pickKey by rememberSaveable { mutableStateOf(app.view.listPick) }
+    androidx.compose.runtime.LaunchedEffect(pickKey) { app.view.listPick = pickKey }
     var openTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
     val listAsked by app.openList.collectAsState()
-    androidx.compose.runtime.LaunchedEffect(listAsked) { listAsked?.let { pickKey = it; app.openList.value = null } }
+    // "Today" is the Today tab's (the root answers it): the list shown here stays the one to come back to.
+    androidx.compose.runtime.LaunchedEffect(listAsked) { listAsked?.takeIf { it != "smart:TODAY" }?.let { pickKey = it; app.openList.value = null } }
     val scope = rememberCoroutineScope()
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
     var sorting by remember { mutableStateOf(false) }
     var planning by remember { mutableStateOf(false) }
+
+    // The list shown may have been deleted since, here or on another device. Keyed on the index only: a list just made
+    // is picked before the index that knows it arrives.
+    androidx.compose.runtime.LaunchedEffect(index) {
+        index?.let { if (pickKey != LISTS_HOME && !ViewState.stillThere(pickKey, it)) pickKey = LISTS_HOME }
+    }
 
     openTaskId?.let { id ->
         TaskDetailScreen(app, id) { openTaskId = null }
@@ -359,7 +368,7 @@ private fun title(index: TaskIndex?, pick: ListPick): String = when (pick) {
     ListPick.Matrix -> "Eisenhower Matrix"
 }
 
-private const val LISTS_HOME = "home"
+private const val LISTS_HOME = ViewState.LISTS_HOME
 
 /**
  * The Lists tab (spec 2026-12-19 §3): Countdown, Focus and Matrix as tiles, then smart lists, lists, tags, and Completed /
@@ -495,7 +504,7 @@ private fun TaskList(app: ZenApp, index: TaskIndex?, pick: ListPick, snackbar: a
     val sections = remember(index, pick) {
         index?.let { app.core.sections(it, pick.filter, viewOptions) }.orEmpty()
     }
-    val folded = remember(pick) { mutableStateListOf("done") }
+    val folded = remember(pick) { mutableStateListOf<String>().apply { addAll(app.view.folded(pick.key)) } }
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { context.getSharedPreferences("zentask.plan", android.content.Context.MODE_PRIVATE) }
     var planDismissed by remember { mutableStateOf(prefs.getInt("lastShown", 0) == app.core.todayStamp()) }
@@ -536,6 +545,7 @@ private fun TaskList(app: ZenApp, index: TaskIndex?, pick: ListPick, snackbar: a
                     Box(Modifier.animateItem()) {
                         SectionHeader(section, isFolded, trailing = if (section.key == "date:Overdue") ("Move to today" to { index?.let { app.core.moveOverdueToToday(it) }; Unit }) else null) {
                             if (isFolded) folded.remove(section.key) else folded.add(section.key)
+                            app.view.setFolded(pick.key, folded.toSet())
                         }
                     }
                 }
@@ -703,7 +713,9 @@ fun preview(task: Task): String? {
 internal fun QuickAddSheet(app: ZenApp, index: TaskIndex?, pick: ListPick, close: () -> Unit) {
     androidx.compose.runtime.LaunchedEffect(Unit) { com.vuhpquang.zentask.android.Telemetry.feature("quick_add") }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var text by remember { mutableStateOf(app.quickAddText.value.also { app.quickAddText.value = "" }) }
+    var text by remember { mutableStateOf(app.quickAddText.value.also { app.quickAddText.value = "" }.ifEmpty { app.view.quickAddDraft }) }
+    // Closing the sheet by accident keeps what was typed.
+    androidx.compose.runtime.LaunchedEffect(text) { app.view.quickAddDraft = text }
     val focus = remember { FocusRequester() }
     val projects = remember(index) { index?.projects.orEmpty().filter { !it.closed } }
     val parsed = remember(text, projects) { app.core.parseQuickAdd(text, projects, emptySet()) }

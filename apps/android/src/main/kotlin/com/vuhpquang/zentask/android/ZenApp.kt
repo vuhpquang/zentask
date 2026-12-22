@@ -39,6 +39,10 @@ class ZenApp(private val context: Context) {
     val quickAddText = MutableStateFlow("")
     /** A list to show (ListPick key, e.g. "smart:TODAY"), from the "Today" launcher shortcut. */
     val openList = MutableStateFlow<String?>(null)
+    /** An `Area` name or a page ("tool:Countdown") to show, from a widget's title. */
+    val openArea = MutableStateFlow<String?>(null)
+    /** How the owner left each screen. */
+    val view = ViewState(context)
     /** Set to show the Focus area (from a task's "Start focus"). */
     val showFocus = MutableStateFlow(false)
     private val prefs = context.getSharedPreferences("zentask", Context.MODE_PRIVATE)

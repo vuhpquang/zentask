@@ -131,9 +131,10 @@ private fun openEntry(app: ZenApp, e: CalendarEntry, showEvent: (CalendarEntry) 
 @Composable
 fun CalendarScreen(app: ZenApp) {
     val revision by app.revision.collectAsState()
-    var modeName by rememberSaveable { mutableStateOf(CalMode.WEEK.name) }
-    val mode = CalMode.valueOf(modeName)
-    var anchor by rememberSaveable { mutableLongStateOf(LocalDate.now(zone).toEpochDay()) }
+    var modeName by rememberSaveable { mutableStateOf(app.view.calendarMode) }
+    val mode = CalMode.entries.firstOrNull { it.name == modeName } ?: CalMode.WEEK
+    var anchor by rememberSaveable { mutableLongStateOf(app.view.calendarDay) }
+    LaunchedEffect(anchor) { app.view.calendarDay = anchor }
     val selected = LocalDate.ofEpochDay(anchor)
     var options by remember(revision) { mutableStateOf(app.core.calendarView()) }
     var showOptions by remember { mutableStateOf(false) }
@@ -204,7 +205,7 @@ fun CalendarScreen(app: ZenApp) {
                 Box {
                     TextButton(onClick = { modeMenu = true }) { Text(mode.title) }
                     DropdownMenu(expanded = modeMenu, onDismissRequest = { modeMenu = false }) {
-                        for (m in CalMode.entries) DropdownMenuItem(text = { Text(m.title) }, onClick = { modeName = m.name; modeMenu = false })
+                        for (m in CalMode.entries) DropdownMenuItem(text = { Text(m.title) }, onClick = { modeName = m.name; app.view.calendarMode = m.name; modeMenu = false })
                     }
                 }
                 IconButton(onClick = { showOptions = true }) { Icon(Icons.Filled.Tune, "View options") }

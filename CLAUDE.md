@@ -171,6 +171,12 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   → Privacy. Debug builds log payloads (logcat `ZenTaskPulse`); `DebugPulseReceiver --es delivery send|log|off`.
   Build: `./gradlew :android:assembleDebug`; test on the emulator (`emulator -avd Medium_API37_1 -no-window`,
   drive with `adb shell input`, `adb exec-out screencap -p`). Install steps for the phone: setup-guide §7.
+  `ViewState.kt` (`zen.view`, prefs `zentask.view`, per phone): what the app remembers across restarts: last tab,
+  calendar mode (only what's picked in its menu, not the Day view a month tap opens), the list open in Lists (falls back
+  to all lists when it's gone; tapping Lists again goes there too), folded groups per list, unsent quick-add text. The
+  calendar's day is kept only while the app runs. New view state goes here, not in a bare `remember`; Archived toggles
+  are left out on purpose. Widget titles open their own screen: `EXTRA_OPEN_LIST` (Today, Next 7 days),
+  `EXTRA_OPEN_AREA` (Habits, Countdown).
 - `apps/wear/` — Wear OS app (module `:wear`, same inclusion rule as `:android`; same applicationId). **Own version line**
   (owner, 2026-12-19): `apps/wear/VERSION`, released with `scripts/release-wear.sh X.Y.Z notes.md` (tests, release APK
   signed with `~/.android/debug.keystore`, signer + version checked, tag `wear-vX.Y.Z`, GitHub release **not** Latest with
@@ -196,6 +202,11 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
     to be that version (`--es pretend ''` clears it).
   - `WearReminders` (trimmed `Reminders`): task reminders only (`plannedReminders` kind task), exact alarms, Done /
     Snooze 15 min / 1 hour, `WearBootReceiver` re-arms; phone notification bridging off (`BridgingManager`).
+  - Opening the app from a tile or card (owner, 2026-12-22): the Today tile's title is a button ("Today · 8 ›", laid out
+    by hand in `TodayTileService`, not `primaryLayout`, to fit 192 dp), the Today card's whole header line too, and empty
+    space on the full tiles opens it. They pass `EXTRA_HOME`, so the app shows Today wherever it was left. Don't make the
+    whole card clickable: a clickable parent takes the rows' tick taps. `am force-stop` cancels a card's pending intents:
+    add the card again before testing taps.
   - Tiles (`WearSurfaces.kt`, ProtoLayout material3, full round: what One UI Watch 8 shows for third-party apps):
     `TodayTileService` (two 44 dp rows, overdue first; a row tap is a `LoadAction` whose id `TileClicks.done(task, drawnAt)`
     completes the task in the next `onTileRequest`, `handled` stops a repeat), `QuickAddTileService` (2×2 circles: first

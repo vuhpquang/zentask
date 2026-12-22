@@ -81,12 +81,14 @@ open class TodayWidget(private val list: SmartList = SmartList.TODAY, private va
 
     @Composable
     private fun Content(rows: List<WidgetRow>) {
+        // Anywhere but a task or "+" opens this list; a tap on the title has the whole header row to land on.
+        val openList = actionStartActivity<MainActivity>(actionParametersOf(LIST_KEY to "smart:${list.name}"))
         Column(
-            GlanceModifier.fillMaxSize().background(GlanceTheme.colors.surface).cornerRadius(20.dp).padding(12.dp),
+            GlanceModifier.fillMaxSize().clickable(openList).background(GlanceTheme.colors.surface).cornerRadius(20.dp).padding(12.dp),
         ) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(heading, style = TextStyle(color = GlanceTheme.colors.primary, fontWeight = FontWeight.Bold, fontSize = 16.sp))
-                Spacer(GlanceModifier.defaultWeight())
+                Text(heading, style = TextStyle(color = GlanceTheme.colors.primary, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                    modifier = GlanceModifier.defaultWeight().padding(vertical = 6.dp).clickable(openList))
                 Text("+", style = TextStyle(color = GlanceTheme.colors.primary, fontWeight = FontWeight.Bold, fontSize = 20.sp),
                     modifier = GlanceModifier.padding(horizontal = 8.dp).clickable(actionStartActivity<QuickAddActivity>(
                         if (list == SmartList.TODAY) actionParametersOf(TODAY_KEY to "1") else actionParametersOf())))
@@ -97,7 +99,7 @@ open class TodayWidget(private val list: SmartList = SmartList.TODAY, private va
                 Text(
                     if (list == SmartList.TODAY) "Nothing left for today" else "Nothing coming up",
                     style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 14.sp),
-                    modifier = GlanceModifier.padding(top = 12.dp).clickable(actionStartActivity<MainActivity>()),
+                    modifier = GlanceModifier.padding(top = 12.dp).clickable(openList),
                 )
             } else {
                 LazyColumn(GlanceModifier.fillMaxSize().padding(top = 6.dp)) {
@@ -125,6 +127,8 @@ open class TodayWidget(private val list: SmartList = SmartList.TODAY, private va
         val TASK_KEY = ActionParameters.Key<String>("taskId")
         /** Same name as [MainActivity.EXTRA_OPEN_TASK]: Glance passes start-activity parameters as extras. */
         val OPEN_KEY = ActionParameters.Key<String>(MainActivity.EXTRA_OPEN_TASK)
+        val LIST_KEY = ActionParameters.Key<String>(MainActivity.EXTRA_OPEN_LIST)
+        val AREA_KEY = ActionParameters.Key<String>(MainActivity.EXTRA_OPEN_AREA)
 
         val QUICK_ADD_KEY = ActionParameters.Key<String>(MainActivity.EXTRA_QUICK_ADD)
         val TODAY_KEY = ActionParameters.Key<String>(QuickAddActivity.EXTRA_TODAY)

@@ -63,21 +63,22 @@ class HabitsWidget : GlanceAppWidget() {
 
     @Composable
     private fun Content(rows: List<HabitItem>) {
-        Column(GlanceModifier.fillMaxSize().background(GlanceTheme.colors.surface).cornerRadius(20.dp).padding(12.dp)) {
-            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val openHabits = actionStartActivity<MainActivity>(actionParametersOf(TodayWidget.AREA_KEY to Area.Habits.name))
+        Column(GlanceModifier.fillMaxSize().clickable(openHabits).background(GlanceTheme.colors.surface).cornerRadius(20.dp).padding(12.dp)) {
+            Row(GlanceModifier.fillMaxWidth().padding(vertical = 4.dp).clickable(openHabits), verticalAlignment = Alignment.CenterVertically) {
                 Text("Habits", style = TextStyle(color = GlanceTheme.colors.primary, fontWeight = FontWeight.Bold, fontSize = 16.sp))
                 Spacer(GlanceModifier.width(6.dp))
                 Text("${rows.count { it.done }}/${rows.size}", style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp))
             }
             if (rows.isEmpty()) {
                 Text("No habits today", style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 14.sp),
-                    modifier = GlanceModifier.padding(top = 12.dp).clickable(actionStartActivity<MainActivity>()))
+                    modifier = GlanceModifier.padding(top = 12.dp).clickable(openHabits))
             } else {
                 LazyColumn(GlanceModifier.fillMaxSize().padding(top = 6.dp)) {
                     items(rows, itemId = { it.id.hashCode().toLong() }) { row ->
                         Row(GlanceModifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             CheckBox(checked = row.done, onCheckedChange = actionRunCallback<CheckInHabitAction>(actionParametersOf(HABIT_KEY to row.id)))
-                            Column(GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>())) {
+                            Column(GlanceModifier.defaultWeight().clickable(openHabits)) {
                                 Text(row.name, maxLines = 1, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp))
                                 Text(row.detail, maxLines = 1, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp))
                             }
@@ -131,7 +132,7 @@ class CountdownWidget : GlanceAppWidget() {
 
     @Composable
     private fun Content(rows: List<CountdownItem>) {
-        Column(GlanceModifier.fillMaxSize().background(GlanceTheme.colors.surface).cornerRadius(20.dp).padding(12.dp).clickable(actionStartActivity<MainActivity>())) {
+        Column(GlanceModifier.fillMaxSize().background(GlanceTheme.colors.surface).cornerRadius(20.dp).padding(12.dp).clickable(actionStartActivity<MainActivity>(actionParametersOf(TodayWidget.AREA_KEY to "tool:${Tool.Countdown.name}")))) {
             val next = rows.firstOrNull()
             if (next == null) {
                 Text("No countdowns", style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 14.sp))

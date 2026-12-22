@@ -88,6 +88,11 @@ class MainActivity : ComponentActivity() {
             (application as ZenTaskApplication).zen.openList.value = key
             return
         }
+        intent?.getStringExtra(EXTRA_OPEN_AREA)?.let { area ->
+            intent.removeExtra(EXTRA_OPEN_AREA)
+            (application as ZenTaskApplication).zen.openArea.value = area
+            return
+        }
         val id = intent?.getStringExtra(EXTRA_OPEN_TASK) ?: return
         intent.removeExtra(EXTRA_OPEN_TASK)
         (application as ZenTaskApplication).zen.openTask.value = id
@@ -97,6 +102,8 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_TASK = "openTask"
         /** A ListPick key to show (launcher shortcut "Today" → the Today tab; a list → Lists). */
         const val EXTRA_OPEN_LIST = "openList"
+        /** An [Area] name or a page to show (the titles of the Habits and Countdown widgets). */
+        const val EXTRA_OPEN_AREA = "openArea"
         /** Set by the widgets' "+": open Today with the quick-add sheet. */
         const val EXTRA_QUICK_ADD = "quickAdd"
     }
@@ -119,7 +126,11 @@ enum class Tool(val title: String, val icon: ImageVector) {
 
 @Composable
 private fun ZenTaskRoot(zen: ZenApp) {
-    var area by rememberSaveable { mutableStateOf(Area.Today) }
+    val hiddenTabs by zen.hiddenTabs.collectAsState()
+    val shown = Area.entries.filter { it == Area.Today || it.name !in hiddenTabs }
+    // Opens on the tab used last, like the Mac app.
+    var area by rememberSaveable { mutableStateOf(shown.firstOrNull { it.name == zen.view.area } ?: Area.Today) }
+    androidx.compose.runtime.LaunchedEffect(area) { zen.view.area = area.name }
     var page by rememberSaveable { mutableStateOf<String?>(null) } // "settings", "search", "task:<id>", "tool:<Tool>"
     val openTask by zen.openTask.collectAsState()
     androidx.compose.runtime.LaunchedEffect(openTask) {
@@ -134,6 +145,13 @@ private fun ZenTaskRoot(zen: ZenApp) {
         // The launcher's "Today" shortcut opens the Today tab; any other list opens in Lists.
         if (openList == "smart:TODAY") { page = null; area = Area.Today; zen.openList.value = null }
         else if (openList != null) { page = null; area = Area.Lists }
+    }
+    val openArea by zen.openArea.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(openArea) {
+        val asked = openArea ?: return@LaunchedEffect
+        if (asked.startsWith("tool:")) page = asked
+        else { page = null; area = shown.firstOrNull { it.name == asked } ?: Area.Today }
+        zen.openArea.value = null
     }
     val showFocus by zen.showFocus.collectAsState()
     androidx.compose.runtime.LaunchedEffect(showFocus) {
@@ -158,14 +176,16 @@ private fun ZenTaskRoot(zen: ZenApp) {
         page == "tool:Focus" -> { FocusScreen(zen) { page = null }; return }
         page == "progress" -> { com.vuhpquang.zentask.android.ui.ProgressScreen(zen) { page = null }; return }
     }
-    val hiddenTabs by zen.hiddenTabs.collectAsState()
-    val shown = Area.entries.filter { it == Area.Today || it.name !in hiddenTabs }
     // Turning off the tab being shown goes back to Today.
     androidx.compose.runtime.LaunchedEffect(hiddenTabs) { if (area !in shown) area = Area.Today }
     Scaffold(bottomBar = {
         if (shown.size > 1) NavigationBar(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer) {
             for (a in shown) {
-                NavigationBarItem(selected = area == a, onClick = { area = a }, icon = { Icon(a.icon, null) }, label = { Text(a.title) })
+                NavigationBarItem(selected = area == a, onClick = {
+                    // Lists again while in a list: back to all lists.
+                    if (area == a && a == Area.Lists) zen.openList.value = ViewState.LISTS_HOME
+                    area = a
+                }, icon = { Icon(a.icon, null) }, label = { Text(a.title) })
             }
         }
     }) { padding ->
