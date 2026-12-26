@@ -44,6 +44,10 @@ $ADB -s <IP>:<cổng kết nối> install -r ~/Downloads/ZenTask-Wear-0.1.0.apk
 
 - Thấy `Success` là xong.
 - Báo `INSTALL_FAILED_UPDATE_INCOMPATIBLE`: `$ADB -s <IP>:<cổng kết nối> uninstall com.vuhpquang.zentask` rồi cài lại.
+- `pair` báo `protocol fault (couldn't read status message)`, `connect` báo `No route to host` dù ping được đồng hồ: macOS đang chặn
+  `adb` mở từ terminal đó ra mạng nội bộ (gặp ở Wisp ngày 2026-12-26). Mở app **Terminal** của macOS, chạy
+  `export ANDROID_ADB_SERVER_PORT=5038` (để không dùng lại tiến trình `adb` cũ đang bị chặn) rồi làm lại các lệnh trên.
+- Luôn nhập đủ `IP:cổng`. Cổng và mã ghép nối đổi mỗi lần mở lại màn ghép nối.
 - Bản build sẵn cũng nằm ở `projects/zentask/build/ZenTask-Wear-0.1.0.apk`.
 
 ## 4. Mở lần đầu
