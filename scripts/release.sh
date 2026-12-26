@@ -119,8 +119,8 @@ install_app() {
     # Match the installed copy by path: a Debug build (.dev bundle id) has the same process name.
     INSTALLED_BIN="/Applications/ZenTask.app/Contents/MacOS/ZenTask"
     osascript -e "quit app id \"$BUNDLE_ID\"" >/dev/null 2>&1 || true
-    for _ in $(seq 1 20); do pgrep -fq "$INSTALLED_BIN" || break; sleep 0.5; done
-    pgrep -fq "$INSTALLED_BIN" && die "installed ZenTask is still running; quit it and run: ditto $APP /Applications/ZenTask.app"
+    for _ in $(seq 1 20); do pgrep -fq "^$INSTALLED_BIN" || break; sleep 0.5; done
+    pgrep -fq "^$INSTALLED_BIN" && die "installed ZenTask is still running; quit it and run: ditto $APP /Applications/ZenTask.app"
     rm -rf /Applications/ZenTask.app
     ditto "$APP" /Applications/ZenTask.app
     # ditto updates files inside an existing bundle but not the bundle's own date, which macOS uses to
