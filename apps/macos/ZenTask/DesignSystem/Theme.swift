@@ -45,8 +45,8 @@ enum Theme {
 
     /** Today's timeline column (wide windows). */
     enum Timeline {
-        static let width: CGFloat = 300
-        static let hourHeight: CGFloat = 48
+        static let width: CGFloat = 360
+        static let hourHeight: CGFloat = 64
         static let gutter: CGFloat = 44
         static let firstHour = 6
         static let allDayHeight: CGFloat = 24
@@ -54,7 +54,32 @@ enum Theme {
         static let ringScale: CGFloat = 0.8
         static let wash: Double = 0.4
         /// Today's own content needs at least this much before the timeline joins it.
-        static let mainMin: CGFloat = 700
+        static let mainMin: CGFloat = 640
+        /// The ✓ of a suggested block, and the ✕ / ✓ hit size.
+        static let accept: CGFloat = 24
+        static let acceptIcon: CGFloat = 11
+        static let dash: [CGFloat] = [4, 3]
+        static let footerHeight: CGFloat = 56
+        /// Hours bar in Settings → Timeline.
+        static let hoursBar: CGFloat = 110
+        static let hoursBarHeight: CGFloat = 8
+        static let dayButton: CGFloat = 28
+    }
+
+    /** Handles on a block's edges (calendar and timeline). */
+    enum SpanEdit {
+        static let pillWidth: CGFloat = 24
+        static let pillHeight: CGFloat = 6
+        static let pillEdge: CGFloat = 1
+        static let hit: CGFloat = 10
+        static let slop: CGFloat = 5
+        static let labelHeight: CGFloat = 20
+        static let dash: [CGFloat] = [4, 3]
+    }
+
+    enum Toast {
+        static let height: CGFloat = 40
+        static let seconds: Double = 6
     }
 
     /** Progress: streak, week, daily goal, completed per day (spec 2026-12-19-progress). */
@@ -113,6 +138,9 @@ enum Theme {
         static let doneShown = 6
         /** UserDefaults: show today's habits at the top (Settings → Habits). */
         static let showHabitsKey = "today.showHabits"
+        /** UserDefaults: the list Suggestions shows ("" = all). */
+        static let suggestionListKey = "today.suggestionList"
+        static let chipHeight: CGFloat = 26
     }
 
     enum Detail {
@@ -351,11 +379,20 @@ enum Theme {
 
     /** The new-task card. */
     enum Composer {
-        static let width: CGFloat = 440
-        static let bodyHeight: CGFloat = 150
-        static let suggestionWidth: CGFloat = 240
-        static let suggestionOffset: CGFloat = 34
-        static let suggestionIndent: CGFloat = 80
+        static let width: CGFloat = 560
+        static let suggestionWidth: CGFloat = 260
+        static let suggestionOffset: CGFloat = 32
+        static let tileHeight: CGFloat = 46
+        /// When is wider than the other tiles: "Tomorrow 09:00".
+        static let whenTile: CGFloat = 164
+        static let tileIcon: CGFloat = 18
+        static let footerHeight: CGFloat = 52
+        static let whenWidth: CGFloat = 300
+        /// The calendar's quick editor: room for a title and a few lines of notes.
+        static let editorWidth: CGFloat = 440
+        static let editorBodyHeight: CGFloat = 150
+        /// Wash behind recognised words (dates, !priority, ~list, #tag).
+        static let tokenWash: Double = 0.18
         static let maxSuggestions = 8
     }
 

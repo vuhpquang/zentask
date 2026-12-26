@@ -78,7 +78,7 @@ final class CalendarModel {
     }
 
     /// Where a task being dragged over the grid would land (placeholder), by day column.
-    struct DropHover: Equatable { let dayStart: Int64; let minute: Int }
+    struct DropHover: Equatable { let dayStart: Int64; let minute: Int; var length: Int = Theme.Calendar.taskMinutes }
     /// A time range being dragged out on empty grid space (then the new-task card for it).
     struct NewRange: Equatable { let dayStart: Int64; let start: Int; let end: Int }
 
@@ -87,6 +87,14 @@ final class CalendarModel {
     var composingRange = false
     /// Esc pressed during a range drag: ignore the rest of that gesture.
     @ObservationIgnored var rangeCancelled = false
+
+    /// The block being dragged off the grid: its length and where in it the pointer grabbed (minutes), so the
+    /// placeholder has its size. Cleared by the next ordinary mouse event.
+    @ObservationIgnored var dragged: (length: Int, grab: Int)?
+
+    /// A task's edge being dragged; kept after the release until the reloaded days show the new time.
+    struct Resize: Equatable { let id: String; let dayStart: Int64; let original: MinuteSpan; var span: MinuteSpan; var released = false }
+    var resize: Resize?
 
     /// Esc (or the drag ending somewhere else): drop placeholders and an unfinished range.
     func cancelDrags() {
@@ -193,7 +201,10 @@ final class CalendarModel {
         let millis = Int64(first.timeIntervalSince1970 * 1000)
         let task = _Concurrency.Task {
             let result = await _Concurrency.Task.detached(priority: .userInitiated) { core.calendarDays(firstDayMillis: millis, count: Int32(count)) }.value
-            if mine == self.generation { self.days = result }
+            if mine == self.generation {
+                self.days = result
+                if self.resize?.released == true { self.resize = nil }
+            }
         }
         latest = task
         await task.value
@@ -251,8 +262,13 @@ final class CalendarModel {
         schedule(taskId: taskId, on: day, minute: minute)
     }
 
+    /// Called with a task as it was before a drop moved it (the Calendar offers Undo).
+    @ObservationIgnored var moved: ((ZenTaskShared.Task) -> Void)?
+
     func schedule(taskId: String, on day: CalendarDay, minute: Int?) {
         let start = date(of: day)
+        let before = core.task(id: taskId)
+        defer { if let before { moved?(before) } }
         if let minute {
             let snapped = max(0, min(24 * 60 - Theme.Calendar.snapMinutes, (minute / Theme.Calendar.snapMinutes) * Theme.Calendar.snapMinutes))
             let when = Int64(start.addingTimeInterval(Double(snapped) * 60).timeIntervalSince1970 * 1000)

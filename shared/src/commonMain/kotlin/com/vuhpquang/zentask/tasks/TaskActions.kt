@@ -283,6 +283,13 @@ class TaskActions(
         store.update(tasks, id) { firstDateDefaults(it, it.copy(startDate = start, dueDate = maxOf(end, start), isAllDay = false, timeZone = it.timeZone ?: z)) }
     }
 
+    /** Puts the dates (and the reminders a first date added) back to how they were in [before]: Undo of a drag or a resize. */
+    fun restoreDates(before: Task) {
+        store.update(tasks, before.id) {
+            it.copy(startDate = before.startDate, dueDate = before.dueDate, isAllDay = before.isAllDay, timeZone = before.timeZone, reminders = before.reminders)
+        }
+    }
+
     /**
      * An all-day range from the day starting at [startDay] through the day starting at [lastDay] (local
      * midnights, both included). Stored like TickTick: the due date is the midnight after the last day.

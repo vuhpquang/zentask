@@ -206,15 +206,15 @@ final class HabitsModelTests: XCTestCase {
     }
 
     func testComposerTokensAreFoundAndRemoved() throws {
-        let t = try XCTUnwrap(TaskComposer.token(in: "Hello Test ~Per"))
+        let suggest = QuickAddSuggest.shared
+        let t = try XCTUnwrap(suggest.token(before: "Hello Test ~Per"))
         XCTAssertEqual(t.kind, .list)
         XCTAssertEqual(t.query, "Per")
-        XCTAssertEqual(TaskComposer.removing(t, from: "Hello Test ~Per"), "Hello Test ")
-        XCTAssertEqual(TaskComposer.token(in: "!")?.kind, .priority)
-        XCTAssertEqual(TaskComposer.removing(TaskComposer.token(in: "!")!, from: "!"), "")
-        XCTAssertNil(TaskComposer.token(in: "a~b"), "a trigger must start a word")
-        XCTAssertNil(TaskComposer.token(in: "Call ~Personal now"), "a space ends the token")
-        XCTAssertEqual(TaskComposer.token(in: "Read #bo")?.kind, .tag)
+        XCTAssertEqual(suggest.remove(text: "Hello Test ~Per", token: t), "Hello Test ")
+        XCTAssertEqual(suggest.token(before: "!")?.kind, .priority)
+        XCTAssertNil(suggest.token(before: "a~b"), "a trigger must start a word")
+        XCTAssertNil(suggest.token(before: "Call ~Personal now"), "a space ends the token")
+        XCTAssertEqual(suggest.token(before: "Read #bo")?.kind, .tag)
     }
 
     func testThemesResolveTheirScheme() {

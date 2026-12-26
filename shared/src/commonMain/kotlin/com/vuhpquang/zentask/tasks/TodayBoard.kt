@@ -4,7 +4,6 @@ import com.vuhpquang.zentask.calendar.CalendarDay
 import com.vuhpquang.zentask.calendar.CalendarEntry
 import com.vuhpquang.zentask.habits.CountdownCard
 import com.vuhpquang.zentask.habits.HabitRow
-import com.vuhpquang.zentask.model.Priority
 import com.vuhpquang.zentask.model.Task
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
@@ -39,8 +38,10 @@ data class TodayBoard(
     val schedule: List<ScheduleItem>,
     val anyTime: List<TaskRow>,
     val overdue: List<TaskRow>,
-    /** "Pick for today": Coming up this week, Important without a date, Inbox without a date (a few each). */
-    val picks: List<TaskSection> = emptyList(),
+    /** Every open task without a date, from all lists (the Suggestions card pages and filters them, [TaskSuggestions]). */
+    val suggestions: List<TaskRow> = emptyList(),
+    /** The lists those come from (filter chips). */
+    val suggestionLists: List<TaskSuggestions.ListChoice> = emptyList(),
     /** Tasks completed today, latest first. */
     val doneToday: List<Task> = emptyList(),
     /** The next countdowns (today or later), soonest first. */
@@ -51,8 +52,7 @@ data class TodayBoard(
     val habitsLeft: Int get() = habits.count { !it.doneToday }
 
     companion object {
-        /** Rows shown per "Pick for today" group, and countdowns shown. */
-        const val PICKS = 4
+        /** Countdowns shown. */
         const val COUNTDOWNS = 4
 
         /**
@@ -78,16 +78,12 @@ data class TodayBoard(
                 ).sortedWith(compareBy({ it.start }, { it.isTask }, { it.title }))
             val allDay = day?.allDay.orEmpty().filter { it.kind == "event" || it.kind == "countdown" }
             val todaysHabits = habits.filter { !it.archived && (it.dueToday || it.doneToday) }
-            val plan = index.dayPlan(now, zone, PICKS).filter { it.key != "plan:overdue" }
-            val inbox = index.rows(TaskFilter.Smart(SmartList.INBOX), now, zone)
-                .filter { it.task.startDate == null && it.task.dueDate == null && it.task.priority != Priority.HIGH }
-                .take(PICKS)
-            val picks = plan + listOfNotNull(inbox.takeIf { it.isNotEmpty() }?.let { TaskSection("Inbox", it, key = "plan:inbox") })
+            val suggestions = TaskSuggestions.rows(index, now, zone)
             val doneToday = index.allTasks.filter { t ->
                 t.isDone && t.trashedAt == null && t.completedAt?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(zone).date == today } == true
             }.sortedByDescending { it.completedAt }
             val soon = countdowns.filter { it.countdown.archivedAt == null && !it.countdown.deleted && it.daysLeft >= 0 }.sortedBy { it.daysLeft }.take(COUNTDOWNS)
-            return TodayBoard(todaysHabits, allDay, schedule, anyTime, overdue, picks, doneToday, soon)
+            return TodayBoard(todaysHabits, allDay, schedule, anyTime, overdue, suggestions, TaskSuggestions.lists(suggestions, index), doneToday, soon)
         }
     }
 }

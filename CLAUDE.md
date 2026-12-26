@@ -91,9 +91,9 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   its own selection `todaySelection`, Settings → Habits "Show habits at the top of Today" = UserDefaults `today.showHabits`;
   right column = the selected task or `Today/ProgressPanel.swift` — streak/week/daily goal/completed per day from shared
   `tasks/DailyProgress.kt` via `TasksModel.progress`, goal = synced Preference `progress.dailyGoal`, "New record" once a day;
-  below Any time / Overdue: Pick for today (`TodayBoard.picks`, sun = `core.planToday`), Done today, Countdowns (both apps);
-  on wide windows `Today/TodayTimeline.swift` sits between them: today's hours, blocks, now line, and Any time / Overdue rows
-  dropped on it get that time, 15-min steps),
+  below Any time / Overdue: Suggestions (`TodayBoard.suggestions`: every undated open task, list chips, "show others", sun = `core.planToday`), Done today, Countdowns (both apps);
+  on wide windows `Today/TodayTimeline.swift` sits between them: today's hours, blocks, now line; Any time / Overdue / Suggestions rows
+  dropped on it get that time, 15-min steps; "Suggest times" shows ghost blocks there, or as lines in Schedule without it),
   Calendar ⌘2, Habits ⌘3, Lists ⌘4, tools Countdown ⌘5 / Focus ⌘6 / Matrix ⌘7 (hidden via `features.<tab>`, Settings → Look),
   ⌘K search; last area = UserDefaults `main.area`.
   Lists area = `Tasks/TasksView` (sidebar | list | detail) driven by `TasksModel`, which reloads the
@@ -112,8 +112,18 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   tags, accent-insensitive. `Calendar/CalendarChrome.swift`: left column (mini month with lunar dates, the day's habits via `core.habitRowsOn`, "Not
   scheduled" = Today's any-time + overdue tasks as draggable cards; UserDefaults `calendar.showLeftColumn`), the filters popover
   (`CalendarSideBar(filtersOnly:)`), View options sheet, "+" new task. `Tasks/TaskComposer` = the new-task card (calendar "+", a range dragged on
-  empty calendar space, global Quick Add): `~` list, `!` priority, `#` tag pickers, quick-add dates. Calendar day
+  empty calendar space, global Quick Add): title, notes, When / Length / List / Priority tiles, `~` list, `!` priority, `#` tag pickers, quick-add dates, "…" = tags, templates, open full task. Calendar day
   columns use a `DropDelegate` (`ColumnDrop`) that shows a 15-minute-snapped placeholder while dragging.
+  Timeline suggestions (spec `2026-12-26-timeline-suggestions-resize-quick-add-design.md`), both platforms: shared
+  `tasks/TimelineSuggest.kt` (`plan` = free slots from now for Any time tasks inside the list's hours; nothing is saved until
+  ✓ / Add all → `core.placeOnTimeline`, which returns the task as it was for Undo → `actions.restoreDates`) and the synced
+  Preference `timeline` (`tasks/TimelinePrefs.kt`: lengths 30 / 15 min, hours per list, lunch), edited in Settings → Timeline.
+  Changing a block's time goes through the shared `SpanDrag` (15-min steps, min 15): Mac `DesignSystem/SpanEdit.swift` (edge
+  pills on hover; in the Calendar edges only, the middle stays a drag to any day; `SpanEditTests` sends real mouse events),
+  Android `ui/SpanEditor.kt` (long-press a task in the time grid) and `ui/TimeSheet.kt` ("choose a time"). Only open tasks
+  inside one day; events and repeats are read-only. Undo: Mac `UndoToast` (`TasksModel.note`, ⌘Z), Android snackbar.
+  New-task card, same rules on both: `core.addTask` / `addTime` (typed words win over the tiles and complete them), what
+  `~` `!` `#` offer = shared `QuickAddSuggest`. Mac `Tasks/TaskComposer`, Android `ui/QuickAddCard.kt`.
   `Focus/` (rail ⌘6): `FocusModel` (Pomodoro/stopwatch timer, state saved in UserDefaults `focus.state` so a
   relaunch resumes, finished sessions saved as synced `FocusRecord`s, end-of-phase notifications) + `FocusView`
   (dial, task picker, overview, record timeline); "Start focus" in the task "…" menu.
@@ -165,7 +175,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   `Telemetry.kt` (source `zentask-android`, prefs `zentask.pulse`: random `installId`, `lastVersion`, `enabled`; one
   background thread; `app_launched`/`app_updated` when a process's first activity opens; sends 10 s later, hourly and when
   the app goes to the background). `feature_opened` ids: areas `today`/`calendar`/`habits`/`lists`, pages `settings`,
-  `search`, `stats`, `progress`, `places`, `task_detail`, tools `countdown`/`focus`/`matrix`, `quick_add` (sheet),
+  `search`, `stats`, `progress`, `places`, `task_detail`, tools `countdown`/`focus`/`matrix`, `quick_add` (card in the app),
   `quick_add_card` (home-screen card) — ids are dashboard keys, add, never rename. `update_failed` reasons from `AppUpdater`:
   `check_failed`, `download_failed`, `signature_mismatch`, `no_storage`, `install_failed`. Switch: Settings → About & updates
   → Privacy. Debug builds log payloads (logcat `ZenTaskPulse`); `DebugPulseReceiver --es delivery send|log|off`.
@@ -295,8 +305,8 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   reminder times; rules it can't show are kept unless days are picked), a detail sheet (streaks, month grid to
   check in past days, Edit / Archive / Delete), countdown editor + Edit / Archive / Delete, "Archived" toggles.
 - Calendar (P9c, `ui/CalendarScreens.kt`): Day / 3 days / Week time grid (all-day row, now line, opens at the hour in
-  Settings → Calendar, tap an empty slot = new 30-min task), Month grid (tap a day = Day view), List (2 weeks),
-  swipe left/right to page, pinch to zoom the hours (prefs `zentask.calendar` / `hourHeight`, 28–160 dp; two-finger
+  Settings → Calendar, tap an empty slot = the add card at that time), Month grid (tap a day = Day view), List (2 weeks),
+  long-press a task = handles to change its time, swipe left/right to page, pinch to zoom the hours (prefs `zentask.calendar` / `hourHeight`, 28–160 dp; two-finger
   events are consumed in the Initial pass so one finger still scrolls), View options sheet writing the synced `CalendarViewOptions`. Tapping a task opens it via
   `ZenApp.openTask`.
 - Boards (P9d, `ui/Boards.kt`): "Matrix" tile in Lists (`ListPick.Matrix`; long-press a task to move it to
@@ -311,7 +321,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
 - Task templates: synced entity `taskTemplate` (`TaskTemplate`: title, notes, priority, tags, checklist and subtask
   titles); `tasks/Templates.kt` `TemplateActions` (`saveFrom(taskId, name)`, `use(id, filter, projectId)`). Mac: task
   context menu "Save as template…", list "…" → New from template / Manage templates (`Tasks/TemplatesSheet.swift`).
-  Android: task "…" → Save as template; template chips in the quick-add sheet (long-press deletes).
+  Android: task "…" → Save as template; the add card's "…" → Templates (long-press deletes).
 - Attachments: synced `attachment` records (`AttachmentActions`; bytes by SHA-256 `fileId`). Server `/v1/files`
   (`server/files/`: PUT id = sha256, GET, POST missing; 10 MB each, 4 GB total, keeps 1 GB free; daily sweep of files no
   live attachment uses, 7-day grace) on vps1's disk (`DiskFileStore`; an R2 store can implement `FileStore`). Each
@@ -351,9 +361,11 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   `moveToDay` (times kept). Mac: `Tasks/PlanDayView.swift` (sheet `.planDay`, Today's "…" menu, offered once a day on
   Today: UserDefaults `planDay.auto` / `planDay.lastShown`), "Move to today" on the Overdue group header. Android: a
   "Plan your day" card on Today (prefs `zentask.plan`/`lastShown`), sun icon in Today's top bar, Overdue header button.
-- Quick add from the home screen (2026-12-19): `QuickAddActivity` (translucent, own task affinity, out of Recents) shows
-  `ui/QuickAddCard.kt` over the home screen: field (quick-add words win), Date / Priority / Tags / List / "…" (templates),
-  mic (`RecognizerIntent`), "Open in ZenTask" (text → `ZenApp.quickAddText` → the in-app sheet). Draft saved on every change
+- Add card (2026-12-26): `AddTaskCard` in `ui/QuickAddCard.kt` is the one way to add a task, just above the keyboard: field with
+  washed recognised words, "…" (Tags, Templates, Open full task), send, When / Length / List / Priority tiles; suggestions and
+  a tile's options open in a list above it. In the app `AddTaskDialog` shows it (snackbar with Undo), started with `AddStart`
+  (day, time, list, tag); over the home screen `QuickAddActivity` (translucent, own task affinity, out of Recents). No mic
+  button: the keyboard has one (owner). Draft saved on every change
   in prefs `zentask.quickadd`, cleared on add. Opened by the widgets' "+" (Today widget passes `today`), the launcher
   shortcut "Add task" and "+ List" home icons (`projectId`). `src/debug/AndroidManifest.xml` exports it in `.dev` builds only,
   so `adb shell am start -n com.vuhpquang.zentask.dev/com.vuhpquang.zentask.android.QuickAddActivity` opens it.

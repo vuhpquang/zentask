@@ -35,8 +35,8 @@ class ZenApp(private val context: Context) {
     val showPlaces = MutableStateFlow(false)
     /** A widget's "+" asked for the quick-add sheet (TasksScreen opens it and clears this). */
     val quickAdd = MutableStateFlow(false)
-    /** Text the floating card hands to the in-app quick-add sheet ("Open in ZenTask"). */
-    val quickAddText = MutableStateFlow("")
+    /** Times suggested for today's Any time tasks, until added or dismissed (nothing is saved before that). */
+    val suggested = MutableStateFlow<List<com.vuhpquang.zentask.tasks.SuggestedSlot>>(emptyList())
     /** A list to show (ListPick key, e.g. "smart:TODAY"), from the "Today" launcher shortcut. */
     val openList = MutableStateFlow<String?>(null)
     /** An `Area` name or a page ("tool:Countdown") to show, from a widget's title. */

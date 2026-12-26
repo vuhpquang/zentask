@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.ui.graphics.Color
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,6 +31,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import com.vuhpquang.zentask.tasks.Durations
+import com.vuhpquang.zentask.tasks.SuggestedSlot
+import com.vuhpquang.zentask.tasks.TaskSuggestions
+import com.vuhpquang.zentask.tasks.TimelineSuggest
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -50,7 +67,6 @@ import androidx.compose.ui.unit.dp
 import com.vuhpquang.zentask.android.ZenApp
 import com.vuhpquang.zentask.habits.HabitRow
 import com.vuhpquang.zentask.tasks.ScheduleItem
-import com.vuhpquang.zentask.tasks.SmartList
 import com.vuhpquang.zentask.tasks.TaskRow
 import com.vuhpquang.zentask.tasks.TodayBoard
 import com.vuhpquang.zentask.tasks.isDone
@@ -87,9 +103,30 @@ fun TodayScreen(app: ZenApp, openTask: (String) -> Unit, openSearch: () -> Unit,
     val planCount = remember(index) { index?.let { app.core.dayPlan(it).sumOf { s -> s.rows.size } } ?: 0 }
     fun dismissPlan() { planDismissed = true; plan.edit().putInt("lastShown", app.core.todayStamp()).apply() }
 
+    val slots by app.suggested.collectAsState()
+    LaunchedEffect(board) { board?.let { b -> app.suggested.value = TimelineSuggest.stillOpen(app.suggested.value, b) } }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    /** Gives tasks their times, with Undo. */
+    fun place(times: List<Triple<String, Long, Long>>) {
+        val before = times.mapNotNull { (id, start, end) -> app.core.placeOnTimeline(id, start, end) }
+        if (before.isEmpty()) return
+        val text = if (times.size == 1) "Added at ${hm(times[0].second)} – ${hm(times[0].third)}" else "Added ${plural(before.size, "task")} to the timeline"
+        scope.launch { if (snackbar.undo(text)) before.forEach { app.core.actions.restoreDates(it) } }
+    }
+    fun accept(list: List<SuggestedSlot>) {
+        val ids = list.map { it.taskId }.toSet()
+        app.suggested.value = app.suggested.value.filter { it.taskId !in ids }
+        place(list.map { Triple(it.taskId, it.start, it.end) })
+    }
+    /** The task a time is being chosen for (a suggestion, or a row's clock). */
+    var timing by remember { mutableStateOf<TaskRow?>(null) }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        floatingActionButton = { AddFab("Add task") { adding = true } },
+        snackbarHost = { SnackbarHost(snackbar) },
+        // Out of the way of "Add all" while suggested times wait for an answer.
+        floatingActionButton = { if (slots.isEmpty()) AddFab("Add task") { adding = true } },
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
@@ -114,9 +151,15 @@ fun TodayScreen(app: ZenApp, openTask: (String) -> Unit, openSearch: () -> Unit,
             }
             if (board != null) {
                 if (showHabits && board.habits.isNotEmpty()) item(key = "habits") { HabitsStrip(app, board) }
-                item(key = "schedule") { Schedule(app, board, openTask) }
-                item(key = "rest") { AnyTimeAndOverdue(app, board, openTask) }
-                if (board.picks.isNotEmpty()) item(key = "picks") { PickForToday(app, board, openTask) }
+                item(key = "schedule") { Schedule(app, board, slots, openTask, pickTime = { timing = it.row }, accept = ::accept) }
+                item(key = "rest") {
+                    AnyTimeAndOverdue(app, board, openTask, pickTime = { timing = it }, suggest = if (slots.isNotEmpty() || board.anyTime.isEmpty()) null else ({
+                        val found = app.core.suggestTimes(board)
+                        app.suggested.value = found
+                        if (found.isEmpty()) scope.launch { snackbar.showSnackbar("No free time left today for these tasks") }
+                    }))
+                }
+                if (board.suggestions.isNotEmpty()) item(key = "picks") { Suggestions(app, board, openTask) { timing = it } }
                 item(key = "done") { DoneToday(app, board, openTask) }
                 if (board.countdowns.isNotEmpty()) item(key = "countdowns") { CountdownsSoon(board) }
             }
@@ -129,7 +172,17 @@ fun TodayScreen(app: ZenApp, openTask: (String) -> Unit, openSearch: () -> Unit,
             RecordDialog(p) { celebrated = app.core.todayStamp(); prefs.edit().putInt("progress.celebrated", celebrated).apply() }
         }
     }
-    if (adding) QuickAddSheet(app, index, com.vuhpquang.zentask.android.ui.ListPick.Smart(SmartList.TODAY)) { adding = false }
+    if (adding) AddTaskDialog(app, AddStart(day = LocalDate.now()), snackbar, scope, openTask) { adding = false }
+    timing?.let { row ->
+        val b = board ?: return@let
+        val slot = slots.firstOrNull { it.taskId == row.task.id }
+        val color = ZenColors.hex(index?.projects?.firstOrNull { it.id == row.task.projectId }?.color) ?: MaterialTheme.colorScheme.primary
+        TimeSheet(app, row, b, slot, slots.filter { it.taskId != row.task.id }, color, close = { timing = null }) { start, end ->
+            timing = null
+            app.suggested.value = app.suggested.value.filter { it.taskId != row.task.id }
+            place(listOf(Triple(row.task.id, start, end)))
+        }
+    }
     index?.let { idx -> if (planning) PlanDayDialog(app, idx) { planning = false; dismissPlan() } }
 }
 
@@ -182,11 +235,11 @@ private fun HabitTile(app: ZenApp, row: HabitRow) {
 }
 
 @Composable
-private fun Schedule(app: ZenApp, board: TodayBoard, openTask: (String) -> Unit) {
+private fun Schedule(app: ZenApp, board: TodayBoard, slots: List<SuggestedSlot>, openTask: (String) -> Unit, pickTime: (SuggestedSlot) -> Unit, accept: (List<SuggestedSlot>) -> Unit) {
     Column {
         Caption("Schedule")
         CardBox {
-            if (board.schedule.isEmpty() && board.allDay.isEmpty()) {
+            if (board.schedule.isEmpty() && board.allDay.isEmpty() && slots.isEmpty()) {
                 CardRow { Text("Nothing scheduled", color = Zen.secondary) }
             }
             for (e in board.allDay) {
@@ -197,9 +250,47 @@ private fun Schedule(app: ZenApp, board: TodayBoard, openTask: (String) -> Unit)
                     Text(e.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            for (item in board.schedule) ScheduleLine(app, item, openTask)
+            // Suggested times sit between the day's own lines, in time order.
+            val lines = (board.schedule.map { it.start to it } + slots.map { it.start to it }).sortedBy { it.first }
+            for ((_, line) in lines) when (line) {
+                is ScheduleItem -> ScheduleLine(app, line, openTask)
+                is SuggestedSlot -> SlotLine(line, pickTime = { pickTime(line) }, dismiss = { app.suggested.value = slots - line }, accept = { accept(listOf(line)) })
+            }
+            if (slots.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(top = 4.dp), color = Zen.border)
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(plural(slots.size, "suggested time"), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = { app.suggested.value = emptyList() }) { Text("Not now", fontWeight = FontWeight.SemiBold) }
+                    Button(onClick = { accept(slots) }) { Text(if (slots.size == 1) "Add" else "Add all ${slots.size}", color = Zen.onAccent, fontWeight = FontWeight.SemiBold) }
+                }
+            }
         }
         Spacer(Modifier.size(8.dp))
+    }
+}
+
+/** A suggested time: the time opens the picker, ✕ = not now, ✓ = add. */
+@Composable
+private fun SlotLine(slot: SuggestedSlot, pickTime: () -> Unit, dismiss: () -> Unit, accept: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    val ink = MaterialTheme.colorScheme.onPrimaryContainer
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp).clip(shape).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
+            .dashedBorder(MaterialTheme.colorScheme.primary, 10.dp).clickable(onClickLabel = "Choose another time", onClick = pickTime).padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(slot.row.task.title.ifEmpty { "Untitled" }, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${hm(slot.start)} – ${hm(slot.end)}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = ink)
+                Icon(Icons.Filled.KeyboardArrowDown, null, tint = ink, modifier = Modifier.size(18.dp))
+            }
+        }
+        IconButton(onClick = dismiss) { Icon(Icons.Filled.Close, "Not now", tint = Zen.secondary, modifier = Modifier.size(20.dp)) }
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primary).clickable(onClick = accept),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.Check, "Add at this time", tint = Zen.onAccent, modifier = Modifier.size(20.dp)) }
     }
 }
 
@@ -208,12 +299,7 @@ private fun ScheduleLine(app: ZenApp, item: ScheduleItem, openTask: (String) -> 
     val task = item.row?.task
     val bar = task?.takeIf { it.priority > 0 }?.let { Zen.priority(it.priority, MaterialTheme.colorScheme.primary) }
         ?: ZenColors.hex(item.color) ?: MaterialTheme.colorScheme.primary
-    val meta = when {
-        item.row != null -> item.row!!.projectName.takeIf { it != "Inbox" }.orEmpty()
-        item.location.isNotEmpty() -> item.location
-        item.end - item.start >= 60 * 60_000 -> "until " + hm(item.end)
-        else -> ""
-    }
+    val meta = item.row?.projectName?.takeIf { it != "Inbox" } ?: item.location
     CardRow(onClick = task?.let { { openTask(it.id) } }) {
         Text(hm(item.start), style = MaterialTheme.typography.bodyMedium, color = Zen.secondary, modifier = Modifier.width(52.dp))
         ColorBar(bar, height = if (meta.isEmpty()) 20.dp else 32.dp)
@@ -229,11 +315,14 @@ private fun ScheduleLine(app: ZenApp, item: ScheduleItem, openTask: (String) -> 
             )
             if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = Zen.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (item.end > item.start) {
+            Text(Durations.label(((item.end - item.start) / 60_000).toInt()), style = MaterialTheme.typography.bodySmall, color = Zen.secondary, modifier = Modifier.padding(start = 8.dp))
+        }
     }
 }
 
 @Composable
-private fun AnyTimeAndOverdue(app: ZenApp, board: TodayBoard, openTask: (String) -> Unit) {
+private fun AnyTimeAndOverdue(app: ZenApp, board: TodayBoard, openTask: (String) -> Unit, pickTime: (TaskRow) -> Unit, suggest: (() -> Unit)?) {
     val index by app.index.collectAsState()
     Column {
         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -243,6 +332,11 @@ private fun AnyTimeAndOverdue(app: ZenApp, board: TodayBoard, openTask: (String)
                 Text("Overdue ${board.overdue.size}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Zen.overdue)
             }
             Spacer(Modifier.weight(1f))
+            if (suggest != null) TextButton(onClick = suggest) {
+                Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Suggest times", fontWeight = FontWeight.SemiBold)
+            }
             if (board.overdue.isNotEmpty()) {
                 IconButton(onClick = { index?.let { app.core.moveOverdueToToday(it) } }) {
                     Icon(Icons.Filled.EditCalendar, "Move all to today", tint = MaterialTheme.colorScheme.primary)
@@ -251,17 +345,17 @@ private fun AnyTimeAndOverdue(app: ZenApp, board: TodayBoard, openTask: (String)
         }
         CardBox {
             if (board.anyTime.isEmpty() && board.overdue.isEmpty()) CardRow { Text("No tasks without a time", color = Zen.secondary) }
-            for (row in board.anyTime) TaskLine(app, row, null, openTask)
+            for (row in board.anyTime) TaskLine(app, row, null, openTask) { pickTime(row) }
             for (row in board.overdue) {
                 val day = index?.let { app.core.taskDayMillis(it, row.task) }
-                TaskLine(app, row, day?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().format(DateTimeFormatter.ofPattern("d MMM")) }, openTask)
+                TaskLine(app, row, day?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().format(DateTimeFormatter.ofPattern("d MMM")) }, openTask) { pickTime(row) }
             }
         }
     }
 }
 
 @Composable
-private fun TaskLine(app: ZenApp, row: TaskRow, overdueDate: String?, openTask: (String) -> Unit) {
+private fun TaskLine(app: ZenApp, row: TaskRow, overdueDate: String?, openTask: (String) -> Unit, pickTime: () -> Unit) {
     val task = row.task
     CardRow(onClick = { openTask(task.id) }) {
         CheckCircleButton(task) { toggleComplete(app, task) }
@@ -270,33 +364,55 @@ private fun TaskLine(app: ZenApp, row: TaskRow, overdueDate: String?, openTask: 
             task.title.ifEmpty { "Untitled" }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             textDecoration = if (task.isDone) TextDecoration.LineThrough else null,
         )
-        if (overdueDate != null) Text(overdueDate, style = MaterialTheme.typography.bodyMedium, color = Zen.overdue)
+        if (overdueDate != null) Text(overdueDate, style = MaterialTheme.typography.bodyMedium, color = Zen.overdue, modifier = Modifier.padding(start = 8.dp))
+        ClockButton(pickTime)
     }
 }
 
-/** Suggestions when today is light: coming up, important without a date, Inbox; the sun puts one on today. */
+/** Opens the "choose a time" sheet; sits in the row's end padding. */
 @Composable
-private fun PickForToday(app: ZenApp, board: TodayBoard, openTask: (String) -> Unit) {
-    val index by app.index.collectAsState()
+private fun ClockButton(onClick: () -> Unit, modifier: Modifier = Modifier.offset(x = 12.dp)) {
+    IconButton(onClick = onClick, modifier = modifier) { Icon(Icons.Outlined.Schedule, "Choose a time today", tint = MaterialTheme.colorScheme.primary) }
+}
+
+/** Open tasks without a date, from every list, a few at a time: the clock picks a time today, the sun puts one on today. */
+@Composable
+private fun Suggestions(app: ZenApp, board: TodayBoard, openTask: (String) -> Unit, pickTime: (TaskRow) -> Unit) {
+    var listId by remember { mutableStateOf(app.view.suggestionList) }
+    var turn by remember { mutableIntStateOf(0) }
+    val lists = board.suggestionLists
+    val chosen = lists.firstOrNull { it.id == listId }
+    val rows = TaskSuggestions.page(board.suggestions, chosen?.id, turn)
+    fun choose(id: String) { listId = id; app.view.suggestionList = id; turn = 0 }
     Column(Modifier.padding(top = 8.dp)) {
-        Caption("Pick for today")
+        Caption("Suggestions") {
+            if ((chosen?.count ?: board.suggestions.size) > rows.size) {
+                IconButton(onClick = { turn += 1 }) { Icon(Icons.Filled.Sync, "Show others", tint = MaterialTheme.colorScheme.primary) }
+            }
+        }
+        if (lists.size > 1) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                item(key = "all") { Pill("All", on = chosen == null) { choose("") } }
+                items(lists, key = { it.id }) { l -> Pill(l.name, on = chosen?.id == l.id) { choose(l.id) } }
+            }
+        }
         CardBox {
-            for (section in board.picks) {
-                Text(section.title, style = MaterialTheme.typography.labelMedium, color = Zen.secondary, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
-                for (row in section.rows) {
-                    val task = row.task
-                    CardRow(onClick = { openTask(task.id) }) {
-                        CheckCircleButton(task) { toggleComplete(app, task) }
-                        Spacer(Modifier.width(14.dp))
-                        Text(task.title.ifEmpty { "Untitled" }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        index?.let { app.core.taskDayMillis(it, task) }?.let { day ->
-                            val d = Instant.ofEpochMilli(day).atZone(ZoneId.systemDefault()).toLocalDate()
-                            Text(if (d.isBefore(LocalDate.now().plusDays(7))) d.format(DateTimeFormatter.ofPattern("EEE")) else d.format(DateTimeFormatter.ofPattern("d MMM")),
-                                style = MaterialTheme.typography.bodySmall, color = Zen.secondary)
+            for (row in rows) {
+                val task = row.task
+                CardRow(onClick = { openTask(task.id) }) {
+                    CheckCircleButton(task) { toggleComplete(app, task) }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                        Text(task.title.ifEmpty { "Untitled" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Swatch(ZenColors.hex(lists.firstOrNull { it.id == task.projectId }?.color) ?: MaterialTheme.colorScheme.primary, 9.dp)
+                            Spacer(Modifier.width(6.dp))
+                            Text(row.projectName, style = MaterialTheme.typography.bodySmall, color = Zen.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        IconButton(onClick = { app.core.planToday(listOf(task.id)) }) {
-                            Icon(Icons.Filled.WbSunny, "Do it today", tint = MaterialTheme.colorScheme.primary)
-                        }
+                    }
+                    ClockButton({ pickTime(row) }, Modifier.offset(x = 12.dp))
+                    IconButton(onClick = { app.core.planToday(listOf(task.id)) }, modifier = Modifier.offset(x = 12.dp)) {
+                        Icon(Icons.Outlined.WbSunny, "Do it today", tint = MaterialTheme.colorScheme.primary)
                     }
                 }
             }

@@ -24,6 +24,8 @@ data class QuickAdd(
     val due: Long?,
     val allDay: Boolean,
     val tokens: List<Token>,
+    /** The text names a day ("tomorrow"), not only a time ("9am"). */
+    val hasDay: Boolean = due != null,
 ) {
     enum class Kind { TAG, PRIORITY, LIST, DATE }
 
@@ -33,7 +35,7 @@ data class QuickAdd(
 
 /**
  * Quick add syntax (spec §11): `#tag`, `!high/!medium/!low/!none` (also `!1..!3`, `!cao/!vừa/!thấp`),
- * `^list` or `~list` (prefix of a list name, ignoring emoji, case and diacritics), and dates in English or
+ * `^list` or `~list` (start of a list name, or of a word in it, ignoring emoji, case and diacritics), and dates in English or
  * Vietnamese ("tomorrow 9am", "mai 3h chiều", "thứ 6", "tuần sau"). A token must start a word, so
  * "C# notes" or "wow!" stay as written. Capitalised "Mai" is a name, not "tomorrow". Tokens whose
  * start offset is in `ignored` (chips the user dismissed) are left in the title.
@@ -99,7 +101,7 @@ object QuickAddParser {
             // ^list or ~list
             if ((w.text.startsWith("^") || w.text.startsWith("~")) && w.text.length > 1) {
                 val query = fold(w.text.drop(1).lowercase())
-                projects.firstOrNull { nameKey(it.name).startsWith(query) }?.let { p ->
+                (projects.firstOrNull { nameKey(it.name).startsWith(query) } ?: projects.firstOrNull { QuickAddSuggest.rank(it.name, query) != null })?.let { p ->
                     projectId = p.id
                     tokens += QuickAdd.Token(w.start, w.end, QuickAdd.Kind.LIST, p.name)
                     i++
@@ -149,6 +151,7 @@ object QuickAddParser {
             due = due,
             allDay = allDay,
             tokens = tokens.sortedBy { it.start },
+            hasDay = date != null,
         )
     }
 

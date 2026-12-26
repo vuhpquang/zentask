@@ -11,9 +11,9 @@ struct ComposerStart: Equatable {
     static func span(_ start: Date, _ end: Date) -> ComposerStart { ComposerStart(day: nil, start: start, end: end) }
 }
 
-/// The new-task card (calendar "+", a range dragged on the calendar, the global Quick Add): date and priority
-/// on top, the title (typing `~` picks a list, `!` a priority, `#` a tag; dates like "tomorrow 9am" work too),
-/// notes, and the list at the bottom. Return adds, Esc cancels.
+/// The new-task card (Today and calendar "+", a range dragged on the calendar, the global Quick Add): the title, notes,
+/// then When / Length / List / Priority as tiles. Typing `~` picks a list, `!` a priority, `#` a tag, and dates like
+/// "tomorrow 9am" are read; recognised words are washed and fill the tiles. Return adds, Esc cancels.
 struct TaskComposer: View {
     @Environment(TasksModel.self) private var tasks
     let start: ComposerStart?
@@ -21,250 +21,353 @@ struct TaskComposer: View {
 
     @State private var title = ""
     @State private var notes = ""
+    /// The When tile: a day, and minutes after its midnight when it has a time.
+    @State private var day: Date?
+    @State private var minute: Int?
+    @State private var length: Int?
     @State private var listId: String?
     @State private var priority: Int32 = 0
     @State private var tags: [String] = []
+    @State private var pickingWhen = false
     /// Highlighted suggestion while a `~` / `!` / `#` token is being typed.
     @State private var highlight = 0
     /// Esc closes the suggestions for the token being typed (until the text changes).
-    @State private var dismissedToken: String?
+    @State private var dismissed: String?
     @FocusState private var titleFocused: Bool
 
-    /// A `~list`, `!priority` or `#tag` being typed at the end of the title: its kind, where it starts, the filter text.
-    struct Token: Equatable {
-        enum Kind { case list, priority, tag }
-        let kind: Kind
-        let start: String.Index
-        let query: String
-    }
-
-    struct Suggestion: Identifiable {
-        let id: String
-        let title: String
-        let symbol: String
-        let tint: Color
-        let pick: () -> Void
+    init(start: ComposerStart?, text: String = "", done: @escaping () -> Void) {
+        self.start = start
+        self.done = done
+        _title = State(initialValue: text)
+        if let s = start?.start, let e = start?.end {
+            let midnight = Calendar.current.startOfDay(for: s)
+            _day = State(initialValue: midnight)
+            _minute = State(initialValue: Int(s.timeIntervalSince(midnight) / 60))
+            _length = State(initialValue: Int(e.timeIntervalSince(s) / 60))
+        } else {
+            _day = State(initialValue: start?.day.map { Calendar.current.startOfDay(for: $0) })
+        }
     }
 
     var body: some View {
         let parsed = tasks.parse(title)
+        let time = tasks.core.addTime(parsed: parsed, day: dayMillis, minute: minuteValue)
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: Theme.Space.s) {
-                Label(dateText(parsed), systemImage: "calendar")
-                    .foregroundStyle(hasDate(parsed) ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                    .font(.callout.weight(.medium))
-                Spacer()
-                Menu {
-                    Symbols.priorityPicker($priority)
-                } label: {
-                    Image(systemName: priority > 0 ? "flag.fill" : "flag")
-                        .foregroundStyle(Theme.PriorityColor.color(priority))
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("Priority (or type !)")
-            }
-            .padding(.horizontal, Theme.Space.l)
-            .padding(.vertical, Theme.Space.m)
-            Divider()
             VStack(alignment: .leading, spacing: Theme.Space.s) {
-                TextField("What would you like to do?", text: $title, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .font(.title3.weight(.medium))
-                    .focused($titleFocused)
-                    .onSubmit(add)
-                    .onChange(of: title) { _, _ in highlight = 0 }
-                    .onKeyPress(.downArrow) { move(1) }
-                    .onKeyPress(.upArrow) { move(-1) }
-                    .onKeyPress(.return) { chooseHighlighted() }
-                    .onKeyPress(.tab) { chooseHighlighted() }
-                    .onKeyPress(.escape) {
-                        guard let t = token else { return .ignored }
-                        dismissedToken = String(title[t.start...])
-                        return .handled
-                    }
-                    .overlay(alignment: .topLeading) {
-                        if let list = visibleSuggestions, !list.isEmpty {
-                            SuggestionList(items: list, highlight: min(highlight, list.count - 1)) { i in choose(list[i]) }
-                                .offset(x: Theme.Composer.suggestionIndent, y: Theme.Composer.suggestionOffset)
-                        }
-                    }
-                    .zIndex(1)
+                titleField(parsed).zIndex(1) // the suggestion list covers the notes
                 TextField("Notes", text: $notes, axis: .vertical)
                     .textFieldStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2...6)
-                if !tags.isEmpty || !parsed.tags.isEmpty {
+                    .foregroundStyle(Palette.secondaryText)
+                    .lineLimit(1...6)
+                let shown = Array(Set(tags + parsed.tags)).sorted()
+                if !shown.isEmpty {
                     HStack(spacing: Theme.Space.xs) {
-                        ForEach(Array(Set(tags + parsed.tags)).sorted(), id: \.self) { t in
-                            TagPill(name: t, color: tasks.tagColor(t))
-                        }
+                        ForEach(shown, id: \.self) { t in TagPill(name: t, color: tasks.tagColor(t)) }
                     }
                 }
             }
-            .padding(Theme.Space.l)
-            .frame(minHeight: Theme.Composer.bodyHeight, alignment: .top)
+            .padding(.horizontal, Theme.Space.l + Theme.Space.xs)
+            .padding(.top, Theme.Space.l)
+            .padding(.bottom, Theme.Space.m)
+            .zIndex(1)
+            tiles(parsed, time).padding(.horizontal, Theme.Space.l).padding(.bottom, Theme.Space.m)
             Divider()
-            HStack(spacing: Theme.Space.m) {
-                Menu {
-                    ForEach(listChoices, id: \.0) { id, name in
-                        Button { listId = id } label: { Label(name, systemImage: (listId ?? "inbox") == id ? "checkmark" : "list.bullet") }
-                    }
-                } label: {
-                    Label(listName(parsed), systemImage: "tray")
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .help("List (or type ~)")
-                Spacer()
-                Button("Cancel", role: .cancel, action: done)
-                    // Esc closes the suggestions first, so Cancel only owns Esc when none are shown.
-                    .keyboardShortcut(visibleSuggestions == nil ? KeyboardShortcut.cancelAction : KeyboardShortcut(.init("\u{0}"), modifiers: []))
-                Button("Add", action: add)
-                    // Return picks a suggestion while the list is open, so Add only owns Return otherwise.
-                    .keyboardShortcut(visibleSuggestions == nil ? KeyboardShortcut.defaultAction : KeyboardShortcut(.init("\u{0}"), modifiers: []))
-                    .buttonStyle(.borderedProminent)
-                    .disabled(parsed.title.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            .padding(.horizontal, Theme.Space.l)
-            .padding(.vertical, Theme.Space.m)
+            footer(parsed)
         }
         .frame(width: Theme.Composer.width)
+        .background(.background)
         .onAppear { titleFocused = true }
+    }
+
+    // MARK: Title
+
+    private func titleField(_ parsed: QuickAdd) -> some View {
+        TextField("What would you like to do?", text: $title, axis: .vertical)
+            .textFieldStyle(.plain)
+            .font(.title3.weight(.semibold))
+            .background(alignment: .topLeading) {
+                // The same text without ink, washed behind the recognised words.
+                Text(washed(parsed)).font(.title3.weight(.semibold)).accessibilityHidden(true)
+            }
+            .focused($titleFocused)
+            .onSubmit { add(open: false) }
+            .onChange(of: title) { _, _ in highlight = 0 }
+            .onKeyPress(.downArrow) { move(1) }
+            .onKeyPress(.upArrow) { move(-1) }
+            .onKeyPress(.return) { chooseHighlighted() }
+            .onKeyPress(.tab) { chooseHighlighted() }
+            .onKeyPress(.escape) {
+                guard let t = token, visibleChoices != nil else { return .ignored }
+                dismissed = t.key
+                return .handled
+            }
+            .overlay(alignment: .topLeading) {
+                if let list = visibleChoices, !list.isEmpty {
+                    ChoiceList(items: list, highlight: min(highlight, list.count - 1)) { i in choose(list[i]) }
+                        .offset(y: Theme.Composer.suggestionOffset)
+                }
+            }
+    }
+
+    private func washed(_ parsed: QuickAdd) -> AttributedString {
+        let text = NSMutableAttributedString(string: title)
+        let accent = NSColor(Color.themeAccent).withAlphaComponent(Theme.Composer.tokenWash)
+        for t in parsed.tokens where Int(t.end) <= text.length {
+            let color = t.kind == .priority ? NSColor(Theme.PriorityColor.color(parsed.priority?.int32Value ?? 0)).withAlphaComponent(Theme.Composer.tokenWash) : accent
+            text.addAttribute(.backgroundColor, value: color, range: NSRange(location: Int(t.start), length: Int(t.end - t.start)))
+        }
+        text.addAttribute(.foregroundColor, value: NSColor.clear, range: NSRange(location: 0, length: text.length))
+        return (try? AttributedString(text, including: \.appKit)) ?? AttributedString(title)
     }
 
     // MARK: Quick pick (~ ! #)
 
-    /// The token being typed: a trigger at the start or after a space, with no space after it yet.
-    private var token: Token? { Self.token(in: title) }
+    /// The word being typed, when it starts with `~`, `!` or `#`.
+    private var token: QuickAddSuggest.Token? { QuickAddSuggest.shared.token(before: title) }
 
-    static func token(in title: String) -> Token? {
-        guard let i = title.lastIndex(where: { $0 == "~" || $0 == "!" || $0 == "#" }) else { return nil }
-        if i > title.startIndex, title[title.index(before: i)] != " " { return nil }
-        let query = String(title[title.index(after: i)...])
-        guard !query.contains(" ") else { return nil }
-        let kind: Token.Kind = title[i] == "~" ? .list : title[i] == "!" ? .priority : .tag
-        return Token(kind: kind, start: i, query: query)
-    }
-
-    /// The title without the token (and the space before it), ending in one space if anything is left.
-    static func removing(_ t: Token, from title: String) -> String {
-        let rest = String(title[..<t.start]).replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
-        return rest.isEmpty ? "" : rest + " "
-    }
-
-    private var visibleSuggestions: [Suggestion]? {
-        guard let t = token, dismissedToken != String(title[t.start...]) else { return nil }
-        return Array(suggestions(for: t).prefix(Theme.Composer.maxSuggestions))
-    }
-
-    private func suggestions(for t: Token) -> [Suggestion] {
-        let q = SearchOverlay.fold(t.query)
-        let matches = { (name: String) in q.isEmpty || SearchOverlay.fold(name).contains(q) }
-        switch t.kind {
-        case .list:
-            return listChoices.filter { matches($0.1) }.map { id, name in
-                Suggestion(id: "l:" + id, title: name, symbol: "list.bullet", tint: Color(hex: tasks.projects.first { $0.id == id }?.color) ?? .themeAccent) { listId = id }
-            }
-        case .priority:
-            return PriorityOption.all.filter { matches($0.title) }.map { p in
-                Suggestion(id: "p:\(p.value)", title: p.title, symbol: "flag.fill", tint: Theme.PriorityColor.color(p.value)) { priority = p.value }
-            }
-        case .tag:
-            var out = tasks.tags.filter { matches($0.name) || matches($0.label) }.map { t in
-                Suggestion(id: "t:" + t.name, title: "#" + (t.label.isEmpty ? t.name : t.label), symbol: "number", tint: Color(hex: t.color) ?? .themeAccent) {
-                    if !tags.contains(t.name) { tags.append(t.name) }
-                }
-            }
-            let typed = t.query.trimmingCharacters(in: .whitespaces)
-            if !typed.isEmpty, !tasks.tags.contains(where: { SearchOverlay.fold($0.name) == SearchOverlay.fold(typed) }) {
-                out.append(Suggestion(id: "new:" + typed, title: "Create #\(typed)", symbol: "plus", tint: .themeAccent) {
-                    if !tags.contains(typed) { tags.append(typed) }
-                })
-            }
-            return out
-        }
+    private var visibleChoices: [QuickAddSuggest.Choice]? {
+        guard let t = token, dismissed != t.key else { return nil }
+        return QuickAddSuggest.shared.choices(token: t, projects: tasks.quickAddProjects, tags: tasks.tags, limit: Int32(Theme.Composer.maxSuggestions))
     }
 
     private func move(_ by: Int) -> KeyPress.Result {
-        guard let list = visibleSuggestions, !list.isEmpty else { return .ignored }
+        guard let list = visibleChoices, !list.isEmpty else { return .ignored }
         highlight = (min(highlight, list.count - 1) + by + list.count) % list.count
         return .handled
     }
 
     private func chooseHighlighted() -> KeyPress.Result {
-        guard let list = visibleSuggestions, !list.isEmpty else { return .ignored }
+        guard let list = visibleChoices, !list.isEmpty else { return .ignored }
         choose(list[min(highlight, list.count - 1)])
         return .handled
     }
 
-    /// Applies the pick and removes the `~query` text from the title.
-    private func choose(_ s: Suggestion) {
-        s.pick()
-        if let t = token { title = Self.removing(t, from: title) }
+    /// Fills the tile and takes the `~query` out of the title.
+    private func choose(_ c: QuickAddSuggest.Choice) {
+        if let t = token {
+            let rest = QuickAddSuggest.shared.remove(text: title, token: t)
+            title = rest
+        }
+        switch c.kind {
+        case .list: pickList(c.id)
+        case .priority: pickPriority(c.priority)
+        default: if !tags.contains(c.id) { tags.append(c.id) }
+        }
         highlight = 0
         titleFocused = true
     }
 
+    /// A value picked in a tile replaces the words typed for it.
+    private func strip(_ kind: QuickAdd.Kind) { title = QuickAddSuggest.shared.strip(text: title, parsed: tasks.parse(title), kind: kind) }
+    private func pickList(_ id: String) { strip(.list); listId = id }
+    private func pickPriority(_ p: Int32) { strip(.priority); priority = p }
+
+    // MARK: Tiles
+
+    private func tiles(_ parsed: QuickAdd, _ time: QuickAddSuggest.Time) -> some View {
+        let timed = time.at != nil && !time.allDay
+        let list = parsed.projectId ?? listId ?? "inbox"
+        let p = parsed.priority?.int32Value ?? priority
+        return HStack(spacing: Theme.Space.s) {
+            Button { pickingWhen = true } label: {
+                Tile(label: "When", value: whenText(time), empty: time.at == nil) { Image(systemName: "calendar").foregroundStyle(.tint) }
+            }
+            .buttonStyle(.plain)
+            .frame(width: Theme.Composer.whenTile)
+            .popover(isPresented: $pickingWhen, arrowEdge: .bottom) { whenPicker(time) }
+            tileMenu {
+                ForEach(LengthOptions.minutes(including: minutes), id: \.self) { m in
+                    Toggle(Durations.shared.label(minutes: Int32(m)), isOn: Binding(get: { m == minutes }, set: { _ in length = m }))
+                }
+            } tile: {
+                Tile(label: "Length", value: timed ? Durations.shared.label(minutes: Int32(minutes)) : "No time", empty: !timed) { Image(systemName: "clock").foregroundStyle(.tint) }
+            }
+            .disabled(!timed)
+            tileMenu {
+                ForEach(listChoices, id: \.0) { id, name in
+                    Toggle(name, isOn: Binding(get: { id == list }, set: { _ in pickList(id) }))
+                }
+            } tile: {
+                Tile(label: "List", value: listChoices.first { $0.0 == list }?.1 ?? "Inbox", empty: false) {
+                    RoundedRectangle(cornerRadius: Theme.Detail.swatchRadius).fill(Color(hex: tasks.projects.first { $0.id == list }?.color) ?? .themeAccent)
+                        .frame(width: Theme.Detail.swatch, height: Theme.Detail.swatch)
+                }
+            }
+            tileMenu {
+                Symbols.priorityPicker(Binding(get: { p }, set: { pickPriority($0) }))
+            } tile: {
+                Tile(label: "Priority", value: PriorityOption.all.first { $0.value == p }?.title ?? "None", empty: p == 0) {
+                    Image(systemName: p > 0 ? "flag.fill" : "flag").foregroundStyle(p > 0 ? Theme.PriorityColor.color(p) : Palette.secondaryText)
+                }
+            }
+        }
+    }
+
+    private func tileMenu(@ViewBuilder _ items: () -> some View, @ViewBuilder tile: () -> some View) -> some View {
+        Menu(content: items, label: tile).menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+    }
+
+    /// The day, and a time when it has one. Picking here replaces the date words in the title.
+    private func whenPicker(_ time: QuickAddSuggest.Time) -> some View {
+        let at = time.at.map { Date(timeIntervalSince1970: Double($0.int64Value) / 1000) }
+        let cal = Calendar.current
+        let shownDay = at.map { cal.startOfDay(for: $0) }
+        let shownMinute = time.allDay ? nil : at.map { cal.component(.hour, from: $0) * 60 + cal.component(.minute, from: $0) }
+        let today = cal.startOfDay(for: .now)
+        let nextWeek = cal.nextDate(after: today, matching: DateComponents(weekday: 2), matchingPolicy: .nextTime) ?? today
+        return VStack(alignment: .leading, spacing: Theme.Space.m) {
+            HStack(spacing: Theme.Space.s) {
+                Button("Today") { setWhen(today, shownMinute) }
+                Button("Tomorrow") { setWhen(cal.date(byAdding: .day, value: 1, to: today), shownMinute) }
+                Button("Next week") { setWhen(nextWeek, shownMinute) }
+                Spacer(minLength: 0)
+                Button("No date") { setWhen(nil, nil); pickingWhen = false }
+            }
+            .controlSize(.small)
+            MonthPicker(selection: Binding(get: { shownDay ?? today }, set: { setWhen(cal.startOfDay(for: $0), shownMinute) }))
+            Divider()
+            HStack {
+                Toggle("Time", isOn: Binding(get: { shownMinute != nil }, set: { on in setWhen(shownDay ?? today, on ? nextQuarter() : nil) }))
+                Spacer()
+                if let m = shownMinute {
+                    DatePicker("Time", selection: Binding(get: { (shownDay ?? today).addingTimeInterval(Double(m) * 60) },
+                                                          set: { setWhen(shownDay ?? today, cal.component(.hour, from: $0) * 60 + cal.component(.minute, from: $0)) }),
+                               displayedComponents: .hourAndMinute).labelsHidden()
+                }
+            }
+        }
+        .padding(Theme.Space.l)
+        .frame(width: Theme.Composer.whenWidth)
+    }
+
+    private func setWhen(_ d: Date?, _ m: Int?) {
+        strip(.date)
+        day = d
+        minute = m
+    }
+
+    private func nextQuarter() -> Int {
+        let now = Calendar.current.dateComponents([.hour, .minute], from: .now)
+        let step = Theme.Calendar.snapMinutes
+        return min(24 * 60 - step, ((now.hour ?? 0) * 60 + (now.minute ?? 0) + step - 1) / step * step)
+    }
+
     // MARK: Values
 
-    private var listChoices: [(String, String)] {
-        [("inbox", "Inbox")] + tasks.listProjects.map { ($0.id, $0.name) }
+    private var minutes: Int { length ?? Int(tasks.core.timelinePrefs().dropMinutes) }
+    private var dayMillis: KotlinLong? { day.map { KotlinLong(value: Int64($0.timeIntervalSince1970 * 1000)) } }
+    private var minuteValue: KotlinInt? { minute.map { KotlinInt(int: Int32($0)) } }
+
+    private var listChoices: [(String, String)] { [("inbox", "Inbox")] + tasks.listProjects.map { ($0.id, $0.name) } }
+
+    private func whenText(_ time: QuickAddSuggest.Time) -> String {
+        guard let at = time.at else { return "No date" }
+        let d = Date(timeIntervalSince1970: Double(at.int64Value) / 1000)
+        let cal = Calendar.current
+        let day = cal.isDateInToday(d) ? "Today" : cal.isDateInTomorrow(d) ? "Tomorrow" : d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        return time.allDay ? day : day + " " + d.formatted(date: .omitted, time: .shortened)
     }
 
-    private func listName(_ parsed: QuickAdd) -> String {
-        let id = parsed.projectId ?? listId ?? "inbox"
-        return listChoices.first { $0.0 == id }?.1 ?? "Inbox"
+    // MARK: Footer
+
+    private func footer(_ parsed: QuickAdd) -> some View {
+        let empty = parsed.title.trimmingCharacters(in: .whitespaces).isEmpty
+        // Esc and Return go to the suggestion list while it is open.
+        let choosing = visibleChoices?.isEmpty == false
+        return HStack(spacing: Theme.Space.m) {
+            Menu {
+                Button("Tags", systemImage: "number") {
+                    title = title.isEmpty || title.hasSuffix(" ") ? title + "#" : title + " #"
+                    titleFocused = true
+                }
+                if !tasks.templates.isEmpty {
+                    Menu("New from template", systemImage: "doc.on.doc") {
+                        ForEach(tasks.templates, id: \.id) { t in
+                            Button(t.name.isEmpty ? t.title : t.name) {
+                                _ = tasks.core.templateActions.use(id: t.id, filter: SidebarItem.project(listId ?? "inbox").filter, projectId: listId)
+                                done()
+                            }
+                        }
+                    }
+                }
+                Button("Open full task", systemImage: "arrow.up.forward.square") { add(open: true) }.disabled(empty)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: Theme.IconButton.icon))
+                    .foregroundStyle(Palette.secondaryText)
+                    .frame(width: Theme.IconButton.size, height: Theme.IconButton.size)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Tags, templates, open the full task")
+            Spacer()
+            Button("Cancel", role: .cancel, action: done)
+                .buttonStyle(.plain)
+                .keyboardShortcut(choosing ? nil : KeyboardShortcut.cancelAction)
+            Button("Add task") { add(open: false) }
+                .keyboardShortcut(choosing ? nil : KeyboardShortcut.defaultAction)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(empty)
+        }
+        .padding(.horizontal, Theme.Space.l)
+        .frame(height: Theme.Composer.footerHeight)
     }
 
-    private func hasDate(_ parsed: QuickAdd) -> Bool { parsed.due != nil || start != nil }
-
-    private func dateText(_ parsed: QuickAdd) -> String {
-        if let due = parsed.due {
-            let d = Date(timeIntervalSince1970: Double(due.int64Value) / 1000)
-            return parsed.allDay ? d.formatted(.dateTime.weekday(.abbreviated).day().month()) : d.formatted(.dateTime.weekday(.abbreviated).day().month().hour().minute())
-        }
-        if let s = start?.start, let e = start?.end {
-            return s.formatted(.dateTime.weekday(.abbreviated).day().month()) + ", " + s.formatted(date: .omitted, time: .shortened) + " – " + e.formatted(date: .omitted, time: .shortened)
-        }
-        if let d = start?.day { return d.formatted(.dateTime.weekday(.wide).day().month()) }
-        return "No date"
-    }
-
-    private func add() {
-        let parsed = tasks.parse(title)
-        let clean = parsed.title.trimmingCharacters(in: .whitespaces)
-        guard !clean.isEmpty else { return }
-        let actions = tasks.core.actions
-        let millis = { (d: Date) in KotlinLong(value: Int64(d.timeIntervalSince1970 * 1000)) }
-        let due: KotlinLong? = parsed.due ?? start?.day.map { millis(Calendar.current.startOfDay(for: $0)) }
-        let allDay = parsed.due != nil ? parsed.allDay : true
-        let p = parsed.priority?.int32Value ?? priority
-        let task = actions.create(title: clean, filter: nil, projectId: parsed.projectId ?? listId, priority: p > 0 ? KotlinInt(int: p) : nil,
-                                  tags: Array(Set(tags + parsed.tags)), due: due, allDay: allDay)
-        if parsed.due == nil, let s = start?.start, let e = start?.end {
-            actions.setSpan(id: task.id, start: millis(s).int64Value, end: millis(e).int64Value)
-        }
-        let n = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !n.isEmpty { actions.setContent(id: task.id, content: n) }
+    private func add(open: Bool) {
+        guard let task = tasks.core.addTask(parsed: tasks.parse(title), day: dayMillis, minute: minuteValue, minutes: Int32(minutes), projectId: listId,
+                                            priority: priority, tags: tags, notes: notes) else { return }
         done()
+        if open { tasks.openFull(task.id) }
+    }
+}
+
+extension QuickAddSuggest.Token {
+    /// Names the word being typed, to remember that Esc closed its list.
+    var key: String { "\(start):\(query)" }
+}
+
+/// One value of the new task: icon, small label, the value.
+private struct Tile<Icon: View>: View {
+    let label: String
+    let value: String
+    let empty: Bool
+    @ViewBuilder let icon: Icon
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s) {
+            icon.frame(width: Theme.Composer.tileIcon)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(label).font(.caption).foregroundStyle(Palette.secondaryText)
+                Text(value).font(.callout.weight(.semibold)).foregroundStyle(empty ? AnyShapeStyle(Palette.secondaryText) : AnyShapeStyle(.primary)).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Theme.Space.s + Theme.Space.xxs)
+        .frame(maxWidth: .infinity)
+        .frame(height: Theme.Composer.tileHeight)
+        .background(Palette.track, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 
 /// The floating suggestion list under the title (the text field keeps focus; ↑↓ and Return drive it).
-private struct SuggestionList: View {
-    let items: [TaskComposer.Suggestion]
+private struct ChoiceList: View {
+    let items: [QuickAddSuggest.Choice]
     let highlight: Int
     let pick: (Int) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(items.prefix(Theme.Composer.maxSuggestions).enumerated()), id: \.element.id) { i, item in
+            ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
                 Button { pick(i) } label: {
                     HStack(spacing: Theme.Space.s) {
-                        Image(systemName: item.symbol).foregroundStyle(item.tint).frame(width: Theme.List.pickerIcon)
-                        Text(item.title).lineLimit(1)
+                        Image(systemName: symbol(item)).foregroundStyle(tint(item)).frame(width: Theme.List.pickerIcon)
+                        Text(item.isNew ? "Create #\(item.label)" : item.kind == .tag ? "#" + item.label : item.label).lineLimit(1)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, Theme.Space.s)
@@ -281,5 +384,17 @@ private struct SuggestionList: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous).strokeBorder(.quaternary))
         .shadow(radius: Theme.Space.s, y: Theme.Space.xxs)
+    }
+
+    private func symbol(_ c: QuickAddSuggest.Choice) -> String {
+        switch c.kind {
+        case .list: "square.fill"
+        case .priority: c.priority > 0 ? "flag.fill" : "flag"
+        default: c.isNew ? "plus" : "number"
+        }
+    }
+
+    private func tint(_ c: QuickAddSuggest.Choice) -> Color {
+        c.kind == .priority ? Theme.PriorityColor.color(c.priority) : Color(hex: c.color) ?? .themeAccent
     }
 }

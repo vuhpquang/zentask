@@ -123,6 +123,21 @@ final class TasksModel {
         }
     }
 
+    /// Shows a task just made elsewhere (new-task card → Open full task) in Lists, in the main window.
+    func openFull(_ id: String) {
+        _Concurrency.Task {
+            await reload()
+            reveal(id)
+            IntentBridge.openArea?(.lists)
+            NSApp.activate()
+            if let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true && !($0 is NSPanel) }) {
+                window.makeKeyAndOrderFront(nil)
+            } else {
+                MainWindowOpener.open?()
+            }
+        }
+    }
+
     private var pendingReveal: String?
 
     private func unfold(_ id: String) {
@@ -237,6 +252,89 @@ final class TasksModel {
         }.value
         today = board
         self.progress = progress
+        let open = TimelineSuggest.shared.stillOpen(slots: suggested, board: board)
+        if open != suggested { suggested = open }
+    }
+
+    // MARK: Timeline
+
+    /// Times suggested for today's Any time tasks (not saved until accepted).
+    private(set) var suggested: [SuggestedSlot] = []
+
+    /// A short message at the bottom of Today / the Calendar, with Undo when something changed.
+    struct Note {
+        let id = UUID()
+        let text: String
+        var undo: (@MainActor () -> Void)?
+    }
+    var note: Note?
+    @ObservationIgnored private var noteTimer: _Concurrency.Task<Void, Never>?
+
+    func show(_ text: String, undo: (@MainActor () -> Void)? = nil) {
+        noteTimer?.cancel()
+        withMotion { note = Note(text: text, undo: undo) }
+        noteTimer = _Concurrency.Task {
+            try? await _Concurrency.Task.sleep(for: .seconds(Theme.Toast.seconds))
+            guard !_Concurrency.Task.isCancelled else { return }
+            withMotion { note = nil }
+        }
+    }
+
+    func undoNote(_ id: UUID) {
+        guard let n = note, n.id == id else { return }
+        note = nil
+        n.undo?()
+    }
+
+    func suggestTimes() {
+        guard let today else { return }
+        let slots = core.suggestTimes(board: today)
+        withMotion { suggested = slots }
+        if slots.isEmpty { show("No free time left today for these tasks") }
+    }
+
+    /// Snapshots: half-hour slots from [minute] on, whatever the time is now.
+    func previewSuggestions(from minute: Int) {
+        let start = Int64(Calendar.current.startOfDay(for: .now).timeIntervalSince1970 * 1000) + Int64(minute) * 60_000
+        suggested = (today?.anyTime ?? []).enumerated().map { i, row in SuggestedSlot(row: row, start: start + Int64(i) * 1_800_000, end: start + Int64(i + 1) * 1_800_000) }
+    }
+
+    func dismissSuggestion(_ id: String) { withMotion { suggested.removeAll { $0.taskId == id } } }
+    func dismissSuggestions() { withMotion { suggested = [] } }
+
+    func moveSuggestion(_ id: String, start: Int64, end: Int64) {
+        guard let i = suggested.firstIndex(where: { $0.taskId == id }) else { return }
+        suggested[i] = suggested[i].at(start: start, end: end)
+    }
+
+    func accept(_ slot: SuggestedSlot) {
+        withMotion { suggested.removeAll { $0.taskId == slot.taskId } }
+        place(slot.taskId, start: slot.start, end: slot.end)
+    }
+
+    func acceptAll() {
+        let slots = suggested
+        withMotion { suggested = [] }
+        let before = slots.compactMap { core.placeOnTimeline(taskId: $0.taskId, start: $0.start, end: $0.end) }
+        guard !before.isEmpty else { return }
+        let actions = core.actions
+        show("Added \(Plural.count(before.count, "task")) to the timeline") { before.forEach { actions.restoreDates(before: $0) } }
+    }
+
+    /// Gives a task that time, with Undo.
+    func place(_ id: String, start: Int64, end: Int64) {
+        guard let before = core.placeOnTimeline(taskId: id, start: start, end: end) else { return }
+        let actions = core.actions
+        let verb = before.startDate == nil && (before.dueDate == nil || before.isAllDay) ? "Added at" : "Moved to"
+        show("\(verb) \(Clock.time(start)) – \(Clock.time(end))") { actions.restoreDates(before: before) }
+    }
+
+    /// Puts a task on today's timeline at [minute], with its own length or the one from Settings → Timeline.
+    func drop(_ id: String, atMinute minute: Int) {
+        guard let task = index?.task(id: id) else { return }
+        let start = Int64(Calendar.current.startOfDay(for: .now).addingTimeInterval(Double(minute) * 60).timeIntervalSince1970 * 1000)
+        suggested.removeAll { $0.taskId == id }
+        place(id, start: start, end: start + Int64(core.timelineMinutes(task: task)) * 60_000)
     }
 
     func setDailyGoal(_ goal: Int) {

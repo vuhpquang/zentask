@@ -26,7 +26,12 @@ import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
+import androidx.glance.ColorFilter
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.size
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
@@ -89,11 +94,13 @@ open class TodayWidget(private val list: SmartList = SmartList.TODAY, private va
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(heading, style = TextStyle(color = GlanceTheme.colors.primary, fontWeight = FontWeight.Bold, fontSize = 16.sp),
                     modifier = GlanceModifier.defaultWeight().padding(vertical = 6.dp).clickable(openList))
-                Text("+", style = TextStyle(color = GlanceTheme.colors.primary, fontWeight = FontWeight.Bold, fontSize = 20.sp),
-                    modifier = GlanceModifier.padding(horizontal = 8.dp).clickable(actionStartActivity<QuickAddActivity>(
-                        if (list == SmartList.TODAY) actionParametersOf(TODAY_KEY to "1") else actionParametersOf())))
-                Spacer(GlanceModifier.width(6.dp))
                 Text(rows.size.toString(), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp))
+                Spacer(GlanceModifier.width(10.dp))
+                Box(
+                    GlanceModifier.size(40.dp).cornerRadius(12.dp).background(GlanceTheme.colors.primary).clickable(actionStartActivity<QuickAddActivity>(
+                        if (list == SmartList.TODAY) actionParametersOf(TODAY_KEY to "1") else actionParametersOf())),
+                    contentAlignment = Alignment.Center,
+                ) { Image(ImageProvider(R.drawable.ic_widget_add), "Add task", GlanceModifier.size(22.dp), colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimary)) }
             }
             if (rows.isEmpty()) {
                 Text(

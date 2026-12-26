@@ -284,7 +284,7 @@ fun TasksScreen(app: ZenApp, openSettings: () -> Unit, openSearch: () -> Unit, o
             }
         }
     }
-    if (adding) QuickAddSheet(app, index, pick) { adding = false }
+    if (adding) AddTaskDialog(app, AddStart.of(pick), snackbar, scope, { openTaskId = it }) { adding = false }
     if (sorting) SortSheet(app, pick) { sorting = false }
     index?.let { idx -> if (planning) PlanDayDialog(app, idx) { planning = false } }
 }
@@ -707,84 +707,23 @@ fun preview(task: Task): String? {
     return text.lineSequence().map { com.vuhpquang.zentask.tasks.MarkdownLite.plain(it.trim()).trimStart('#', '>', '*', '-', '•', ' ') }.firstOrNull { it.isNotEmpty() }?.take(200)
 }
 
-/** The quick-add bottom sheet: quick-add syntax (dates, #tag, !priority, ~list), chips for what it found. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-internal fun QuickAddSheet(app: ZenApp, index: TaskIndex?, pick: ListPick, close: () -> Unit) {
-    androidx.compose.runtime.LaunchedEffect(Unit) { com.vuhpquang.zentask.android.Telemetry.feature("quick_add") }
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var text by remember { mutableStateOf(app.quickAddText.value.also { app.quickAddText.value = "" }.ifEmpty { app.view.quickAddDraft }) }
-    // Closing the sheet by accident keeps what was typed.
-    androidx.compose.runtime.LaunchedEffect(text) { app.view.quickAddDraft = text }
-    val focus = remember { FocusRequester() }
-    val projects = remember(index) { index?.projects.orEmpty().filter { !it.closed } }
-    val parsed = remember(text, projects) { app.core.parseQuickAdd(text, projects, emptySet()) }
-    fun add() {
-        if (parsed.title.isBlank()) return
-        app.core.quickAdd(text, pick.filter, projects, emptySet())
-        text = ""
-    }
-    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).imePadding()) {
-            TextField(
-                value = text, onValueChange = { text = it },
-                placeholder = { Text("What would you like to do?") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { add() }),
-                colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
-            )
-            Text("Try: tomorrow 9am #work !high ~list", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp))
-            Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (t in parsed.tokens) AssistChip(onClick = {}, label = { Text(t.label) })
-            }
-            val templates = remember(index) { app.core.templateActions.list() }
-            if (templates.isNotEmpty()) {
-                Text("From a template (long-press to delete)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp))
-                var deleting by remember { mutableStateOf<com.vuhpquang.zentask.model.TaskTemplate?>(null) }
-                Row(Modifier.padding(vertical = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (tpl in templates) {
-                        Row(
-                            Modifier.clip(RoundedCornerShape(8.dp))
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                                .combinedClickable(onClick = {
-                                    app.core.templateActions.use(tpl.id, pick.filter, (pick as? ListPick.InProject)?.id)
-                                    close()
-                                }, onLongClick = { deleting = tpl })
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Filled.NoteAdd, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(6.dp))
-                            Text(tpl.name.ifBlank { tpl.title }, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
-                deleting?.let { tpl ->
-                    Confirm("Delete template \"${tpl.name}\"?", "Tasks already made from it stay.", "Delete",
-                        onConfirm = { app.core.templateActions.delete(tpl.id); deleting = null; close() }, onDismiss = { deleting = null })
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = close) { Text("Close") }
-                TextButton(onClick = { add() }, enabled = parsed.title.isNotBlank()) { Text("Add") }
-            }
-        }
-    }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-}
-
 /** A task's own page: title, notes, date, priority, list, checklist, subtasks; complete or trash. */
 @Composable
 fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
     val index by app.index.collectAsState()
     val task = index?.task(taskId)
     androidx.activity.compose.BackHandler(onBack = close)
+    var seen by remember { mutableStateOf(false) }
     if (task == null) {
-        LaunchedEffect(index) { if (index != null) close() }
+        LaunchedEffect(index) {
+            if (index == null) return@LaunchedEffect
+            // A task made a moment ago ("Open full task") isn't in the index yet; one that was here is gone.
+            if (!seen) kotlinx.coroutines.delay(1_500)
+            close()
+        }
         return
     }
+    seen = true
     // Drafts of the two text fields, each with the value it was loaded from. Only a field the user changed
     // is written, so a newer title or note synced from another device is never reverted by an untouched field;
     // an untouched field follows the synced value. Saved while typing (debounced), on stop and on leaving.

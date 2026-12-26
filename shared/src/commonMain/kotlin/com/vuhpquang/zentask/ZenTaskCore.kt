@@ -250,6 +250,38 @@ class ZenTaskCore(
         return com.vuhpquang.zentask.tasks.TodayBoard.build(index, day, habitRows(), now(), z, countdownCards())
     }
 
+    /** Times for today's Any time tasks (nothing is saved; see [placeOnTimeline]). */
+    fun suggestTimes(board: com.vuhpquang.zentask.tasks.TodayBoard): List<com.vuhpquang.zentask.tasks.SuggestedSlot> =
+        com.vuhpquang.zentask.tasks.TimelineSuggest.plan(board, timelinePrefs(), now(), zone())
+
+    /** Settings → Timeline (synced). */
+    fun timelinePrefs(): com.vuhpquang.zentask.tasks.TimelinePrefs =
+        store.get(EntityTypes.preference, com.vuhpquang.zentask.tasks.TimelinePrefs.KEY)?.takeIf { !it.deleted }
+            ?.let { com.vuhpquang.zentask.tasks.TimelinePrefs.parse(it.value) } ?: com.vuhpquang.zentask.tasks.TimelinePrefs()
+
+    fun setTimelinePrefs(prefs: com.vuhpquang.zentask.tasks.TimelinePrefs) {
+        val id = com.vuhpquang.zentask.tasks.TimelinePrefs.KEY
+        if (store.get(EntityTypes.preference, id) == null) {
+            store.put(EntityTypes.preference, Preference(id = id, key = id, value = prefs.encode()))
+        } else {
+            store.update(EntityTypes.preference, id) { it.copy(value = prefs.encode(), deleted = false) }
+        }
+    }
+
+    /** Minutes a task takes when put on the timeline by hand: its own length, or the one from the settings. */
+    fun timelineMinutes(task: Task): Int {
+        val s = task.startDate
+        val e = task.dueDate
+        return if (!task.isAllDay && s != null && e != null && e > s) ((e - s) / 60_000).toInt() else timelinePrefs().dropMinutes
+    }
+
+    /** Gives the task that time; returns it as it was, for `actions.restoreDates` (Undo). Null when it's gone. */
+    fun placeOnTimeline(taskId: String, start: Long, end: Long): Task? {
+        val before = store.get(EntityTypes.task, taskId)?.takeIf { !it.deleted && it.trashedAt == null } ?: return null
+        actions.setSpan(taskId, start, end)
+        return before
+    }
+
     /** "Plan my day" suggestions (overdue, coming up, important without a date). */
     fun dayPlan(index: TaskIndex): List<TaskSection> = index.dayPlan(now(), zone())
 
@@ -352,6 +384,23 @@ class ZenTaskCore(
         val q = parseQuickAdd(text, projects, ignored)
         if (q.title.isBlank()) return null
         return actions.create(q.title, filter, q.projectId, q.priority, q.tags, q.due, q.allDay)
+    }
+
+    /** When the add card's task is due, from the typed words and the When tile ([day] = local midnight, [minute] of it). */
+    fun addTime(parsed: QuickAdd, day: Long?, minute: Int?): com.vuhpquang.zentask.tasks.QuickAddSuggest.Time =
+        com.vuhpquang.zentask.tasks.QuickAddSuggest.time(parsed, day, minute, now(), zone())
+
+    /** Creates the add card's task: typed words win over the tiles. A time gets a block of [minutes]. Null without a title. */
+    fun addTask(parsed: QuickAdd, day: Long?, minute: Int?, minutes: Int, projectId: String?, priority: Int, tags: List<String>, notes: String): Task? {
+        if (parsed.title.isBlank()) return null
+        val time = addTime(parsed, day, minute)
+        return store.inTransaction {
+            val task = actions.create(parsed.title, null, parsed.projectId ?: projectId, parsed.priority ?: priority, (parsed.tags + tags).distinct(), time.at, time.allDay)
+            val at = time.at
+            if (at != null && !time.allDay && minutes > 0) actions.setSpan(task.id, at, at + minutes * 60_000L)
+            if (notes.isNotBlank()) actions.setContent(task.id, notes.trim())
+            store.get(EntityTypes.task, task.id) ?: task
+        }
     }
 
     /** Start of the task's day in the current zone, as epoch millis (all-day dates read in the task's own zone). */

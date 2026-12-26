@@ -19,8 +19,10 @@ class ViewState(private val prefs: SharedPreferences) {
     var calendarMode: String by text("calendar.mode", "WEEK")
     /** What the Lists tab shows: "home" or a [ListPick] key. */
     var listPick: String by text("lists.pick", LISTS_HOME)
-    /** Text typed in the quick-add sheet and not added yet. */
+    /** Text left in the quick-add sheet of 0.21 and older; the add card takes it over once (its own draft: `zentask.quickadd`). */
     var quickAddDraft: String by text("quickadd.text", "")
+    /** The list Today's Suggestions show ("" = all). */
+    var suggestionList: String by text("today.suggestionList", "")
 
     /**
      * The calendar's day, only while the app runs (opening a task or another tab comes back to it): a new start, or a

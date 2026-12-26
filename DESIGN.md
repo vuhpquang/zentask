@@ -90,7 +90,11 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
 - `CardCaption`, `CardBox`, `AddButton`, `IconButton`, `AreaHeader` (`DesignSystem/Cards.swift`) — the revamp's
   building blocks; Android `Caption`, `CardBox`, `CardRow`, `HabitRing`, `AddFab`, `Swatch`, `DetailRow` (`ui/Components.kt`).
 - Today: `Today/TodayView.swift` (Mac) and `ui/TodayScreen.kt` (Android) over the shared `TodayBoard`. Mac wide windows
-  add `TodayTimeline` (300 pt, today's hours, drop tasks to give them a time) when Today's content still gets 700 pt.
+  add `TodayTimeline` (360 pt, 64 pt an hour, drop tasks to give them a time) when Today's content still gets 640 pt.
+- Suggested times: **dashed accent edge** = not saved yet (Mac ghost block, Android line on a half-strength accent fill), ✕ quiet,
+  ✓ filled accent, footer "3 suggested times · Not now · Add all 3". A faint dashed outline marks where a block was while it moves.
+- Changing a block's time: Mac small accent pills on the top and bottom edge (on hover) with a live label "10:00 – 11:00 · 1 h";
+  Android accent outline, two round handles (16 dp, 44 dp to touch; top right = start, bottom left = end) and the times as accent tags in the gutter.
 - Task detail: icon toolbar (focus, move, trash, "…"), title with the priority ring, **icon + value rows**
   (`DetailRowLabel` / `DetailRow`: date, reminder, repeat, list swatch, priority, tags, place), "Steps · n/m" with a
   "+" icon, Notes, attachments.
@@ -99,7 +103,9 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
   `ui/ProgressScreen.kt` (`ProgressStrip` on Today, `ProgressScreen`, `RecordDialog`). Warm flame `#E08A3C`, ink `#B8641E`,
   wash `#FBE9D6`; goal and bars in the done green.
 - Task rows: circle checkbox in the priority colour (`CheckButton`, `TaskRing`, Android `CheckCircleButton`).
-- `TaskComposer` (new-task card with `~ ! #` pickers), quick-add field ("Add a task (#tag !high ^list tomorrow 9am)").
+- New-task card, same on both: title with recognised words washed (accent; priority in its colour), "…", then tiles When / Length /
+  List / Priority (icon, small label, value). Mac `TaskComposer` 560 wide, tiles in one row, list drops under the field; Android
+  `AddTaskCard` radius 24, 8 dp margins, 2×2 tiles 48 high, lists float above the card. Quick-add words everywhere (`tomorrow 9am #tag !high ~list`).
 - Calendar: left column (`CalendarSideBar`: mini month, `DayHabits`, `NotScheduled` cards to drag), header with
   Day/Week/Month segments, filters popover, "…" (Year, Agenda, several days, view options), blocks in block tone with a
   ring for tasks. Android: habit chips row, "Not scheduled" bar → sheet → tap a time.

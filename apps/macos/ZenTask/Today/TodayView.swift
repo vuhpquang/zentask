@@ -34,9 +34,9 @@ struct TodayView: View {
                     header
                     if let board = tasks.today {
                         if showHabits, !board.habits.isEmpty { HabitsStrip(habits: board.habits) }
-                        ScheduleSection(board: board)
-                        lower(board)
-                        if !board.picks.isEmpty { PickForToday(sections: board.picks) }
+                        ScheduleSection(board: board, showSlots: !showTimeline)
+                        lower(board, showTimeline: showTimeline)
+                        if !board.suggestions.isEmpty { SuggestionsSection(board: board, showTimeline: showTimeline) }
                         HStack(alignment: .top, spacing: Theme.Space.l) {
                             DoneToday(tasks: board.doneToday)
                             if !board.countdowns.isEmpty { CountdownsSoon(cards: board.countdowns) }
@@ -71,6 +71,7 @@ struct TodayView: View {
             .frame(width: Theme.Today.detailWidth)
         }
         .animation(Motion.fade, value: tasks.todaySelection)
+        .modifier(UndoToast())
         .sheet(isPresented: $celebrating) {
             if let p = tasks.progress { RecordCard(progress: p) { celebrating = false } }
         }
@@ -102,12 +103,12 @@ struct TodayView: View {
     }
 
     @ViewBuilder
-    private func lower(_ board: TodayBoard) -> some View {
+    private func lower(_ board: TodayBoard, showTimeline: Bool) -> some View {
         if board.overdue.isEmpty {
-            AnyTimeSection(rows: board.anyTime)
+            AnyTimeSection(rows: board.anyTime, showTimeline: showTimeline)
         } else {
             HStack(alignment: .top, spacing: Theme.Space.l) {
-                AnyTimeSection(rows: board.anyTime)
+                AnyTimeSection(rows: board.anyTime, showTimeline: showTimeline)
                 OverdueSection(rows: board.overdue)
             }
         }
@@ -198,25 +199,49 @@ enum HabitText {
 private struct ScheduleSection: View {
     @Environment(TasksModel.self) private var tasks
     let board: TodayBoard
+    /// Suggested times between the rows (narrow windows, without the timeline).
+    let showSlots: Bool
+
+    private enum Line: Identifiable {
+        case item(ScheduleItem), slot(SuggestedSlot)
+        var id: String { switch self { case .item(let i): i.id; case .slot(let s): "slot:" + s.taskId } }
+        var start: Int64 { switch self { case .item(let i): i.start; case .slot(let s): s.start } }
+    }
+
+    private var lines: [Line] {
+        let slots = showSlots ? tasks.suggested : []
+        return (board.schedule.map(Line.item) + slots.map(Line.slot)).sorted { $0.start < $1.start }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Card.captionGap) {
             CardCaption("Schedule")
             CardBox {
-                if board.schedule.isEmpty && board.allDay.isEmpty {
+                if lines.isEmpty && board.allDay.isEmpty {
                     EmptyLine(text: "Nothing scheduled")
                 }
                 ForEach(board.allDay, id: \.id) { entry in
                     ScheduleLine(time: "All day", color: Color(hex: entry.color), title: entry.title, meta: entry.location, task: nil, selected: false)
                 }
-                ForEach(board.schedule, id: \.id) { item in
-                    let task = item.row?.task
-                    ScheduleLine(time: Clock.time(item.start), color: barColor(item), title: item.title, meta: meta(item), task: task,
-                                 selected: task != nil && tasks.todaySelection == task?.id)
-                        .onTapGesture { if let task { tasks.todaySelection = task.id } }
+                ForEach(lines) { line in
+                    switch line {
+                    case .item(let item): row(item)
+                    case .slot(let slot): SlotLine(slot: slot)
+                    }
+                }
+                if showSlots, !tasks.suggested.isEmpty {
+                    Divider()
+                    SuggestedFooter().padding(.horizontal, Theme.Card.rowPadding).padding(.vertical, Theme.Space.s)
                 }
             }
         }
+    }
+
+    private func row(_ item: ScheduleItem) -> some View {
+        let task = item.row?.task
+        return ScheduleLine(time: Clock.time(item.start), color: barColor(item), title: item.title, meta: meta(item), task: task,
+                            selected: task != nil && tasks.todaySelection == task?.id)
+            .onTapGesture { if let task { tasks.todaySelection = task.id } }
     }
 
     private func barColor(_ item: ScheduleItem) -> Color? {
@@ -225,10 +250,80 @@ private struct ScheduleSection: View {
     }
 
     private func meta(_ item: ScheduleItem) -> String {
-        if let row = item.row { return row.projectName == "Inbox" ? "" : row.projectName }
-        if !item.location.isEmpty { return item.location }
-        if item.end - item.start >= 60 * 60_000 { return "until " + Clock.time(item.end) }
-        return ""
+        let length = item.end > item.start ? Durations.shared.label(minutes: Int32((item.end - item.start) / 60_000)) : ""
+        let place = item.row.map { $0.projectName == "Inbox" ? "" : $0.projectName } ?? item.location
+        return [place, length].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+/// A suggested time among the Schedule rows: the time opens a picker, ✕ and ✓ as on the timeline.
+private struct SlotLine: View {
+    @Environment(TasksModel.self) private var tasks
+    let slot: SuggestedSlot
+    @State private var picking = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Calendar.eventRadius, style: .continuous)
+        HStack(spacing: Theme.Space.m) {
+            Button { picking = true } label: {
+                Text(Clock.time(slot.start)).font(.callout.monospacedDigit().weight(.semibold)).foregroundStyle(.tint)
+                    .frame(width: Theme.Today.timeColumn, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .help("Choose another time")
+            .popover(isPresented: $picking, arrowEdge: .bottom) {
+                TimePick(title: slot.row.task.title, start: slot.start, minutes: Int(slot.minutes), button: "Use this time") { start, end in
+                    picking = false
+                    withMotion { tasks.moveSuggestion(slot.taskId, start: start, end: end) }
+                }
+            }
+            HStack(spacing: Theme.Space.s) {
+                TaskRing(task: slot.row.task)
+                Text(slot.row.task.title.isEmpty ? "Untitled" : slot.row.task.title).lineLimit(1)
+                Spacer(minLength: Theme.Space.s)
+                Text(Durations.shared.label(minutes: slot.minutes)).font(.callout).foregroundStyle(Palette.secondaryText)
+                SlotButtons(slot: slot)
+            }
+            .padding(.horizontal, Theme.Space.s)
+            .frame(height: Theme.Card.rowHeight - Theme.Space.xs)
+            .overlay(shape.strokeBorder(.tint, style: StrokeStyle(lineWidth: 1, dash: Theme.Timeline.dash)))
+        }
+        .padding(.leading, Theme.Card.rowPadding)
+        .padding(.trailing, Theme.Space.s)
+        .frame(minHeight: Theme.Card.rowHeight)
+    }
+}
+
+/// A start time and a length for today, in a popover.
+private struct TimePick: View {
+    let title: String
+    @State var start: Int64
+    @State var minutes: Int
+    let button: String
+    let done: (Int64, Int64) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.m) {
+            Text(title.isEmpty ? "Untitled" : title).font(.headline).lineLimit(2)
+            DatePicker("Starts at", selection: Binding(get: { Date(timeIntervalSince1970: Double(start) / 1000) },
+                                                       set: { start = Int64($0.timeIntervalSince1970 * 1000) }), displayedComponents: .hourAndMinute)
+            Picker("Length", selection: $minutes) {
+                ForEach(LengthOptions.minutes(including: minutes), id: \.self) { Text(Durations.shared.label(minutes: Int32($0))).tag($0) }
+            }
+            HStack {
+                Spacer()
+                Button(button) { done(start, start + Int64(minutes) * 60_000) }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(Theme.Space.l)
+        .frame(width: Theme.Size.pickerWidth)
+    }
+}
+
+/// Lengths offered when picking one (a task's own odd length stays in the list).
+enum LengthOptions {
+    static func minutes(including own: Int) -> [Int] {
+        Array(Set([15, 30, 45, 60, 90, 120, 180, 240] + (own > 0 ? [own] : []))).sorted()
     }
 }
 
@@ -296,14 +391,24 @@ struct TaskRing: View {
 // MARK: Any time, Overdue
 
 private struct AnyTimeSection: View {
+    @Environment(TasksModel.self) private var tasks
     let rows: [TaskRow]
+    let showTimeline: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Card.captionGap) {
-            CardCaption("Any time")
+            CardCaption(text: "Any time") {
+                if !rows.isEmpty, tasks.suggested.isEmpty {
+                    Button { tasks.suggestTimes() } label: { Label("Suggest times", systemImage: "wand.and.stars") }
+                        .buttonStyle(.plain)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(.tint)
+                        .help("Suggest a free time today for each of these. Nothing is saved until you add it")
+                }
+            }
             CardBox {
                 if rows.isEmpty { EmptyLine(text: "No tasks without a time") }
-                ForEach(rows, id: \.task.id) { TodayTaskLine(task: $0.task, date: nil) }
+                ForEach(rows, id: \.task.id) { TodayTaskLine(task: $0.task, date: nil, clock: !showTimeline) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .top)
@@ -335,6 +440,8 @@ private struct TodayTaskLine: View {
     @Environment(TasksModel.self) private var tasks
     let task: ZTask
     let date: String?
+    /// A clock button to pick a time (windows without the timeline to drag onto).
+    var clock = false
 
     var body: some View {
         let selected = tasks.todaySelection == task.id
@@ -346,6 +453,7 @@ private struct TodayTaskLine: View {
                 .lineLimit(1)
             Spacer(minLength: Theme.Space.s)
             if let date { Text(date).font(.callout).foregroundStyle(Palette.overdue).lineLimit(1) }
+            if clock { ClockButton(task: task).padding(.trailing, -Theme.Space.s) }
         }
         .padding(.horizontal, Theme.Card.rowPadding)
         .frame(minHeight: Theme.Card.rowHeight)
@@ -358,59 +466,118 @@ private struct TodayTaskLine: View {
     }
 }
 
-// MARK: Pick for today, Done today, Countdowns soon
+// MARK: Suggestions, Done today, Countdowns soon
 
-/// Suggestions when today is light: coming up this week, important without a date, Inbox. One click puts a task on
-/// today (its time kept); rows can also be dragged onto the timeline.
-private struct PickForToday: View {
+/// Picks a time today for a task ("Add at 14:15").
+private struct ClockButton: View {
     @Environment(TasksModel.self) private var tasks
-    let sections: [TaskSection]
+    let task: ZTask
+    @State private var picking = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Card.captionGap) {
-            CardCaption("Pick for today")
-            CardBox {
-                ForEach(Array(sections.enumerated()), id: \.element.key) { i, section in
-                    Text(section.title)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Palette.secondaryText)
-                        .padding(.horizontal, Theme.Card.rowPadding)
-                        .padding(.top, i == 0 ? Theme.Space.xs : Theme.Space.m)
-                        .padding(.bottom, Theme.Space.xxs)
-                    ForEach(section.rows, id: \.task.id) { row in PickRow(row: row) }
+        IconButton(symbol: "clock", help: "Choose a time today") { picking = true }
+            .popover(isPresented: $picking, arrowEdge: .bottom) {
+                TimePick(title: task.title, start: Self.nextQuarter(), minutes: Int(tasks.core.timelineMinutes(task: task)), button: "Add") { start, end in
+                    picking = false
+                    tasks.place(task.id, start: start, end: end)
                 }
             }
-        }
+    }
+
+    private static func nextQuarter() -> Int64 {
+        let step = Int64(Theme.Calendar.snapMinutes) * 60_000
+        return (Int64(Date.now.timeIntervalSince1970 * 1000) + step - 1) / step * step
     }
 }
 
-private struct PickRow: View {
+/// Open tasks without a date, from every list, a few at a time. The sun puts one on today; rows can be dragged
+/// onto the timeline.
+private struct SuggestionsSection: View {
+    @Environment(TasksModel.self) private var tasks
+    @AppStorage(Theme.Today.suggestionListKey) private var listId = ""
+    @State private var turn = 0
+    let board: TodayBoard
+    let showTimeline: Bool
+
+    var body: some View {
+        let lists = board.suggestionLists
+        let chosen = lists.first { $0.id == listId }
+        let count = chosen.map { Int($0.count) } ?? board.suggestions.count
+        let rows = TaskSuggestions.shared.page(rows: board.suggestions, projectId: chosen?.id, turn: Int32(turn))
+        VStack(alignment: .leading, spacing: Theme.Card.captionGap) {
+            HStack(spacing: Theme.Space.s) {
+                CardCaption("Suggestions").fixedSize()
+                Spacer(minLength: Theme.Space.s)
+                if lists.count > 1 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: Theme.Space.xs) {
+                            chip("All", on: chosen == nil) { listId = "" }
+                            ForEach(lists, id: \.id) { l in chip(l.name, on: chosen?.id == l.id) { listId = l.id } }
+                        }
+                    }
+                    .defaultScrollAnchor(.trailing, for: .alignment)
+                }
+                if count > Int(TaskSuggestions.shared.PAGE) {
+                    IconButton(symbol: "arrow.triangle.2.circlepath", help: "Show others", tint: Color.themeAccent) { withAnimation(Motion.fade) { turn += 1 } }
+                }
+            }
+            CardBox {
+                ForEach(rows, id: \.task.id) { row in SuggestionRow(row: row, color: Color(hex: lists.first { $0.id == row.task.projectId }?.color), clock: !showTimeline) }
+            }
+        }
+        .onChange(of: listId) { _, _ in turn = 0 }
+    }
+
+    private func chip(_ name: String, on: Bool, pick: @escaping () -> Void) -> some View {
+        Button(action: pick) {
+            Text(name)
+                .font(.callout.weight(on ? .semibold : .regular))
+                .foregroundStyle(on ? Palette.railSelectedInk : Palette.secondaryText)
+                .padding(.horizontal, Theme.Space.m)
+                .frame(height: Theme.Today.chipHeight)
+                .background(on ? AnyShapeStyle(Palette.railSelected) : AnyShapeStyle(.clear), in: Capsule())
+                .overlay { if !on { Capsule().strokeBorder(Palette.border) } }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+private struct SuggestionRow: View {
     @Environment(TasksModel.self) private var tasks
     let row: TaskRow
+    let color: Color?
+    let clock: Bool
 
     var body: some View {
         let task = row.task
+        let selected = tasks.todaySelection == task.id
         HStack(spacing: Theme.Space.m) {
             TaskRing(task: task)
             Text(task.title.isEmpty ? "Untitled" : task.title).lineLimit(1)
-            if !row.projectName.isEmpty && row.projectName != "Inbox" {
-                Text(row.projectName).font(.caption).foregroundStyle(Palette.secondaryText).lineLimit(1)
-            }
             Spacer(minLength: Theme.Space.s)
-            if let day = tasks.day(of: task) {
-                Text(DateText.short(day: day, task: task)).font(.callout).foregroundStyle(Palette.secondaryText).lineLimit(1)
+            HStack(spacing: Theme.Space.xs) {
+                RoundedRectangle(cornerRadius: Theme.Detail.swatchRadius).fill(color ?? .themeAccent)
+                    .frame(width: Theme.Detail.swatch, height: Theme.Detail.swatch)
+                Text(row.projectName).font(.callout).foregroundStyle(Palette.secondaryText).lineLimit(1)
             }
-            IconButton(symbol: "sun.max", help: "Do it today", tint: Color.themeAccent) {
-                withMotion { tasks.core.planToday(ids: [task.id]) }
+            HStack(spacing: 0) {
+                if clock { ClockButton(task: task) }
+                IconButton(symbol: "sun.max", help: "Do it today", tint: Color.themeAccent) {
+                    withMotion { tasks.core.planToday(ids: [task.id]) }
+                }
             }
         }
         .padding(.leading, Theme.Card.rowPadding)
         .padding(.trailing, Theme.Space.s)
         .frame(minHeight: Theme.Card.rowHeight)
+        .background(selected ? Palette.selectedRow : .clear)
         .contentShape(Rectangle())
         .onTapGesture { tasks.todaySelection = task.id }
         .draggable(task.id)
         .contextMenu { TaskMenu(task: task) }
+        .help("Drag onto the timeline to give it a time")
     }
 }
 

@@ -69,7 +69,7 @@ struct TaskQuickEditor: View {
                     .focused($focus, equals: .notes)
             }
             .padding(Theme.Space.l)
-            .frame(minHeight: Theme.Composer.bodyHeight, alignment: .top)
+            .frame(minHeight: Theme.Composer.editorBodyHeight, alignment: .top)
             Divider()
             HStack(spacing: Theme.Space.m) {
                 Menu {
@@ -91,7 +91,7 @@ struct TaskQuickEditor: View {
             .padding(.horizontal, Theme.Space.l)
             .padding(.vertical, Theme.Space.s)
         }
-        .frame(width: Theme.Composer.width)
+        .frame(width: Theme.Composer.editorWidth)
         .onAppear {
             title = task.title
             notes = task.content.isEmpty ? task.desc : task.content

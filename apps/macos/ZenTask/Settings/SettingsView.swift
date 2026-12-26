@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 /// The Settings panes, in sidebar order. Raw values are stored (`settings.pane`): add, never rename.
 /// `updates` and `about` are the shared app-shell panes; SettingsShell draws them after ZenTask's own.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, account, ticktick, smartLists, notifications, calendars, dateTime, appearance, hotkeys, habits, updates, about
+    case general, account, ticktick, smartLists, notifications, calendars, dateTime, appearance, hotkeys, habits, updates, about, timeline
     var id: String { rawValue }
 
     /// Plain names (revamp 2026-12-19); the raw values stay as stored.
@@ -20,6 +20,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .smartLists: "Lists & smart lists"
         case .notifications: "Reminders"
         case .calendars: "Calendar"
+        case .timeline: "Timeline"
         case .dateTime: "Date & Time"
         case .appearance: "Look"
         case .hotkeys: "Keyboard shortcuts"
@@ -35,6 +36,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .general, .dateTime: "The app itself: starting up, sounds, dates."
         case .notifications: "When ZenTask notifies you, and what a new task gets by default."
         case .calendars: "Calendars shown next to your tasks, and how the calendar opens."
+        case .timeline: "How long tasks take on Today's timeline, and when times are suggested."
         case .habits: "How habits show up and remind you."
         case .smartLists: "What the Lists tab shows, and how new tasks are read."
         case .appearance: "Light or dark, colours, and which tools sit in the rail."
@@ -53,6 +55,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .smartLists: "list.bullet"
         case .notifications: "bell"
         case .calendars: "calendar"
+        case .timeline: "calendar.day.timeline.left"
         case .dateTime: "clock"
         case .appearance: "paintpalette"
         case .hotkeys: "command"
@@ -65,7 +68,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     static let storageKey = "settings.pane"
 
     /// ZenTask's own pages, in sidebar order (Date & Time is part of General now).
-    static let own: [SettingsPane] = [.general, .notifications, .calendars, .habits, .smartLists, .appearance, .hotkeys,
+    static let own: [SettingsPane] = [.general, .notifications, .calendars, .timeline, .habits, .smartLists, .appearance, .hotkeys,
                                       .account, .ticktick]
 }
 
@@ -137,6 +140,7 @@ struct SettingsView: View {
         case .smartLists: SmartListSettings()
         case .notifications: NotificationSettings()
         case .calendars: CalendarSettings()
+        case .timeline: TimelineSettings()
         case .dateTime: GeneralSettings()
         case .habits: HabitSettings()
         case .appearance: AppearanceSettings()

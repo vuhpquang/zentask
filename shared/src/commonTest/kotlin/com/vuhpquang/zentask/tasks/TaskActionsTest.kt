@@ -352,4 +352,13 @@ class TaskActionsTest {
         assertEquals(ms("2026-11-13T00:00"), got.dueDate, "stored like TickTick: midnight after the last day")
         assertTrue(got.isAllDay)
     }
+
+    @Test
+    fun restoreDatesUndoesADragOntoTheTimeline() {
+        val t = get(actions.create("Undo me", null, due = ms("2026-11-09T00:00"), allDay = true).id)
+        actions.setSpan(t.id, ms("2026-11-09T09:00"), ms("2026-11-09T09:15"))
+        actions.rename(t.id, "Renamed meanwhile")
+        actions.restoreDates(t)
+        assertEquals(t.copy(title = "Renamed meanwhile"), get(t.id))
+    }
 }

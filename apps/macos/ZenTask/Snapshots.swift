@@ -67,7 +67,7 @@ enum Snapshots {
             }
             wait { await focus.reload() }
             both(AnyView(FocusView()).environment(model).environment(tasks).environment(focus), size: windowSize, name: "focus", dir: dir)
-            both(AnyView(TaskComposer(start: .allDay(.now)) {}).environment(tasks), size: CGSize(width: 440, height: 300), name: "composer", dir: dir)
+            
             if let sample = tasks.index?.allTasks.first(where: { !$0.content.isEmpty && $0.isOpen }) {
                 both(AnyView(TaskQuickEditor(taskId: sample.id)).environment(tasks), size: CGSize(width: 440, height: 320), name: "calendar-task-card", dir: dir)
             }
@@ -144,6 +144,17 @@ enum Snapshots {
         let day = Calendar.current.startOfDay(for: .now)
         SampleData.shared.addCalendar(core: core, dayStart: Int64(day.timeIntervalSince1970 * 1000))
         wait { await tasks.reload(); await cal.reload() }
+        // A task's end being dragged, and the Undo toast after the release.
+        cal.mode = .day
+        wait { await cal.reload() }
+        if let placed = cal.days.first?.timed.first(where: { $0.entry.kind == "task" && !$0.entry.done }), let shown = cal.days.first {
+            let own = MinuteSpan(start: placed.startMinute, end: placed.endMinute)
+            cal.resize = .init(id: placed.entry.id, dayStart: shown.dayStart, original: own, span: SpanDrag.shared.end(span: own, delta: 45))
+            tasks.show("10:30 – 11:45", undo: {})
+            both(AnyView(CalendarView()).environment(model).environment(tasks).environment(cal).environment(PanelCalendar(core: core)), size: windowSize, name: "calendar-resize", dir: dir)
+            cal.resize = nil
+            tasks.note = nil
+        }
         for mode in [CalendarModel.Mode.week, .month, .agenda] {
             cal.mode = mode
             wait { await cal.reload() }
@@ -239,6 +250,21 @@ enum Snapshots {
         UserDefaults.standard.set(RailTab.today.rawValue, forKey: RailTab.storageKey)
         both(window(), size: CGSize(width: 1280, height: 800), name: "today", dir: dir)
         both(window(), size: CGSize(width: 1640, height: 1000), name: "today-wide", dir: dir)
+        // Composer: empty, filled by words, and with the ~ list open.
+        for (name, text) in [("composer", ""), ("composer-words", "Chỉnh 404 playground mai 9h !high"), ("composer-list", "Weekly report ~w")] {
+            both(AnyView(TaskComposer(start: .allDay(.now), text: text) {}).environment(tasks), size: CGSize(width: Theme.Composer.width, height: name == "composer-list" ? 260 : 190), name: name, dir: dir)
+        }
+        for (title, list, priority) in [("Weekly report", works.id, 0), ("Learn to drive", personal.id, 0), ("Review the portfolio template", works.id, 3)] {
+            _ = core.actions.create(title: title, filter: nil, projectId: list, priority: KotlinInt(int: Int32(priority)), tags: [], due: nil, allDay: true)
+        }
+        // Suggested times (any hour of the day, so the shot doesn't depend on when it runs).
+        core.setTimelinePrefs(prefs: core.timelinePrefs().withHours(projectId: works.id, value: SuggestHours(days: [1, 2, 3, 4, 5].map { KotlinInt(int: $0) }, from: 540, to: 1080)))
+        wait { await tasks.reload() }
+        tasks.previewSuggestions(from: 8 * 60 + 30)
+        both(window(), size: CGSize(width: 1640, height: 1000), name: "today-suggested", dir: dir)
+        both(window(), size: CGSize(width: 1280, height: 800), name: "today-suggested-narrow", dir: dir)
+        tasks.dismissSuggestions()
+        both(AnyView(TimelineSettings().frame(width: Theme.Size.settingsWidth)).environment(tasks), size: CGSize(width: 540, height: 640), name: "settings-timeline", dir: dir)
         both(AnyView(ProgressSheet()).environment(tasks), size: CGSize(width: Theme.Progress.sheetWidth, height: Theme.Progress.sheetHeight), name: "today-progress", dir: dir)
         if let p = tasks.progress {
             both(AnyView(RecordCard(progress: p) {}), size: CGSize(width: Theme.Progress.recordWidth, height: 420), name: "today-record", dir: dir)

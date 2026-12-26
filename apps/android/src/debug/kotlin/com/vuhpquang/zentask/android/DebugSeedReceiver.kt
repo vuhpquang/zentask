@@ -28,6 +28,9 @@ class DebugSeedReceiver : BroadcastReceiver() {
         core.actions.create("Update the CV", null, projectId = personal.id, due = at(0), allDay = true)
         core.actions.create("Apply the dynamic UI flow", null, projectId = works.id, due = at(-12), allDay = true)
         core.actions.create("Take photos of the keepsakes", null, projectId = personal.id, priority = 1, due = at(-9), allDay = true)
+        // Without a date: Today's Suggestions.
+        for (title in listOf("Widget for ZenTask", "Update GoodReads", "Learn to drive")) core.actions.create(title, null, projectId = personal.id)
+        for (title in listOf("Weekly report", "Review the portfolio template", "Clean up old branches")) core.actions.create(title, null, projectId = works.id)
         val read = core.habitActions.create("Read 20 pages", null, "#5357D6", "BOOLEAN", 1.0, 1.0, "", "RRULE:FREQ=DAILY;INTERVAL=1")
         core.habitActions.create("Drink water", null, "#5F8FE0", "REAL", 8.0, 1.0, "cups", "RRULE:FREQ=DAILY;INTERVAL=1")
         core.habitActions.create("Gym", null, "#DD78A8", "BOOLEAN", 1.0, 1.0, "", "RRULE:FREQ=WEEKLY;TT_TIMES=3")

@@ -3,22 +3,22 @@ package com.vuhpquang.zentask.android
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import com.vuhpquang.zentask.android.ui.QuickAddCard
+import com.vuhpquang.zentask.android.ui.AddStart
+import com.vuhpquang.zentask.android.ui.AddTaskCard
 import com.vuhpquang.zentask.android.ui.ZenTaskTheme
+import java.time.LocalDate
 
 /**
  * The floating quick-add card over the home screen (launcher shortcut "Add task", "+ List" home icons, the widgets'
  * "+"). Translucent, out of Recents and in its own task, so adding a task never brings the full app forward.
  */
 class QuickAddActivity : ComponentActivity() {
-    /** The system speech screen is up: stay alive for its result. */
-    private var listening = false
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -31,20 +31,20 @@ class QuickAddActivity : ComponentActivity() {
             val lightId by zen.themeLight.collectAsState()
             val darkId by zen.themeDark.collectAsState()
             ZenTaskTheme(mode, lightId, darkId) {
-                QuickAddCard(zen, projectId, today, close = { finish() }, expand = { text ->
-                    zen.quickAddText.value = text
-                    startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_QUICK_ADD, "1")
+                AddTaskCard(zen, AddStart(listId = projectId, day = if (today) LocalDate.now() else null), close = { finish() }, added = { task ->
+                    Toast.makeText(this, "Added “${task.title}”", Toast.LENGTH_SHORT).show()
+                }, open = { id ->
+                    startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_TASK, id)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-                    finish()
-                }, listening = { listening = it })
+                })
             }
         }
     }
 
-    /** Leaving (Home, another app) closes the card; the draft is already saved. Not while the speech screen is up. */
+    /** Leaving (Home, another app) closes the card; the draft is already saved. */
     override fun onStop() {
         super.onStop()
-        if (!listening && !isChangingConfigurations) finish()
+        if (!isChangingConfigurations) finish()
     }
 
     override fun finish() {

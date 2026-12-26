@@ -56,6 +56,12 @@ struct CalendarView: View {
             monitors = []
         }
         .background { ModeShortcuts() }
+        .modifier(UndoToast())
+        .onAppear {
+            cal.moved = { [weak tasks] before in
+                tasks?.show("Moved “\(before.title)”") { [weak tasks] in tasks?.core.actions.restoreDates(before: before) }
+            }
+        }
     }
 
     /// ⌘-scroll zooms the hour grid; ⌥ shows task checkboxes (as in TickTick).
@@ -80,6 +86,7 @@ struct CalendarView: View {
                     return true
                 }
                 if model.dropHover != nil { withMotion { model.dropHover = nil } }
+                model.dragged = nil
                 return false
             }
             return swallow ? nil : event
@@ -317,6 +324,7 @@ struct WeekGrid: View {
 
 private struct DayColumn: View {
     @Environment(CalendarModel.self) private var cal
+    @Environment(TasksModel.self) private var tasks
     let day: CalendarDay
 
     var body: some View {
@@ -350,18 +358,30 @@ private struct DayColumn: View {
                     },
             )
             GeometryReader { geo in
-                ForEach(day.timed, id: \.entry.id) { placed in
+                ForEach(blocks, id: \.entry.id) { placed in
                     let width = geo.size.width / CGFloat(max(placed.columns, 1))
                     let gap = Theme.Calendar.blockGap
-                    let height = max(CGFloat(placed.endMinute - placed.startMinute) / 60 * cal.hourHeight - gap, Theme.Calendar.minBlock)
+                    let active = cal.resize?.id == placed.entry.id && cal.resize?.dayStart == day.dayStart ? cal.resize : nil
+                    let own = MinuteSpan(start: placed.startMinute, end: placed.endMinute)
+                    let span = active?.span ?? own
+                    let height = max(CGFloat(span.minutes) / 60 * cal.hourHeight - gap, Theme.Calendar.minBlock)
+                    let x = CGFloat(placed.column) * width + gap / 2
+                    if let active, !active.released {
+                        SpanOutline()
+                            .frame(width: max(width - gap, 0), height: max(CGFloat(active.original.minutes) / 60 * cal.hourHeight - gap, Theme.Calendar.minBlock))
+                            .offset(x: x, y: CGFloat(active.original.start) / 60 * cal.hourHeight + gap / 2)
+                    }
                     EntryBlock(entry: placed.entry, height: height, width: width - gap)
+                        .modifier(SpanEdit(span: span, hourHeight: cal.hourHeight, height: height, enabled: editable(placed.entry), moves: false,
+                                           change: { cal.resize = .init(id: placed.entry.id, dayStart: day.dayStart, original: own, span: $0) },
+                                           commit: { next in resized(placed.entry, from: own, to: next) }))
                         .frame(width: max(width - gap, 0), height: height)
-                        .offset(x: CGFloat(placed.column) * width + gap / 2, y: CGFloat(placed.startMinute) / 60 * cal.hourHeight + gap / 2)
+                        .offset(x: x, y: CGFloat(span.start) / 60 * cal.hourHeight + gap / 2)
                 }
             }
             if cal.calendar.isDateInToday(cal.date(of: day)) { NowLine(hourHeight: cal.hourHeight) }
             if let hover = cal.dropHover, hover.dayStart == day.dayStart {
-                GhostBlock(start: hover.minute, end: hover.minute + Theme.Calendar.taskMinutes, dayStart: cal.date(of: day), hourHeight: cal.hourHeight)
+                GhostBlock(start: hover.minute, end: min(24 * 60, hover.minute + hover.length), dayStart: cal.date(of: day), hourHeight: cal.hourHeight)
                     .padding(.top, GhostBlock.top(hover.minute, cal.hourHeight))
                     .allowsHitTesting(false)
             }
@@ -378,6 +398,24 @@ private struct DayColumn: View {
         .overlay(alignment: .leading) { Divider() }
         .onDrop(of: [.plainText], delegate: ColumnDrop(model: cal, dayStart: day.dayStart, hourHeight: cal.hourHeight))
         .onChange(of: cal.composingRange) { _, open in if !open, range != nil { withMotion { cal.newRange = nil } } }
+    }
+
+    /// The block being changed comes last, so it is drawn over the ones it grows across.
+    private var blocks: [PlacedEntry] {
+        guard let id = cal.resize?.id else { return day.timed }
+        return day.timed.filter { $0.entry.id != id } + day.timed.filter { $0.entry.id == id }
+    }
+
+    /// Only open tasks that start and end on this day: events are read-only, repeats belong to their task.
+    private func editable(_ e: CalendarEntry) -> Bool {
+        e.kind == "task" && !e.done && e.start >= day.dayStart && e.end <= day.dayStart + 86_400_000
+    }
+
+    private func resized(_ e: CalendarEntry, from own: MinuteSpan, to next: MinuteSpan) {
+        guard next != own else { cal.resize = nil; return }
+        cal.resize = .init(id: e.id, dayStart: day.dayStart, original: own, span: next, released: true)
+        let ms = { (m: Int32) in Int64(time(Int(m)).timeIntervalSince1970 * 1000) }
+        tasks.place(e.id, start: ms(next.start), end: ms(next.end))
     }
 
     /// The minute under a y position, snapped to the 15-minute grid.
@@ -424,14 +462,14 @@ private struct ColumnDrop: DropDelegate {
     let hourHeight: CGFloat
 
     private func show(_ m: Int?) {
-        let next = m.map { CalendarModel.DropHover(dayStart: dayStart, minute: $0) }
+        let next = m.map { CalendarModel.DropHover(dayStart: dayStart, minute: $0, length: model.dragged?.length ?? Theme.Calendar.taskMinutes) }
         if model.dropHover != next { withMotion { model.dropHover = next } }
     }
 
     private func snapped(_ info: DropInfo) -> Int {
         let snap = Theme.Calendar.snapMinutes
-        // Centre the default-length block on the pointer.
-        let raw = Int(info.location.y / hourHeight * 60) - Theme.Calendar.taskMinutes / 2
+        // A block keeps the point it was grabbed at under the pointer; other tasks centre a default-length one on it.
+        let raw = Int(info.location.y / hourHeight * 60) - (model.dragged?.grab ?? Theme.Calendar.taskMinutes / 2)
         return max(0, min(24 * 60 - snap, Int((Double(raw) / Double(snap)).rounded()) * snap))
     }
 
@@ -627,6 +665,8 @@ private struct EntryBlock: View {
     let height: CGFloat
     let width: CGFloat
     @State private var showing = false
+    /// Where in the block the pointer is (a drag starts there).
+    @State private var grabY: CGFloat = 0
 
     var body: some View {
         let o = cal.viewOptions
@@ -662,7 +702,11 @@ private struct EntryBlock: View {
         .contentShape(Rectangle())
         .onTapGesture { showing = true }
         .popover(isPresented: $showing) { EntryDetail(entry: entry) }
-        .modifier(DraggableTask(entry: entry))
+        .onContinuousHover { if case .active(let p) = $0 { grabY = p.y } }
+        .modifier(DraggableTask(entry: entry) {
+            let length = max(Theme.Calendar.snapMinutes, entry.end > entry.start ? Int((entry.end - entry.start) / 60_000) : Theme.Calendar.taskMinutes)
+            cal.dragged = (length, min(length, max(0, Int(grabY / cal.hourHeight * 60))))
+        })
         .contextMenu { if entry.kind == "task", let t = tasks.index?.task(id: entry.id) { TaskMenu(task: t) } }
         .help(entry.title + " · " + time)
     }
@@ -766,9 +810,14 @@ struct TaskCheck: View {
 /// Only tasks can be dragged (events are read-only).
 struct DraggableTask: ViewModifier {
     let entry: CalendarEntry
+    var began: () -> Void = {}
 
     func body(content: Content) -> some View {
-        if entry.kind == "task" { content.draggable(entry.id) } else { content }
+        if entry.kind == "task" {
+            content.onDrag { began(); return NSItemProvider(object: entry.id as NSString) }
+        } else {
+            content
+        }
     }
 }
 

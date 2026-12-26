@@ -95,6 +95,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Info
@@ -379,9 +380,13 @@ fun SettingsScreen(app: ZenApp, close: () -> Unit) {
     val hidden by app.hiddenTabs.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { context.getSharedPreferences("zentask", android.content.Context.MODE_PRIVATE) }
-    val back = { if (page != null) page = null else close() }
+    val back = { if (page?.startsWith("timeline:") == true) page = "timeline" else if (page != null) page = null else close() }
+    val index by app.index.collectAsState()
     androidx.activity.compose.BackHandler(onBack = back)
-    val title = when (page) {
+    val title = page?.takeIf { it.startsWith("timeline:") }?.removePrefix("timeline:")?.let { id ->
+        if (id == ALL_LISTS) "All lists" else index?.projects?.firstOrNull { it.id == id }?.name ?: "Inbox"
+    } ?: when (page) {
+        "timeline" -> "Timeline"
         "account" -> "Account & sync"; "reminders" -> "Reminders"; "calendar" -> "Calendar"; "habits" -> "Habits"
         "tabs" -> "Bottom tabs"; "look" -> "Look"; "about" -> "About & updates"; else -> "Settings"
     }
@@ -393,10 +398,13 @@ fun SettingsScreen(app: ZenApp, close: () -> Unit) {
         )
     }) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            when (page) {
+            val hoursOf = page?.takeIf { it.startsWith("timeline:") }?.removePrefix("timeline:")
+            if (hoursOf != null) TimelineHoursPage(app, hoursOf)
+            else when (page) {
                 "account" -> AccountPage(app)
                 "reminders" -> NotificationsSection(app)
                 "calendar" -> CalendarSettingsSection()
+                "timeline" -> TimelineSettingsPage(app) { page = "timeline:$it" }
                 "habits" -> HabitSettingsPage(app)
                 "tabs" -> TabsSection(app)
                 "look" -> {
@@ -425,6 +433,7 @@ fun SettingsScreen(app: ZenApp, close: () -> Unit) {
                         SettingsRow(Icons.Filled.Notifications, Zen.high, "Reminders",
                             listOfNotNull("Tasks".takeIf { n.tasks }, "habits".takeIf { n.habits }, "countdowns".takeIf { n.countdowns }).joinToString(", ").ifEmpty { "Off" }) { page = "reminders" }
                         SettingsRow(Icons.Filled.CalendarMonth, Zen.medium, "Calendar", "Day and week views, start hour") { page = "calendar" }
+                        SettingsRow(Icons.Filled.Schedule, MaterialTheme.colorScheme.primary, "Timeline", "Task length, when to suggest times") { page = "timeline" }
                         val showOnToday = remember(page) { prefs.getBoolean(SHOW_HABITS_KEY, true) }
                         SettingsRow(Icons.Filled.Check, Zen.done, "Habits", if (showOnToday) "On Today" else "Not on Today") { page = "habits" }
                         SettingsRow(Icons.Filled.Place, Zen.low, "Places", "For location reminders") { app.showPlaces.value = true }
