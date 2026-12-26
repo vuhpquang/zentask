@@ -64,12 +64,26 @@ fun TimelineSettingsPage(app: ZenApp, openHours: (String) -> Unit) {
     Caption("Suggest times between", modifier = Modifier.padding(top = 10.dp))
     CardBox {
         HoursRow("All lists", MaterialTheme.colorScheme.primary, prefs.hours, prefs.hours) { openHours(ALL_LISTS) }
-        val inbox = index?.projects?.firstOrNull { it.id == Project.INBOX_ID }
-        for ((id, name, color) in liveLists(index).map { Triple(it.id, it.name, it.color) } + Triple(Project.INBOX_ID, "Inbox", inbox?.color)) {
+        for ((id, name, color) in timelineLists(index)) {
             HoursRow(name, ZenColors.hex(color) ?: MaterialTheme.colorScheme.primary, prefs.ownHours(id), prefs.hours) { openHours(id) }
         }
     }
     Note("Only for suggestions. You can still choose any time")
+    Caption("Show in Suggestions", modifier = Modifier.padding(top = 10.dp))
+    CardBox {
+        for ((id, name, color) in timelineLists(index)) {
+            Row(
+                Modifier.fillMaxWidth().toggleable(prefs.suggestsFrom(id)) { save(prefs.withSuggestions(id, it)) }.padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Swatch(ZenColors.hex(color) ?: MaterialTheme.colorScheme.primary, 12.dp)
+                Spacer(Modifier.width(12.dp))
+                Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Switch(checked = prefs.suggestsFrom(id), onCheckedChange = null)
+            }
+        }
+    }
+    Note("Lists turned off never appear under Suggestions in Today")
     CardBox(Modifier.padding(top = 10.dp)) {
         Row(
             Modifier.fillMaxWidth().toggleable(prefs.keepLunch) { save(prefs.withLunch(it)) }.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -82,6 +96,11 @@ fun TimelineSettingsPage(app: ZenApp, openHours: (String) -> Unit) {
         }
     }
 }
+
+/** Every list with timeline settings (id, name, colour), Inbox last. */
+fun timelineLists(index: com.vuhpquang.zentask.tasks.TaskIndex?): List<Triple<String, String, String?>> =
+    liveLists(index).map { Triple(it.id, it.name, it.color) } +
+        Triple(Project.INBOX_ID, "Inbox", index?.projects?.firstOrNull { it.id == Project.INBOX_ID }?.color)
 
 const val ALL_LISTS = "all"
 

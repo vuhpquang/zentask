@@ -150,6 +150,8 @@ extension EnvironmentValues {
 
 /// Applies Settings → Look to a window's content: forced light/dark, accent, background and text colours.
 struct Themed: ViewModifier {
+    /// Paints the window background; a popover keeps its own material.
+    var fills = true
     @AppStorage("appearance.mode") private var mode = AppearanceMode.system.rawValue
     @AppStorage(AppTheme.lightKey) private var lightId = AppTheme.defaultLight
     @AppStorage(AppTheme.darkKey) private var darkId = AppTheme.defaultDark
@@ -157,7 +159,7 @@ struct Themed: ViewModifier {
     func body(content: Content) -> some View {
         let forced = AppTheme.forcedScheme(AppearanceMode(rawValue: mode) ?? .system)
         content
-            .modifier(ThemeColorsApplier(lightId: lightId, darkId: darkId))
+            .modifier(ThemeColorsApplier(lightId: lightId, darkId: darkId, fills: fills))
             .preferredColorScheme(forced)
             .onAppear { apply(forced) }
             .onChange(of: forced) { _, f in apply(f) }
@@ -173,6 +175,7 @@ private struct ThemeColorsApplier: ViewModifier {
     @Environment(\.colorScheme) private var scheme
     let lightId: String
     let darkId: String
+    let fills: Bool
 
     func body(content: Content) -> some View {
         let c = AppTheme.look(scheme, lightId: lightId, darkId: darkId)
@@ -181,7 +184,7 @@ private struct ThemeColorsApplier: ViewModifier {
             .modifier(TextColour(text: c.text))
             .tint(c.accent)
             .environment(\.themeColors, c)
-            .background(c.background ?? Color(nsColor: .windowBackgroundColor))
+            .background(fills ? c.background ?? Color(nsColor: .windowBackgroundColor) : .clear)
             // Palette roles are dynamic colours that read the chosen look when drawn: redraw when it changes.
             .id("\(lightId)|\(darkId)")
     }

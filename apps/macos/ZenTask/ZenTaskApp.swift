@@ -40,6 +40,7 @@ struct ZenTaskApp: App {
         _focus = State(initialValue: FocusModel(core: model.core))
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
             tasks.reminders = Reminders(core: model.core)
+            DateMenuPopover.start()
             model.start()
             IntentBridge.tasks = tasks
             IntentBridge.focus = _focus.wrappedValue

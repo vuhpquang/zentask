@@ -264,6 +264,11 @@ enum Snapshots {
         both(window(), size: CGSize(width: 1640, height: 1000), name: "today-suggested", dir: dir)
         both(window(), size: CGSize(width: 1280, height: 800), name: "today-suggested-narrow", dir: dir)
         tasks.dismissSuggestions()
+        let chips = VStack(spacing: Theme.Space.s) {
+            ForEach(tasks.today?.anyTime.map(\.task) ?? [], id: \.id) { DragChipShot(task: $0) }
+            SuggestionListToggles().toggleStyle(.checkbox).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        both(AnyView(chips.padding()).environment(tasks), size: CGSize(width: 360, height: 260), name: "today-suggested-pieces", dir: dir)
         both(AnyView(TimelineSettings().frame(width: Theme.Size.settingsWidth)).environment(tasks), size: CGSize(width: 540, height: 640), name: "settings-timeline", dir: dir)
         both(AnyView(ProgressSheet()).environment(tasks), size: CGSize(width: Theme.Progress.sheetWidth, height: Theme.Progress.sheetHeight), name: "today-progress", dir: dir)
         if let p = tasks.progress {
@@ -323,5 +328,15 @@ enum Snapshots {
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
         host.cacheDisplay(in: host.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: url)
+    }
+}
+
+/// What a dragged Today row looks like under the pointer.
+private struct DragChipShot: View {
+    @Environment(\.self) private var env
+    let task: ZTask
+
+    var body: some View {
+        TimelineDragChip(title: task.title, tone: Tone(task.priority > 0 ? Palette.priority(task.priority) : .themeAccent, in: env, block: true))
     }
 }

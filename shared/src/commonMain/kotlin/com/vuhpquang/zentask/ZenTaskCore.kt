@@ -247,7 +247,7 @@ class ZenTaskCore(
     fun todayBoard(index: TaskIndex): com.vuhpquang.zentask.tasks.TodayBoard {
         val z = zone()
         val day = calendarDays(today().atStartOfDayIn(z).toEpochMilliseconds(), 1).firstOrNull()
-        return com.vuhpquang.zentask.tasks.TodayBoard.build(index, day, habitRows(), now(), z, countdownCards())
+        return com.vuhpquang.zentask.tasks.TodayBoard.build(index, day, habitRows(), now(), z, countdownCards(), timelinePrefs())
     }
 
     /** Times for today's Any time tasks (nothing is saved; see [placeOnTimeline]). */

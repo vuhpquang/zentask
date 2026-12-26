@@ -117,7 +117,9 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   Timeline suggestions (spec `2026-12-26-timeline-suggestions-resize-quick-add-design.md`), both platforms: shared
   `tasks/TimelineSuggest.kt` (`plan` = free slots from now for Any time tasks inside the list's hours; nothing is saved until
   ✓ / Add all → `core.placeOnTimeline`, which returns the task as it was for Undo → `actions.restoreDates`) and the synced
-  Preference `timeline` (`tasks/TimelinePrefs.kt`: lengths 30 / 15 min, hours per list, lunch), edited in Settings → Timeline.
+  Preference `timeline` (`tasks/TimelinePrefs.kt`: lengths 30 / 15 min, hours per list, lunch, `noSuggestions` = lists kept out of
+  the Suggestions card, also the sliders button on that card), edited in Settings → Timeline. A dragged Today row turns into a
+  block of the timeline's width (`TimelineDraggable`).
   Changing a block's time goes through the shared `SpanDrag` (15-min steps, min 15): Mac `DesignSystem/SpanEdit.swift` (edge
   pills on hover; in the Calendar edges only, the middle stays a drag to any day; `SpanEditTests` sends real mouse events),
   Android `ui/SpanEditor.kt` (long-press a task in the time grid) and `ui/TimeSheet.kt` ("choose a time"). Only open tasks
@@ -412,6 +414,8 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
 - Menus recolour every icon with the tint, and themes set the tint to their accent, so a coloured icon in a menu
   (priority flags, list colours) needs both `Symbols.tinted(…)` and `.tint(sameColour)` on its item, or every flag
   turns the theme's colour. Use `Symbols.priorityPicker` for a priority menu.
+- A context menu's "Pick a date…" opens `Tasks/DateMenuPopover.swift` (an NSPopover at the last right-click), never the detail
+  pane. In a `ForEach` inside a lazy stack don't add `.id(index)`: rows keep showing the old item (search showed a stale list).
 - A `.controlGroupStyle(.palette)` row in a menu shows icons only: give each button `.help(title)` (it becomes the
   item's tooltip). Quick dates (Today / Tomorrow / Next week, sidebar drops) use `TaskActions.moveToDay`, which keeps
   the task's time and length; only an undated task becomes all-day. `setDue(…, allDay: true)` would drop the time.

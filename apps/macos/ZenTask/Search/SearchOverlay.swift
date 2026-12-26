@@ -71,12 +71,11 @@ struct SearchOverlay: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .id(i)
                             }
                         }
                     }
                     .frame(maxHeight: Theme.Search.resultsHeight)
-                    .onChange(of: cursor) { _, c in proxy.scrollTo(c) }
+                    .onChange(of: cursor) { _, c in if hits.indices.contains(c) { proxy.scrollTo(hits[c].id) } }
                 }
             }
         }

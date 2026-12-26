@@ -460,7 +460,7 @@ private struct TodayTaskLine: View {
         .background(selected ? Palette.selectedRow : .clear)
         .contentShape(Rectangle())
         .onTapGesture { tasks.todaySelection = task.id }
-        .draggable(task.id)
+        .modifier(TimelineDraggable(task: task))
         .contextMenu { TaskMenu(task: task) }
         .help("Drag onto the timeline (or the calendar) to give it a time")
     }
@@ -496,6 +496,7 @@ private struct SuggestionsSection: View {
     @Environment(TasksModel.self) private var tasks
     @AppStorage(Theme.Today.suggestionListKey) private var listId = ""
     @State private var turn = 0
+    @State private var choosing = false
     let board: TodayBoard
     let showTimeline: Bool
 
@@ -512,7 +513,9 @@ private struct SuggestionsSection: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: Theme.Space.xs) {
                             chip("All", on: chosen == nil) { listId = "" }
-                            ForEach(lists, id: \.id) { l in chip(l.name, on: chosen?.id == l.id) { listId = l.id } }
+                            ForEach(lists, id: \.id) { l in chip(l.name, on: chosen?.id == l.id) { listId = l.id }
+                                .contextMenu { Button("Don’t suggest from \(l.name)") { withMotion { tasks.setSuggests(l.id, false) } } }
+                            }
                         }
                     }
                     .defaultScrollAnchor(.trailing, for: .alignment)
@@ -520,6 +523,16 @@ private struct SuggestionsSection: View {
                 if count > Int(TaskSuggestions.shared.PAGE) {
                     IconButton(symbol: "arrow.triangle.2.circlepath", help: "Show others", tint: Color.themeAccent) { withAnimation(Motion.fade) { turn += 1 } }
                 }
+                IconButton(symbol: "slider.horizontal.3", help: "Choose which lists are suggested") { choosing = true }
+                    .popover(isPresented: $choosing, arrowEdge: .bottom) {
+                        VStack(alignment: .leading, spacing: Theme.Space.m) {
+                            Text("Suggest tasks from").font(.headline)
+                            SuggestionListToggles()
+                        }
+                        .toggleStyle(.checkbox)
+                        .padding(Theme.Space.l)
+                        .frame(minWidth: Theme.Today.listsPopover, alignment: .leading)
+                    }
             }
             CardBox {
                 ForEach(rows, id: \.task.id) { row in SuggestionRow(row: row, color: Color(hex: lists.first { $0.id == row.task.projectId }?.color), clock: !showTimeline) }
@@ -575,7 +588,7 @@ private struct SuggestionRow: View {
         .background(selected ? Palette.selectedRow : .clear)
         .contentShape(Rectangle())
         .onTapGesture { tasks.todaySelection = task.id }
-        .draggable(task.id)
+        .modifier(TimelineDraggable(task: task, color: color))
         .contextMenu { TaskMenu(task: task) }
         .help("Drag onto the timeline to give it a time")
     }

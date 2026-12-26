@@ -39,7 +39,7 @@ struct TaskQuickEditor: View {
                         .font(.callout.weight(.medium))
                 }
                 .buttonStyle(.plain)
-                .popover(isPresented: $editingDate) { DueEditor(task: task) }
+                .popover(isPresented: $editingDate, arrowEdge: .bottom) { DueEditor(task: task) }
                 Spacer()
                 Menu {
                     Symbols.priorityPicker(Binding(get: { p }, set: { value in

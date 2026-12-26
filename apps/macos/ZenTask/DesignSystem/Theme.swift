@@ -48,6 +48,8 @@ enum Theme {
         static let width: CGFloat = 360
         static let hourHeight: CGFloat = 64
         static let gutter: CGFloat = 44
+        /// A block with nothing beside it, and what a dragged row turns into.
+        static let blockWidth: CGFloat = width - gutter - Space.l * 2
         static let firstHour = 6
         static let allDayHeight: CGFloat = 24
         static let compact: CGFloat = 34
@@ -139,6 +141,8 @@ enum Theme {
         /** UserDefaults: show today's habits at the top (Settings → Habits). */
         static let showHabitsKey = "today.showHabits"
         /** UserDefaults: the list Suggestions shows ("" = all). */
+        /// Lists to suggest from (popover).
+        static let listsPopover: CGFloat = 220
         static let suggestionListKey = "today.suggestionList"
         static let chipHeight: CGFloat = 26
     }

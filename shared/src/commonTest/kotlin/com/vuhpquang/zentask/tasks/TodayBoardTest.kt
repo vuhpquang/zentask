@@ -92,4 +92,15 @@ class TodayBoardTest {
         assertEquals(listOf("inbox" to 1, "work" to 1), b.suggestionLists.map { it.id to it.count })
         assertEquals(listOf("bday", "trip"), b.countdowns.map { it.countdown.id })
     }
+
+    @Test
+    fun listsTurnedOffAreNotSuggested() {
+        val index = TaskIndex(listOf(t("a"), t("b", project = "routine")), emptyList(), emptyList(), emptyList(), emptyList())
+        val prefs = TimelinePrefs().withSuggestions("routine", false)
+        val b = TodayBoard.build(index, null, emptyList(), now, zone, prefs = prefs)
+        assertEquals(listOf("a"), b.suggestions.map { it.task.id })
+        assertEquals(listOf("inbox"), b.suggestionLists.map { it.id })
+        assertEquals(prefs, TimelinePrefs.parse(prefs.encode()))
+        assertEquals(TimelinePrefs(), prefs.withSuggestions("routine", true))
+    }
 }

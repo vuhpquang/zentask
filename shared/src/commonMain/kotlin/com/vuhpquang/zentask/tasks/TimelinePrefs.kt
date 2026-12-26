@@ -51,7 +51,14 @@ data class TimelinePrefs(
     val keepLunch: Boolean = true,
     val lunchFrom: Int = 12 * 60,
     val lunchTo: Int = 13 * 60,
+    /** Lists kept out of Today's Suggestions card, by project id. Doesn't touch "Suggest times" ([lists] does). */
+    val noSuggestions: List<String> = emptyList(),
 ) {
+    fun suggestsFrom(projectId: String): Boolean = projectId !in noSuggestions
+
+    fun withSuggestions(projectId: String, on: Boolean): TimelinePrefs =
+        copy(noSuggestions = if (on) noSuggestions - projectId else (noSuggestions + projectId).distinct())
+
     fun hoursFor(projectId: String): SuggestHours = lists[projectId] ?: hours
 
     fun ownHours(projectId: String): SuggestHours? = lists[projectId]

@@ -92,8 +92,6 @@ final class TasksModel {
     /// The smart list a delete confirmation is open for.
     var confirmDeleteFilter: Filter?
     var sheet: ListSheet?
-    /// A context-menu "Pick a date…" asks the detail pane to open its date popover for this task.
-    var requestDateEdit: String?
 
     /// Opens a `zentask://task/<id>` link: shows the task in All (or Trash).
     func open(_ url: URL) {
@@ -327,6 +325,11 @@ final class TasksModel {
         let actions = core.actions
         let verb = before.startDate == nil && (before.dueDate == nil || before.isAllDay) ? "Added at" : "Moved to"
         show("\(verb) \(Clock.time(start)) – \(Clock.time(end))") { actions.restoreDates(before: before) }
+    }
+
+    /// Today's Suggestions with or without a list (synced, Settings → Timeline).
+    func setSuggests(_ projectId: String, _ on: Bool) {
+        core.setTimelinePrefs(prefs: core.timelinePrefs().withSuggestions(projectId: projectId, on: on))
     }
 
     /// Puts a task on today's timeline at [minute], with its own length or the one from Settings → Timeline.

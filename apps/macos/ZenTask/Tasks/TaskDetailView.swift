@@ -46,9 +46,7 @@ struct TaskDetailView: View {
         }
         .onAppear {
             draft = DetailDraft(title: task.title, notes: currentNotes)
-            takeDateRequest()
         }
-        .onChange(of: tasks.requestDateEdit) { _, _ in takeDateRequest() }
         .onChange(of: task.title) { _, _ in follow() }
         .onChange(of: task.priority) { _, _ in pickedPriority = nil }
         .onChange(of: task.projectId) { _, _ in pickedList = nil }
@@ -117,7 +115,7 @@ struct TaskDetailView: View {
                 DetailRowLabel(symbol: "calendar", text: dateLabel, tint: dateTint, placeholder: tasks.day(of: task) == nil)
             }
             .buttonStyle(.plain)
-            .popover(isPresented: $editingDate) { DueEditor(task: task) }
+            .popover(isPresented: $editingDate, arrowEdge: .bottom) { DueEditor(task: task) }
 
             Button { editingDate = true } label: {
                 DetailRowLabel(symbol: "bell", text: task.reminders.isEmpty ? "No reminder" : task.reminders.map(ReminderText.describe).joined(separator: ", "),
@@ -331,12 +329,6 @@ struct TaskDetailView: View {
         .foregroundStyle(.tertiary)
     }
 
-    private func takeDateRequest() {
-        guard tasks.requestDateEdit == task.id else { return }
-        tasks.requestDateEdit = nil
-        editingDate = true
-    }
-
     private var currentNotes: String { task.content.isEmpty ? task.desc : task.content }
 
     private func follow() {
@@ -386,6 +378,8 @@ struct DueEditor: View {
     @Environment(TasksModel.self) private var tasks
     @Environment(\.dismiss) private var dismiss
     let task: ZTask
+    /// Closes the popover when SwiftUI's `dismiss` can't (`DateMenuPopover`).
+    var close: (() -> Void)?
     @State private var date = Date()
     @State private var hasTime = false
     @State private var reminders: [String] = []
@@ -414,10 +408,10 @@ struct DueEditor: View {
                     tasks.core.actions.setDue(id: task.id, due: nil, allDay: false)
                     tasks.core.actions.setReminders(id: task.id, triggers: [])
                     tasks.core.actions.setRepeat(id: task.id, rule: nil, from: nil)
-                    dismiss()
+                    done()
                 }
                 .frame(maxWidth: .infinity)
-                Button("OK") { durationTab ? saveRange() : save(); dismiss() }
+                Button("OK") { durationTab ? saveRange() : save(); done() }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                     .frame(maxWidth: .infinity)
@@ -427,6 +421,10 @@ struct DueEditor: View {
         .padding(Theme.Space.l)
         .frame(width: Theme.Detail.datePopoverWidth)
         .onAppear(perform: load)
+    }
+
+    private func done() {
+        if let close { close() } else { dismiss() }
     }
 
     /// Start and end, all day or with times.

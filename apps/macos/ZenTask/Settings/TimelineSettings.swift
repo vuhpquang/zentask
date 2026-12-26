@@ -32,6 +32,13 @@ struct TimelineSettings: View {
                 Text("Only for suggestions. You can still drag a task to any time").foregroundStyle(.secondary)
             }
             Section {
+                SuggestionListToggles()
+            } header: {
+                Text("Show in Suggestions")
+            } footer: {
+                Text("Lists turned off never appear under Suggestions in Today").foregroundStyle(.secondary)
+            }
+            Section {
                 Toggle(isOn: Binding(get: { prefs.keepLunch }, set: { save(prefs.withLunch(on: $0)) })) {
                     LabeledContent("Keep lunch free", value: "\(Durations.shared.clock(minute: prefs.lunchFrom)) – \(Durations.shared.clock(minute: prefs.lunchTo))")
                 }
@@ -42,9 +49,7 @@ struct TimelineSettings: View {
         .onChange(of: tasks.index) { _, _ in prefs = tasks.core.timelinePrefs() } // changed on another device
     }
 
-    private var lists: [(id: String, name: String, color: String?)] {
-        tasks.listProjects.map { ($0.id, $0.name, $0.color) } + [("inbox", "Inbox", tasks.projects.first { $0.id == "inbox" }?.color)]
-    }
+    private var lists: [(id: String, name: String, color: String?)] { tasks.timelineLists }
 
     private func length(_ title: String, _ value: Binding<Int32>) -> some View {
         Picker(title, selection: value) {
@@ -56,6 +61,36 @@ struct TimelineSettings: View {
     private func save(_ p: TimelinePrefs) {
         prefs = p
         tasks.core.setTimelinePrefs(prefs: p)
+    }
+}
+
+extension TasksModel {
+    /// Every list with timeline settings, Inbox last.
+    var timelineLists: [(id: String, name: String, color: String?)] {
+        listProjects.map { ($0.id, $0.name, $0.color) } + [("inbox", "Inbox", projects.first { $0.id == "inbox" }?.color)]
+    }
+}
+
+/// One switch per list: does Today suggest its undated tasks. In Settings → Timeline and on the Suggestions card.
+struct SuggestionListToggles: View {
+    @Environment(TasksModel.self) private var tasks
+    @State private var prefs = TimelinePrefs.companion.parse(json: "{}")
+
+    var body: some View {
+        ForEach(tasks.timelineLists, id: \.id) { list in
+            Toggle(isOn: Binding(get: { prefs.suggestsFrom(projectId: list.id) }, set: { on in
+                tasks.setSuggests(list.id, on)
+                prefs = tasks.core.timelinePrefs()
+            })) {
+                HStack(spacing: Theme.Space.s) {
+                    RoundedRectangle(cornerRadius: Theme.Detail.swatchRadius).fill(Color(hex: list.color) ?? .themeAccent)
+                        .frame(width: Theme.Detail.swatch, height: Theme.Detail.swatch)
+                    Text(list.name).lineLimit(1)
+                }
+            }
+        }
+        .onAppear { prefs = tasks.core.timelinePrefs() }
+        .onChange(of: tasks.index) { _, _ in prefs = tasks.core.timelinePrefs() }
     }
 }
 

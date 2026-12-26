@@ -326,7 +326,7 @@ struct TaskMenu: View {
                     Button { setDay(0) } label: { Label("Today", systemImage: "sun.max") }.help("Today")
                     Button { setDay(1) } label: { Label("Tomorrow", systemImage: "sunrise") }.help("Tomorrow")
                     Button { setDay(7) } label: { Label("Next week", systemImage: "calendar.badge.plus") }.help("Next week")
-                    Button { tasks.selection = task.id; tasks.requestDateEdit = task.id } label: { Label("Pick a date…", systemImage: "calendar") }.help("Pick a date…")
+                    Button { DateMenuPopover.show(task, tasks) } label: { Label("Pick a date…", systemImage: "calendar") }.help("Pick a date…")
                     Button { actions.setDue(id: task.id, due: nil, allDay: false) } label: { Label("No date", systemImage: "xmark.square") }.help("No date")
                 }
                 .controlGroupStyle(.palette)

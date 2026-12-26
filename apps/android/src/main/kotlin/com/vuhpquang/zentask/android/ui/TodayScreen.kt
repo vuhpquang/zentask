@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.Button
@@ -376,6 +377,29 @@ private fun ClockButton(onClick: () -> Unit, modifier: Modifier = Modifier.offse
     IconButton(onClick = onClick, modifier = modifier) { Icon(Icons.Outlined.Schedule, "Choose a time today", tint = MaterialTheme.colorScheme.primary) }
 }
 
+/** Which lists Suggestions shows (synced; also in Settings → Timeline). The menu stays open while ticking. */
+@Composable
+private fun SuggestionListsButton(app: ZenApp) {
+    val index by app.index.collectAsState()
+    val revision by app.revision.collectAsState()
+    var open by remember { mutableStateOf(false) }
+    var prefs by remember(revision) { mutableStateOf(app.core.timelinePrefs()) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Filled.Tune, "Choose which lists are suggested", tint = Zen.secondary) }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Text("Suggest tasks from", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontWeight = FontWeight.SemiBold)
+            for ((id, name, _) in timelineLists(index)) {
+                val on = prefs.suggestsFrom(id)
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(name) },
+                    leadingIcon = { androidx.compose.material3.Checkbox(checked = on, onCheckedChange = null) },
+                    onClick = { prefs = prefs.withSuggestions(id, !on); app.core.setTimelinePrefs(prefs) },
+                )
+            }
+        }
+    }
+}
+
 /** Open tasks without a date, from every list, a few at a time: the clock picks a time today, the sun puts one on today. */
 @Composable
 private fun Suggestions(app: ZenApp, board: TodayBoard, openTask: (String) -> Unit, pickTime: (TaskRow) -> Unit) {
@@ -390,6 +414,7 @@ private fun Suggestions(app: ZenApp, board: TodayBoard, openTask: (String) -> Un
             if ((chosen?.count ?: board.suggestions.size) > rows.size) {
                 IconButton(onClick = { turn += 1 }) { Icon(Icons.Filled.Sync, "Show others", tint = MaterialTheme.colorScheme.primary) }
             }
+            SuggestionListsButton(app)
         }
         if (lists.size > 1) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 8.dp)) {

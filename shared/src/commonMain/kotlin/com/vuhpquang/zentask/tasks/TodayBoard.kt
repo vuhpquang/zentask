@@ -38,7 +38,8 @@ data class TodayBoard(
     val schedule: List<ScheduleItem>,
     val anyTime: List<TaskRow>,
     val overdue: List<TaskRow>,
-    /** Every open task without a date, from all lists (the Suggestions card pages and filters them, [TaskSuggestions]). */
+    /** Every open task without a date, from the lists that suggest (Settings → Timeline;
+     * the Suggestions card pages and filters them, [TaskSuggestions]). */
     val suggestions: List<TaskRow> = emptyList(),
     /** The lists those come from (filter chips). */
     val suggestionLists: List<TaskSuggestions.ListChoice> = emptyList(),
@@ -59,7 +60,8 @@ data class TodayBoard(
          * Pure: [day] is today's calendar content (events of visible calendars; its tasks and habits are ignored,
          * they come from [index] and [habits] so calendar filters never hide a task from Today).
          */
-        fun build(index: TaskIndex, day: CalendarDay?, habits: List<HabitRow>, now: Instant, zone: TimeZone, countdowns: List<CountdownCard> = emptyList()): TodayBoard {
+        fun build(index: TaskIndex, day: CalendarDay?, habits: List<HabitRow>, now: Instant, zone: TimeZone, countdowns: List<CountdownCard> = emptyList(),
+                  prefs: TimelinePrefs = TimelinePrefs()): TodayBoard {
             val today = now.toLocalDateTime(zone).date
             val colours = index.projects.associate { it.id to it.color }
             val rows = index.rows(TaskFilter.Smart(SmartList.TODAY), now, zone)
@@ -78,7 +80,7 @@ data class TodayBoard(
                 ).sortedWith(compareBy({ it.start }, { it.isTask }, { it.title }))
             val allDay = day?.allDay.orEmpty().filter { it.kind == "event" || it.kind == "countdown" }
             val todaysHabits = habits.filter { !it.archived && (it.dueToday || it.doneToday) }
-            val suggestions = TaskSuggestions.rows(index, now, zone)
+            val suggestions = TaskSuggestions.rows(index, now, zone).filter { prefs.suggestsFrom(it.task.projectId) }
             val doneToday = index.allTasks.filter { t ->
                 t.isDone && t.trashedAt == null && t.completedAt?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(zone).date == today } == true
             }.sortedByDescending { it.completedAt }

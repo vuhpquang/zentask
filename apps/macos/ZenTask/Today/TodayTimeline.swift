@@ -132,7 +132,7 @@ struct TodayTimeline: View {
             .transition(.opacity)
     }
 
-    private var blockWidth: CGFloat { Theme.Timeline.width - Theme.Timeline.gutter - Theme.Space.l * 2 }
+    private var blockWidth: CGFloat { Theme.Timeline.blockWidth }
 
     private func height(_ span: MinuteSpan) -> CGFloat {
         max(Theme.Calendar.minBlock, CGFloat(span.minutes) / 60 * hour - Theme.Calendar.blockGap)
@@ -278,6 +278,39 @@ struct TodayTimeline: View {
             .contentShape(Rectangle())
             .help(title + " · " + time)
         }
+    }
+}
+
+/// Makes a Today row draggable onto the timeline. Under the pointer it is already a block of the timeline's width,
+/// not the whole row.
+struct TimelineDraggable: ViewModifier {
+    @Environment(\.self) private var env
+    let task: ZTask
+    var color: Color?
+
+    func body(content: Content) -> some View {
+        content.draggable(task.id) { TimelineDragChip(title: task.title, tone: Tone(tint, in: env, block: true)) }
+    }
+
+    private var tint: Color { task.priority > 0 ? Palette.priority(task.priority) : color ?? env.themeColors.accent }
+}
+
+/// Drawn outside the window's environment, so its colours come in ready.
+struct TimelineDragChip: View {
+    let title: String
+    let tone: Tone
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Calendar.eventRadius, style: .continuous)
+        Text(title.isEmpty ? "Untitled" : title)
+            .font(.caption.weight(.semibold))
+            .lineLimit(1)
+            .foregroundStyle(tone.ink)
+            .padding(.horizontal, Theme.Space.s)
+            .frame(width: Theme.Timeline.blockWidth, height: Theme.Timeline.allDayHeight, alignment: .leading)
+            .background(tone.fill, in: shape)
+            .overlay(alignment: .leading) { Rectangle().fill(tone.fillStrong).frame(width: Theme.Tone.blockBar) }
+            .clipShape(shape)
     }
 }
 
