@@ -32,6 +32,9 @@ object AppUpdates {
     /** Checksums of the desktop release files (`sha256sum` format), attached next to them. */
     const val DESKTOP_CHECKSUMS_FILE = "SHA256SUMS"
 
+    /** The Ed25519 signature of [DESKTOP_CHECKSUMS_FILE], made on the owner's Mac and attached after the build. */
+    const val DESKTOP_CHECKSUMS_SIGNATURE = "SHA256SUMS.sig"
+
     enum class Platform { MAC, ANDROID, WINDOWS, LINUX, WEAR }
 
     /** The release asset name for [platform] at [version]. */

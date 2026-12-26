@@ -65,4 +65,24 @@ echo "    https://github.com/$REPO/releases/tag/$TAG"
 
 step "Building the Windows and Linux files and attaching them to $TAG"
 gh workflow run desktop-build.yml -R "$REPO" -f release_tag="$TAG"
-echo "    Started. Follow it with: gh run list -R $REPO --workflow desktop-build.yml --limit 1"
+sleep 10
+RUN_ID="$(gh run list -R "$REPO" --workflow desktop-build.yml --limit 1 --json databaseId -q '.[0].databaseId')"
+[[ -n "$RUN_ID" ]] || die "couldn't find the build run; sign SHA256SUMS by hand once it has attached it"
+gh run watch "$RUN_ID" -R "$REPO" --exit-status || die "the build run failed (gh run view $RUN_ID -R $REPO --log-failed)"
+
+# The checksums are signed here, on the owner's Mac: the private key never goes to CI, and the app refuses any
+# checksum file without this signature (ZenTask's DESKTOP_PUBLIC_KEY_B64).
+step "Signing SHA256SUMS with the release key"
+OPENSSL="${OPENSSL:-/opt/homebrew/bin/openssl}"
+KEY="${ZENTASK_DESKTOP_KEY:-$HOME/.config/zentask-desktop-signing/release.pem}"
+[[ -x "$OPENSSL" ]] || die "Homebrew openssl (Ed25519) not found at $OPENSSL (set OPENSSL=)"
+[[ -f "$KEY" ]] || die "release key not found: $KEY"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+gh release download "$TAG" -R "$REPO" -p SHA256SUMS -D "$WORK"
+"$OPENSSL" pkeyutl -sign -inkey "$KEY" -rawin -in "$WORK/SHA256SUMS" -out "$WORK/SHA256SUMS.sig"
+"$OPENSSL" pkey -in "$KEY" -pubout -out "$WORK/pub.pem"
+"$OPENSSL" pkeyutl -verify -pubin -inkey "$WORK/pub.pem" -rawin -in "$WORK/SHA256SUMS" -sigfile "$WORK/SHA256SUMS.sig" >/dev/null \
+    || die "the new signature does not verify with the public key"
+gh release upload "$TAG" "$WORK/SHA256SUMS.sig" -R "$REPO" --clobber
+echo "    Signed. Release: https://github.com/$REPO/releases/tag/$TAG"

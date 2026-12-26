@@ -15,7 +15,11 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.KeyFactory
 import java.security.MessageDigest
+import java.security.Signature
+import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
 import java.util.prefs.Preferences
 
 /** The update state the UI shows. Background checks never replace an Available/Failed the user hasn't acted on. */
@@ -48,9 +52,43 @@ fun checksumFor(sums: String, fileName: String): String? = sums.lineSequence()
 fun sha256Hex(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
 /**
+ * The public key that signs the desktop release checksums (Ed25519, raw 32 bytes, base64). The private key stays on the
+ * owner's Mac (`~/.config/zentask-desktop-signing`, see scripts/release-desktop.sh); CI never holds it.
+ */
+const val DESKTOP_PUBLIC_KEY_B64 = "wf8l5nARr7/A7WhDFpKC28tWGY6UasOL/8omn7UzX88="
+
+/** True when [signature] is a valid Ed25519 signature of [message] by the key [publicKeyB64] (raw 32 bytes, base64). */
+fun verifyEd25519(publicKeyB64: String, message: ByteArray, signature: ByteArray): Boolean {
+    val raw = Base64.getDecoder().decode(publicKeyB64)
+    require(raw.size == 32) { "Ed25519 public keys are 32 bytes" }
+    // SubjectPublicKeyInfo for Ed25519: a fixed 12-byte prefix, then the raw key.
+    val spki = byteArrayOf(0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00) + raw
+    val key = KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(spki))
+    // A damaged signature can decode to an invalid point, which the JDK reports as an exception: that is "not valid".
+    return try {
+        Signature.getInstance("Ed25519").run {
+            initVerify(key)
+            update(message)
+            verify(signature)
+        }
+    } catch (_: java.security.SignatureException) {
+        false
+    }
+}
+
+/**
+ * The root step of a Linux install, run through pkexec (one password prompt). The .deb is copied into a directory that
+ * only root can write, checked against the verified checksum there, and only then installed. Checking the file where
+ * the user can still replace it would leave a window for a swap before root reads it.
+ */
+internal const val ROOT_INSTALL_SCRIPT = """d=${'$'}(mktemp -d) || exit 1
+trap 'rm -rf "${'$'}d"' EXIT
+cp -- "${'$'}1" "${'$'}d/zentask.deb" && printf '%s  %s\n' "${'$'}2" "${'$'}d/zentask.deb" | sha256sum -c --status - && apt-get install -y "${'$'}d/zentask.deb" """
+
+/**
  * In-app update for the Windows and Linux app. Finds the newest `desktop-vX.Y.Z` GitHub release (never Latest, so the
- * Mac and phone updaters don't see it), downloads this platform's file, checks it against the release's SHA256SUMS and
- * hands it to the system: `msiexec` on Windows, `pkexec apt-get install` on Linux (one password prompt).
+ * Mac and phone updaters don't see it), checks the release's SHA256SUMS signature against [publicKeyB64], downloads this
+ * platform's file, checks its checksum, and hands it to the system: `msiexec` on Windows, `pkexec` + apt on Linux.
  * Nothing installs by itself; a check runs 10 s after start and then every 6 h while "check automatically" is on.
  */
 class DesktopUpdater(
@@ -58,6 +96,7 @@ class DesktopUpdater(
     private val currentVersion: String,
     private val dataDir: File,
     private val prefs: Preferences,
+    private val publicKeyB64: String = DESKTOP_PUBLIC_KEY_B64,
     private val fetch: (String) -> ByteArray = ::httpGet,
     private val runInstaller: (List<String>) -> Int = ::runProcess,
     private val now: () -> Long = System::currentTimeMillis,
@@ -113,8 +152,8 @@ class DesktopUpdater(
         val update = (_state.value as? UpdateState.Available)?.update ?: return
         _state.value = UpdateState.Downloading(update.version)
         try {
-            val file = withContext(Dispatchers.IO) { download(update, p) }
-            _state.value = withContext(Dispatchers.IO) { hand(update, p, file) }
+            val (file, sha256) = withContext(Dispatchers.IO) { download(update, p) }
+            _state.value = withContext(Dispatchers.IO) { hand(update, p, file, sha256) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -122,27 +161,31 @@ class DesktopUpdater(
         }
     }
 
-    private fun download(update: AvailableUpdate, p: Platform): File {
+    /** Fetches the release's signed checksums, checks the signature, then the bundle against its checksum. */
+    private fun download(update: AvailableUpdate, p: Platform): Pair<File, String> {
         val name = AppUpdates.assetName(p, update.version)
-        val file = File(File(dataDir, "updates").apply { mkdirs() }, name)
+        val base = update.downloadUrl.substringBeforeLast('/') + "/"
+        val sums = fetch(base + AppUpdates.DESKTOP_CHECKSUMS_FILE)
+        val signature = fetch(base + AppUpdates.DESKTOP_CHECKSUMS_SIGNATURE)
+        check(verifyEd25519(publicKeyB64, sums, signature)) { "the checksums are not signed by ZenTask" }
+        val expected = checksumFor(sums.decodeToString(), name) ?: error("$name is not in the checksums")
         val bytes = fetch(update.downloadUrl)
-        val sums = fetch(update.downloadUrl.substringBeforeLast('/') + "/" + AppUpdates.DESKTOP_CHECKSUMS_FILE).decodeToString()
-        val expected = checksumFor(sums, name) ?: error("$name is not in ${AppUpdates.DESKTOP_CHECKSUMS_FILE}")
         check(sha256Hex(bytes) == expected) { "checksum mismatch for $name" }
+        val file = File(File(dataDir, "updates").apply { mkdirs() }, name)
         file.writeBytes(bytes)
-        return file
+        return file to expected
     }
 
-    private fun hand(update: AvailableUpdate, p: Platform, file: File): UpdateState = when (p) {
+    private fun hand(update: AvailableUpdate, p: Platform, file: File, sha256: String): UpdateState = when (p) {
         Platform.WINDOWS -> {
             // Starts the installer and returns; the caller closes ZenTask so the files can be replaced.
             ProcessBuilder("msiexec", "/i", file.absolutePath, "/passive").start()
             UpdateState.HandedToInstaller(update.version)
         }
         Platform.LINUX -> {
-            val code = runInstaller(listOf("pkexec", "apt-get", "install", "-y", file.absolutePath))
+            val code = runInstaller(listOf("pkexec", "sh", "-c", ROOT_INSTALL_SCRIPT, "zentask-install", file.absolutePath, sha256))
             if (code == 0) UpdateState.Installed(update.version)
-            else UpdateState.Failed("Install it yourself: sudo apt install ${file.absolutePath}")
+            else UpdateState.Failed("The installer didn't start or was cancelled. Try again.")
         }
         else -> UpdateState.Failed("No updater for this system.")
     }
@@ -171,7 +214,7 @@ class DesktopUpdater(
         private fun runProcess(command: List<String>): Int = try {
             ProcessBuilder(command).inheritIO().start().waitFor()
         } catch (_: java.io.IOException) {
-            -1 // pkexec missing: the message tells the user the command to run
+            -1 // pkexec missing
         }
     }
 }
