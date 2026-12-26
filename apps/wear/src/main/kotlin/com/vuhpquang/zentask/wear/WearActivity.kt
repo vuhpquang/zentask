@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -63,6 +65,8 @@ import androidx.core.content.ContextCompat
 import androidx.navigation.NavHostController
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
@@ -218,8 +222,11 @@ private fun TodayScreen(zen: WearZen, onAdd: () -> Unit) {
     val signedIn by zen.signedIn.collectAsState()
     val justDone by zen.justDone.collectAsState()
     val update by zen.updater.state.collectAsState()
+    val keepOn by zen.updater.keepOn.collectAsState()
+    var askSignOut by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val state = rememberScalingLazyListState(initialCenterItemIndex = 1)
+    if (UpdateLook.keepsScreenOn(update, keepOn)) KeepScreenOn()
     AskForNotifications(zen)
     Box(Modifier.fillMaxSize()) {
         ScreenScaffold(scrollState = state) { padding ->
@@ -228,7 +235,16 @@ private fun TodayScreen(zen: WearZen, onAdd: () -> Unit) {
                 val tasks = today?.tasks.orEmpty()
                 val left = overdue.size + tasks.size
                 item { ListHeader { Text(if (left == 0) "Today" else "Today · $left") } }
-                updateButton(update)?.let { b -> item { UpdateButton(b, onClick = { zen.installUpdate() }) } }
+                UpdateLook.of(update, keepOn)?.let { look ->
+                    item {
+                        UpdateButton(look, onClick = {
+                            when (look.tap) {
+                                UpdateLook.Tap.INSTALL -> zen.installUpdate()
+                                UpdateLook.Tap.KEEP_ON -> { haptics.performHapticFeedback(HapticFeedbackType.Confirm); zen.updater.toggleKeepOn() }
+                            }
+                        })
+                    }
+                }
                 item {
                     Button(
                         onClick = onAdd,
@@ -265,11 +281,28 @@ private fun TodayScreen(zen: WearZen, onAdd: () -> Unit) {
                 for (r in tasks) item(key = r.task.id) {
                     TaskRow(r, Muted) { haptics.performHapticFeedback(HapticFeedbackType.Confirm); zen.complete(r.task) }
                 }
-                item { Footer(zen, update, signedIn) }
+                item { Footer(zen, update, signedIn, onSignOut = { askSignOut = true }) }
                 if (!signedIn) item { SignIn(zen) }
             }
         }
         if (justDone != null) UndoPill(onUndo = { zen.undoDone() }, modifier = Modifier.align(Alignment.BottomCenter))
+    }
+    AlertDialog(
+        visible = askSignOut,
+        onDismissRequest = { askSignOut = false },
+        title = { Text("Sign out?") },
+        text = { Text("Syncing stops until you enter the server password again.", textAlign = TextAlign.Center) },
+        dismissButton = { AlertDialogDefaults.DismissButton(onClick = { askSignOut = false }) },
+        confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = { askSignOut = false; zen.signOut() }) },
+    )
+}
+
+@Composable
+private fun KeepScreenOn() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
     }
 }
 
@@ -308,35 +341,24 @@ private fun UndoPill(onUndo: () -> Unit, modifier: Modifier) {
     }
 }
 
-private data class UpdateLook(val title: String, val subtitle: String, val enabled: Boolean)
-
-private fun updateButton(s: WearUpdater.State): UpdateLook? = when (s) {
-    is WearUpdater.State.Available -> UpdateLook("Update", "${s.update.version} is ready", true)
-    is WearUpdater.State.Downloading -> UpdateLook("Downloading ${s.percent}%", "Keep it on", false)
-    WearUpdater.State.Installing -> UpdateLook("Installing…", "Confirm next", false)
-    WearUpdater.State.NeedsPermission -> UpdateLook("Allow installs", "Then tap again", true)
-    else -> null
-}
-
 @Composable
 private fun UpdateButton(look: UpdateLook, onClick: () -> Unit) {
     Button(
         onClick = onClick,
-        enabled = look.enabled,
         colors = ButtonDefaults.buttonColors(
             containerColor = UpdateGreen, contentColor = OnUpdateGreen, secondaryContentColor = OnUpdateGreen, iconColor = OnUpdateGreen,
-            disabledContainerColor = UpdateGreen, disabledContentColor = OnUpdateGreen, disabledSecondaryContentColor = OnUpdateGreen, disabledIconColor = OnUpdateGreen,
         ),
-        modifier = Modifier.fillMaxWidth().height(56.dp),
-        icon = { Icon(Icons.Rounded.Download, contentDescription = null) },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        // While it runs the text gets the icon's room, so it fits at the watch's largest font size too.
+        icon = if (look.tap == UpdateLook.Tap.INSTALL) { { Icon(Icons.Rounded.Download, contentDescription = null) } } else null,
         label = { Text(look.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        secondaryLabel = { Text(look.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        secondaryLabel = { Column { for (l in look.lines) Text(l, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
 }
 
 /** Version, Check for updates, a failed check's reason, Sign out. */
 @Composable
-private fun Footer(zen: WearZen, update: WearUpdater.State, signedIn: Boolean) {
+private fun Footer(zen: WearZen, update: WearUpdater.State, signedIn: Boolean, onSignOut: () -> Unit) {
     val line = when (update) {
         WearUpdater.State.Checking -> "Checking…"
         WearUpdater.State.UpToDate -> "ZenTask ${zen.updater.currentVersion} · up to date"
@@ -354,7 +376,7 @@ private fun Footer(zen: WearZen, update: WearUpdater.State, signedIn: Boolean) {
         )
         if (signedIn) {
             Button(
-                onClick = { zen.signOut() },
+                onClick = onSignOut,
                 colors = ButtonDefaults.outlinedButtonColors(),
                 label = { Text("Sign out", color = Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
                 modifier = Modifier.fillMaxWidth(),

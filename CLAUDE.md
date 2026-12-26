@@ -211,7 +211,12 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   - `WearUpdater` (port of the phone `AppUpdater`, no App Depot): `/releases` list → `AppUpdates.parseTagged(…, "wear-v",
     WEAR)` → download → PackageInstaller (`WearUpdateInstallReceiver`); green Update button under Today's header, version
     + Check for updates in the footer; checked on resume every 6 h. Debug: seed `--es pretend 0.0.1` makes `.dev` pretend
-    to be that version (`--es pretend ''` clears it).
+    to be that version (`--es pretend ''` clears it). `UPDATE_PACKAGES_WITHOUT_USER_ACTION` makes the self-update silent
+    (checked on the API 36 emulator, even over an adb install). If the watch still asks, opening the system's screen is
+    refused while it sleeps (`BAL_BLOCK`), so the state stays `NeedsConfirm` and a tap reopens it: never leave that
+    wait on a disabled button. Button texts: `WearUpdateLook.kt` (tested, one short line each for 192 dp). A tap while
+    downloading toggles keep-screen-on (`keepOn`, remembered). Only the release build installs updates: to test, build
+    `:wear:assembleRelease` with an older `apps/wear/VERSION` and `adb install` it on an emulator. Sign out asks first.
   - `WearReminders` (trimmed `Reminders`): task reminders only (`plannedReminders` kind task), exact alarms, Done /
     Snooze 15 min / 1 hour, `WearBootReceiver` re-arms; phone notification bridging off (`BridgingManager`).
   - Opening the app from a tile or card (owner, 2026-12-22): the Today tile's title is a button ("Today · 8 ›", laid out

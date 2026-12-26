@@ -22,8 +22,8 @@ import java.net.URL
 
 /**
  * In-app update on the watch: finds the newest `wear-vX.Y.Z` GitHub release, downloads `ZenTask-Wear-X.Y.Z.apk` and installs
- * it with [PackageInstaller]. Wear OS asks to confirm the install (and, the first time, to allow ZenTask to
- * install apps); the APK must be signed with the same key as the installed app (the Mac's debug key).
+ * it with [PackageInstaller]. The first time Wear OS asks to allow ZenTask to install apps; the install itself is silent
+ * (`UPDATE_PACKAGES_WITHOUT_USER_ACTION`) unless the watch insists on confirming, see [State.NeedsConfirm]; the APK must be signed with the same key as the installed app (the Mac's debug key).
  * Ported from the phone app's `AppUpdater`; App Depot doesn't run on the watch, so this one always works.
  */
 class WearUpdater(private val context: Context) {
@@ -34,6 +34,8 @@ class WearUpdater(private val context: Context) {
         data class Available(val update: AvailableUpdate) : State
         data class Downloading(val percent: Int) : State
         data object Installing : State
+        /** The system wants a tap on its own screen, which is lost when the watch goes to sleep: [install] opens it again. */
+        data object NeedsConfirm : State
         /** Android needs "Install unknown apps" allowed for ZenTask first. */
         data object NeedsPermission : State
         data class Failed(val message: String) : State
@@ -42,6 +44,15 @@ class WearUpdater(private val context: Context) {
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state.asStateFlow()
     private val prefs = context.getSharedPreferences("zentask.updates", Context.MODE_PRIVATE)
+
+    private val _keepOn = MutableStateFlow(prefs.getBoolean(KEY_KEEP_ON, false))
+    /** The owner asked for the screen to stay on while an update downloads and installs (remembered). */
+    val keepOn: StateFlow<Boolean> = _keepOn.asStateFlow()
+
+    fun toggleKeepOn() {
+        _keepOn.value = !_keepOn.value
+        prefs.edit().putBoolean(KEY_KEEP_ON, _keepOn.value).apply()
+    }
 
     /** Debug (`.dev`) builds can pretend to be older (`zentask.updates` key `pretendVersion`, set by the debug seed) to show the Update button. */
     val currentVersion: String =
@@ -60,7 +71,7 @@ class WearUpdater(private val context: Context) {
 
     suspend fun check() {
         val s = _state.value
-        if (s is State.Checking || s is State.Downloading || s is State.Installing) return
+        if (s is State.Checking || s is State.Downloading || s is State.Installing || s is State.NeedsConfirm) return
         _state.value = State.Checking
         _state.value = try {
             val body = withContext(Dispatchers.IO) { get(AppUpdates.RELEASES_URL) }
@@ -76,6 +87,7 @@ class WearUpdater(private val context: Context) {
 
     /** Downloads and hands the APK to the system installer. */
     suspend fun install() {
+        if (_state.value is State.NeedsConfirm) return openConfirm()
         val update = (_state.value as? State.Available)?.update
             ?: pending.takeIf { _state.value is State.NeedsPermission } ?: return
         pending = update
@@ -91,8 +103,11 @@ class WearUpdater(private val context: Context) {
             )
             return
         }
+        // If the app is killed before the update is in, the next start checks again and offers it at once.
+        prefs.edit().remove(KEY_LAST_CHECK).apply()
+        _state.value = State.Downloading(0)
         try {
-            val apk = withContext(Dispatchers.IO) { download(update.downloadUrl) }
+            val apk = withContext(Dispatchers.IO) { download(update) }
             _state.value = State.Installing
             withContext(Dispatchers.IO) { commit(apk) }
         } catch (e: CancellationException) {
@@ -109,8 +124,34 @@ class WearUpdater(private val context: Context) {
     }
 
     private var pending: AvailableUpdate? = null
+    private var confirm: Intent? = null
+    private var confirmSession = -1
+
+    /** The system asks to confirm. Opening its screen is refused while the watch sleeps, so the state keeps a way back to it. */
+    internal fun confirmNeeded(sessionId: Int, intent: Intent) {
+        confirm = intent
+        confirmSession = sessionId
+        _state.value = State.NeedsConfirm
+        openConfirm()
+    }
+
+    private fun openConfirm() {
+        val intent = confirm
+        if (intent == null || context.packageManager.packageInstaller.getSessionInfo(confirmSession) == null) {
+            _state.value = pending?.let { State.Available(it) } ?: State.Idle
+            return
+        }
+        try {
+            // CLEAR_TASK: a confirmation still open for an older try would come to the front instead of this one.
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't open the install confirmation", e)
+        }
+    }
 
     internal fun installerResult(status: Int, message: String?) {
+        confirm = null
+        if (status != PackageInstaller.STATUS_FAILURE_ABORTED) updatesDir.deleteRecursively()
         _state.value = when (status) {
             PackageInstaller.STATUS_SUCCESS -> State.UpToDate
             PackageInstaller.STATUS_FAILURE_ABORTED -> pending?.let { State.Available(it) } ?: State.Idle
@@ -134,12 +175,17 @@ class WearUpdater(private val context: Context) {
         }
     }
 
-    private fun download(url: String): File {
-        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
-        val file = File(dir, "zentask.apk")
+    private val updatesDir get() = File(context.cacheDir, "updates")
+
+    private fun download(update: AvailableUpdate): File {
+        // Only a complete download gets this name: after a cancelled install the next try starts from it.
+        val file = File(updatesDir, "zentask-${update.version}.apk")
+        if (file.exists()) return file
+        updatesDir.deleteRecursively()
+        updatesDir.mkdirs()
+        val part = File(updatesDir, "zentask.part")
         // GitHub answers with a redirect to its download host; HttpURLConnection follows it (both https).
-        val c = URL(url).openConnection() as HttpURLConnection
+        val c = URL(update.downloadUrl).openConnection() as HttpURLConnection
         c.setRequestProperty("User-Agent", "ZenTask-Wear/$currentVersion")
         c.connectTimeout = 20_000
         c.readTimeout = 60_000
@@ -147,9 +193,8 @@ class WearUpdater(private val context: Context) {
             if (c.responseCode != 200) error("HTTP ${c.responseCode}")
             val total = c.contentLengthLong
             var done = 0L
-            _state.value = State.Downloading(0)
             c.inputStream.use { input ->
-                file.outputStream().use { out ->
+                part.outputStream().use { out ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
                         val n = input.read(buf)
@@ -160,17 +205,21 @@ class WearUpdater(private val context: Context) {
                     }
                 }
             }
+            if (total > 0 && done != total) error("Got $done of $total bytes")
         } finally {
             c.disconnect()
         }
+        check(part.renameTo(file)) { "Couldn't keep the download" }
         return file
     }
 
     private fun commit(apk: File) {
         val installer = context.packageManager.packageInstaller
+        // Sessions left behind by an install nobody confirmed.
+        installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
-            // Skips the confirmation when ZenTask itself installed the current copy (Android 12+ rule).
+            // No confirmation: an app may update itself silently (Android 12+, with UPDATE_PACKAGES_WITHOUT_USER_ACTION).
             setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         val id = installer.createSession(params)
@@ -191,6 +240,7 @@ class WearUpdater(private val context: Context) {
         private const val TAG = "ZenTaskWearUpdater"
         private const val RELEASE_PACKAGE = "com.vuhpquang.zentask"
         private const val KEY_LAST_CHECK = "lastCheck"
+        private const val KEY_KEEP_ON = "keepOn"
         private const val CHECK_EVERY = 6 * 60 * 60 * 1000L
     }
 }
@@ -199,13 +249,13 @@ class WearUpdater(private val context: Context) {
 class WearUpdateInstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val updater = (context.applicationContext as WearApplication).zen.updater
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             @Suppress("DEPRECATION")
             val confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) ?: return
-            context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            updater.confirmNeeded(intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1), confirm)
             return
         }
-        val zen = (context.applicationContext as WearApplication).zen
-        zen.updater.installerResult(status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+        updater.installerResult(status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
     }
 }

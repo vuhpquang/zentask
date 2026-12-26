@@ -76,8 +76,12 @@ $ADB -s <IP>:<cổng kết nối> install -r ~/Downloads/ZenTask-Wear-0.1.0.apk
 
 ## 7. Cập nhật
 
-- Khi có bản mới, màn Today hiện nút xanh lá **Update · X.Y.Z is ready** ngay dưới tiêu đề. Chạm → tải → đồng hồ hỏi
-  cài → đồng ý.
+- Khi có bản mới, màn Today hiện nút xanh lá **Update · X.Y.Z is ready** ngay dưới tiêu đề. Chạm → tải → tự cài, app đóng
+  lại → mở lại là bản mới. Nếu đồng hồ vẫn hỏi, nút đổi thành **Confirm · Tap to install**: chạm để mở màn xác nhận
+  (tắt màn hình giữa chừng cũng không mất, mở app chạm lại).
+- Đang **Downloading** thì chạm vào nút để giữ màn hình sáng (**Screen stays on**); chạm lần nữa để tắt. App nhớ lựa chọn này.
+- Bản **0.2.1 trở xuống** còn lỗi kẹt ở **Installing… · Confirm next** nếu màn hình tắt lúc đang tải: giữ màn hình sáng tới khi hiện màn
+  xác nhận. Đã kẹt thì tắt hẳn app (Cài đặt → Ứng dụng → ZenTask → Buộc dừng), mở lại, **Check for updates**.
 - **Lần đầu** đồng hồ sẽ mở màn "Cài ứng dụng không rõ nguồn gốc" cho ZenTask: bật lên, quay lại, chạm **Update** lần nữa.
 - App tự kiểm tra lúc mở (6 giờ một lần); cuối màn Today có **Check for updates** để kiểm tra ngay.
 
