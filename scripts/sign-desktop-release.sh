@@ -22,9 +22,19 @@ KEY="${ZENTASK_DESKTOP_KEY:-$HOME/.config/zentask-desktop-signing/release.pem}"
 [[ -x "$OPENSSL" ]] || die "Homebrew openssl (Ed25519) not found at $OPENSSL (set OPENSSL=)"
 [[ -f "$KEY" ]] || die "release key not found: $KEY"
 
-step "Checking the build run $RUN_ID"
-CONCLUSION="$(gh run view "$RUN_ID" -R "$REPO" --json conclusion,headBranch -q '.conclusion')"
-[[ "$CONCLUSION" == "success" ]] || die "run $RUN_ID is '$CONCLUSION', not success"
+step "Checking that run $RUN_ID is the build of $TAG"
+# Provenance: the run must be this repo's desktop workflow, started by hand on main, and built the commit the tag points
+# to on origin (the workflow checks out the tag by name, so the tag itself must still be where we tagged it).
+git fetch -q origin --tags
+TAG_COMMIT="$(git rev-parse -q --verify "refs/tags/$TAG^{commit}")" || die "tag $TAG is not here"
+REMOTE_COMMIT="$(git ls-remote origin "refs/tags/$TAG^{}" | awk '{print $1}')"
+[[ -n "$REMOTE_COMMIT" && "$REMOTE_COMMIT" == "$TAG_COMMIT" ]] || die "origin's $TAG is not the commit we tagged"
+RUN="$(gh api "repos/$REPO/actions/runs/$RUN_ID" -q '[.path, .event, .head_branch, .head_sha, .conclusion] | join(" ")')"
+read -r RUN_PATH RUN_EVENT RUN_BRANCH RUN_SHA RUN_CONCLUSION <<< "$RUN"
+[[ "$RUN_PATH" == ".github/workflows/desktop-build.yml" ]] || die "run $RUN_ID is not the desktop build workflow"
+[[ "$RUN_EVENT" == "workflow_dispatch" && "$RUN_BRANCH" == "main" ]] || die "run $RUN_ID was not started by hand on main"
+[[ "$RUN_SHA" == "$TAG_COMMIT" ]] || die "run $RUN_ID was built from $RUN_SHA, the tag is $TAG_COMMIT"
+[[ "$RUN_CONCLUSION" == "success" ]] || die "run $RUN_ID is '$RUN_CONCLUSION', not success"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT

@@ -66,7 +66,10 @@ echo "    https://github.com/$REPO/releases/tag/$TAG"
 step "Building the Windows and Linux files and attaching them to $TAG"
 gh workflow run desktop-build.yml -R "$REPO" -f release_tag="$TAG"
 sleep 10
-RUN_ID="$(gh run list -R "$REPO" --workflow desktop-build.yml --limit 1 --json databaseId -q '.[0].databaseId')"
+# The run of this commit, started by hand on main (not just the newest run of any branch).
+TAG_SHA="$(git rev-parse "$TAG^{commit}")"
+RUN_ID="$(gh run list -R "$REPO" --workflow desktop-build.yml --branch main --event workflow_dispatch --limit 10 \
+    --json databaseId,headSha -q ".[] | select(.headSha == \"$TAG_SHA\") | .databaseId" | head -n 1)"
 [[ -n "$RUN_ID" ]] || die "couldn't find the build run; sign SHA256SUMS by hand once it has attached it"
 gh run watch "$RUN_ID" -R "$REPO" --exit-status || die "the build run failed (gh run view $RUN_ID -R $REPO --log-failed)"
 
