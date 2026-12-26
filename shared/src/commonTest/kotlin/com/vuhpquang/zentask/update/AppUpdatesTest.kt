@@ -55,4 +55,26 @@ class AppUpdatesTest {
         assertNull(AppUpdates.parseTagged(releases, AppUpdates.WEAR_TAG_PREFIX, Platform.WEAR, "0.2.0"))
         assertEquals("ZenTask-Wear-0.1.0.apk", AppUpdates.assetName(Platform.WEAR, "0.1.0"))
     }
+
+    private val desktopReleases = """
+        [
+          {"tag_name":"v0.22.0","body":"Mac","draft":false,"prerelease":false,"assets":[{"name":"ZenTask-0.22.0.zip","browser_download_url":"https://example.com/mac.zip"}]},
+          {"tag_name":"desktop-v0.2.0","body":"Desktop 0.2.0","draft":false,"prerelease":false,"assets":[
+            {"name":"ZenTask-0.2.0-windows.msi","browser_download_url":"https://example.com/d2.msi"},
+            {"name":"ZenTask-0.2.0-linux.deb","browser_download_url":"https://example.com/d2.deb"}]},
+          {"tag_name":"desktop-v0.1.0","body":"Desktop 0.1.0","draft":false,"prerelease":false,"assets":[
+            {"name":"ZenTask-0.1.0-windows.msi","browser_download_url":"https://example.com/d1.msi"},
+            {"name":"ZenTask-0.1.0-linux.deb","browser_download_url":"https://example.com/d1.deb"}]}
+        ]
+    """.trimIndent()
+
+    @Test fun desktopReadsItsOwnTagsPerOs() {
+        val win = AppUpdates.parseTagged(desktopReleases, AppUpdates.DESKTOP_TAG_PREFIX, Platform.WINDOWS, "0.1.0")!!
+        assertEquals("0.2.0", win.version)
+        assertEquals("https://example.com/d2.msi", win.downloadUrl)
+        val linux = AppUpdates.parseTagged(desktopReleases, AppUpdates.DESKTOP_TAG_PREFIX, Platform.LINUX, "0.1.0")!!
+        assertEquals("https://example.com/d2.deb", linux.downloadUrl)
+        assertNull(AppUpdates.parseTagged(desktopReleases, AppUpdates.DESKTOP_TAG_PREFIX, Platform.LINUX, "0.2.0"))
+        assertEquals("ZenTask-0.2.0-linux.deb", AppUpdates.assetName(Platform.LINUX, "0.2.0"))
+    }
 }

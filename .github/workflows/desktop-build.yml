@@ -1,19 +1,42 @@
 name: Desktop build (Windows, Linux)
 
-# Builds the ZenTask Windows and Linux bundles on demand. It publishes nothing: no GitHub release, no in-app update.
-# Run it by hand from the Actions tab; the bundles stay as run artifacts for 14 days.
+# Builds the ZenTask Windows (.msi) and Linux (.deb) app. Run by hand from the Actions tab, or by scripts/release-desktop.sh.
+#   - release_tag empty: builds main, uploads run artifacts only (kept 14 days).
+#   - release_tag = desktop-vX.Y.Z: builds that tag and attaches the files and SHA256SUMS to its GitHub release.
+#     The names carry the version, as the in-app updater expects (AppUpdates.assetName).
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Desktop tag to build and attach to its release (e.g. desktop-v0.1.0). Empty = artifacts only."
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
+  check-input:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Validate release_tag
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [ -n "$RELEASE_TAG" ] && ! [[ "$RELEASE_TAG" =~ ^desktop-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "release_tag must look like desktop-v1.2.3, got: $RELEASE_TAG" >&2
+            exit 1
+          fi
+
   test:
+    needs: check-input
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -29,22 +52,65 @@ jobs:
         include:
           - os: windows-latest
             task: :desktop:packageMsi
-            glob: apps/desktop/build/compose/binaries/main/msi/*.msi
+            ext: msi
+            asset: windows
           - os: ubuntu-24.04
             task: :desktop:packageDeb
-            glob: apps/desktop/build/compose/binaries/main/deb/*.deb
+            ext: deb
+            asset: linux
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build bundle
-        run: ./gradlew ${{ matrix.task }} --no-daemon
+      - name: Build the bundle
+        shell: bash
+        env:
+          TASK: ${{ matrix.task }}
+        run: ./gradlew "$TASK" --no-daemon
+      - name: Name the file for the release (version from apps/desktop/VERSION)
+        shell: bash
+        env:
+          EXT: ${{ matrix.ext }}
+          ASSET: ${{ matrix.asset }}
+        run: |
+          VERSION="$(tr -d '[:space:]' < apps/desktop/VERSION)"
+          mkdir -p release-files
+          src="$(find apps/desktop/build/compose/binaries/main -type f -name "*.$EXT" | head -n 1)"
+          [ -n "$src" ] || { echo "no .$EXT bundle found" >&2; exit 1; }
+          cp "$src" "release-files/ZenTask-${VERSION}-${ASSET}.${EXT}"
+          ls -la release-files
       - uses: actions/upload-artifact@v4
         with:
-          name: zentask-desktop-${{ runner.os }}
+          name: zentask-desktop-${{ matrix.asset }}
+          path: release-files/*
           if-no-files-found: error
-          path: ${{ matrix.glob }}
+
+  attach:
+    # Only for a release: downloads the two bundles, writes SHA256SUMS and attaches them. No checkout, no build.
+    if: inputs.release_tag != ''
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: zentask-desktop-*
+          path: release-files
+          merge-multiple: true
+      - name: Checksums
+        working-directory: release-files
+        run: sha256sum ZenTask-* > SHA256SUMS && cat SHA256SUMS
+      - name: Attach to the release
+        working-directory: release-files
+        run: gh release upload "$RELEASE_TAG" ZenTask-* SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"

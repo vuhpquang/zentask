@@ -1,6 +1,11 @@
 package com.vuhpquang.zentask.desktop
 
+import androidx.compose.ui.draw.clip
+
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,69 +14,113 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.vuhpquang.zentask.ZenTaskCore
-import com.vuhpquang.zentask.lists.ViewOptions
 import com.vuhpquang.zentask.sync.SyncStatus
 import com.vuhpquang.zentask.tasks.SmartList
 import com.vuhpquang.zentask.tasks.TaskFilter
-import com.vuhpquang.zentask.tasks.TaskIndex
-import com.vuhpquang.zentask.tasks.TaskRow
+import com.vuhpquang.zentask.desktop.ui.Area
+import com.vuhpquang.zentask.desktop.ui.CardBox
+import com.vuhpquang.zentask.desktop.ui.CardCaption
+import com.vuhpquang.zentask.desktop.ui.Rail
+import com.vuhpquang.zentask.desktop.ui.TodayArea
+import com.vuhpquang.zentask.desktop.ui.TodayData
+import com.vuhpquang.zentask.desktop.ui.TodayArea
+import com.vuhpquang.zentask.desktop.ui.Zen
+import com.vuhpquang.zentask.desktop.ui.ZenTheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import java.io.File
 import java.net.InetAddress
 import java.util.prefs.Preferences
 
-fun main() = application {
+fun main() {
+    if (Snapshot.dir != null && Preview.enabled) {
+        val state = DesktopState.open()
+        val data = todayData(state)
+        Snapshot.render("today", dark = false) { ShellPreview(state.core, data) }
+        Snapshot.render("today", dark = true) { ShellPreview(state.core, data) }
+        state.core.stopSync()
+        return
+    }
+    desktopApp()
+}
+
+@Composable
+private fun ShellPreview(core: com.vuhpquang.zentask.ZenTaskCore, data: TodayData) {
+    Row(Modifier.fillMaxSize().background(Zen.colors.window)) {
+        Rail(selected = Area.Today, onSelect = {}, signedIn = true, syncWarning = false, syncing = false, onSync = {}, onSettings = {})
+        Box(Modifier.weight(1f).fillMaxSize()) {
+            TodayArea(core, data, onAdd = {}, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+private fun todayData(state: DesktopState): TodayData {
+    val index = kotlinx.coroutines.runBlocking { state.core.loadIndex() }
+    return TodayData(index, state.core.todayBoard(index), state.core.progress(index))
+}
+
+private fun desktopApp() = application {
     val state = remember { DesktopState.open() }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { state.updater.start(scope) }
     Window(
         onCloseRequest = {
             state.core.stopSync()
             exitApplication()
         },
         title = "ZenTask",
-        state = rememberWindowState(width = 960.dp, height = 680.dp),
+        state = rememberWindowState(width = 1280.dp, height = 800.dp),
     ) {
-        MaterialTheme {
-            Surface(Modifier.fillMaxSize()) {
-                if (state.signedIn) TodayScreen(state) else LoginScreen(state)
-            }
+        ZenTheme {
+            App(state, onQuit = {
+                state.core.stopSync()
+                exitApplication()
+            })
         }
     }
 }
 
-/** The app's one core and its device token. The token lives in the user's preferences (never in the database). */
-class DesktopState(val core: ZenTaskCore, private val prefs: Preferences) {
-    var signedIn by mutableStateOf(false)
+/** The app's one core, its device token and its updater. The token lives in the user's preferences, never the database. */
+class DesktopState(
+    val core: ZenTaskCore,
+    private val prefs: Preferences,
+    val updater: DesktopUpdater,
+    previewSignedIn: Boolean = false,
+) {
+    var signedIn by mutableStateOf(previewSignedIn)
         private set
 
     init {
-        prefs.get(TOKEN_KEY, null)?.let { token ->
+        if (!previewSignedIn) prefs.get(TOKEN_KEY, null)?.let { token ->
             core.token = token
             signedIn = true
             core.startSync()
@@ -102,10 +151,20 @@ class DesktopState(val core: ZenTaskCore, private val prefs: Preferences) {
         private const val TOKEN_KEY = "server.token"
 
         fun open(): DesktopState {
-            val dir = dataDir(System.getProperty("os.name"), System.getProperty("user.home"), System.getenv())
+            val dir = System.getenv("ZENTASK_DESKTOP_DATA_DIR")?.takeIf { it.isNotBlank() }?.let(::File)
+                ?: dataDir(System.getProperty("os.name"), System.getProperty("user.home"), System.getenv())
             dir.mkdirs()
+            if (Preview.enabled) {
+                val tmp = File(System.getProperty("java.io.tmpdir"), "zentask-preview").apply { mkdirs() }
+                File(tmp, "preview.db").delete()
+                val core = ZenTaskCore(dbPath = File(tmp, "preview.db").absolutePath)
+                Preview.seed(core)
+                return DesktopState(core, Preferences.userRoot().node("zentask-preview"), DesktopUpdater(null, DesktopBuild.VERSION, tmp, Preferences.userRoot().node("zentask-preview")), previewSignedIn = true)
+            }
             val core = ZenTaskCore(dbPath = File(dir, "zentask.db").absolutePath)
-            return DesktopState(core, Preferences.userRoot().node("com/vuhpquang/zentask"))
+            val prefs = Preferences.userRoot().node("com/vuhpquang/zentask")
+            val updater = DesktopUpdater(desktopPlatform(System.getProperty("os.name")), DesktopBuild.VERSION, dir, prefs)
+            return DesktopState(core, prefs, updater)
         }
 
         private fun deviceName(): String = try {
@@ -117,108 +176,219 @@ class DesktopState(val core: ZenTaskCore, private val prefs: Preferences) {
 }
 
 @Composable
+private fun App(state: DesktopState, onQuit: () -> Unit) {
+    if (!state.signedIn) {
+        LoginScreen(state)
+        return
+    }
+    val core = state.core
+    val scope = rememberCoroutineScope()
+    var area by remember { mutableStateOf(Area.Today) }
+    var data by remember { mutableStateOf<TodayData?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(false) }
+    val sync by core.syncStatus.collectAsState()
+
+    // Reload after every local or synced change (the core emits on each write).
+    LaunchedEffect(Unit) {
+        core.recordChanges.onStart { emit(Unit) }.collect {
+            val index = core.loadIndex()
+            data = TodayData(index, core.todayBoard(index), core.progress(index))
+        }
+    }
+
+    Row(Modifier.fillMaxSize().background(Zen.colors.window)) {
+        Rail(
+            selected = area,
+            onSelect = { area = it },
+            signedIn = state.signedIn,
+            syncWarning = sync is SyncStatus.Failed,
+            syncing = sync is SyncStatus.Syncing,
+            onSync = { core.requestSync() },
+            onSettings = { settings = true },
+        )
+        Box(Modifier.weight(1f).fillMaxSize()) {
+            val d = data
+            when {
+                area != Area.Today -> ComingSoon(area.title)
+                d == null -> Box(Modifier.fillMaxSize())
+                else -> TodayArea(core, d, onAdd = { adding = true }, modifier = Modifier.fillMaxSize())
+            }
+        }
+    }
+
+    if (adding) {
+        QuickAddDialog(
+            onDismiss = { adding = false },
+            onAdd = { text ->
+                val index = data?.index
+                if (index != null) core.quickAdd(text, TaskFilter.Smart(SmartList.TODAY), index.projects, emptySet())
+                adding = false
+            },
+        )
+    }
+    if (settings) {
+        SettingsDialog(state, sync, onDismiss = { settings = false }, onQuit = onQuit)
+    }
+}
+
+@Composable
 private fun LoginScreen(state: DesktopState) {
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("ZenTask", style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(8.dp))
-        Text("Sign in with your server password", style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(24.dp))
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it; error = null },
-            label = { Text("Password") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.width(320.dp),
-        )
-        error?.let {
-            Spacer(Modifier.height(8.dp))
-            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+    Column(
+        Modifier.fillMaxSize().background(Zen.colors.window).padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            Modifier.width(360.dp).clipCard().background(Zen.colors.card).padding(28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("ZenTask", color = Zen.colors.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Sign in with your server password", color = Zen.colors.secondary, fontSize = 12.sp)
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it; error = null },
+                label = { Text("Password") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            error?.let { Text(it, color = Zen.colors.high, fontSize = 12.sp) }
+            Button(
+                enabled = password.isNotBlank() && !busy,
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        error = state.signIn(password)
+                        busy = false
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Zen.colors.accent, contentColor = Zen.colors.onAccent),
+            ) { Text(if (busy) "Signing in…" else "Sign in") }
         }
-        Spacer(Modifier.height(16.dp))
-        Button(
-            enabled = password.isNotBlank() && !busy,
-            onClick = {
-                busy = true
-                scope.launch {
-                    error = state.signIn(password)
-                    busy = false
-                }
-            },
-        ) { Text(if (busy) "Signing in…" else "Sign in") }
     }
 }
 
 @Composable
-private fun TodayScreen(state: DesktopState) {
-    val core = state.core
-    val scope = rememberCoroutineScope()
-    var index by remember { mutableStateOf<TaskIndex?>(null) }
-    var draft by remember { mutableStateOf("") }
-    val sync by core.syncStatus.collectAsState()
-    val filter = TaskFilter.Smart(SmartList.TODAY)
-
-    // Reload on every local or synced change (the core emits after each write).
-    LaunchedEffect(Unit) {
-        core.recordChanges.collect { index = core.loadIndex() }
+private fun ComingSoon(title: String) {
+    Column(Modifier.fillMaxSize().background(Zen.colors.window).padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, color = Zen.colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Text("Not in the Windows and Linux app yet. Use the Mac app for it.", color = Zen.colors.secondary, fontSize = 12.sp)
     }
-    LaunchedEffect(Unit) { index = core.loadIndex() }
+}
 
-    val rows: List<TaskRow> = index?.let { idx -> core.sections(idx, filter, ViewOptions()).flatMap { it.rows } }.orEmpty()
-
-    Column(Modifier.fillMaxSize().padding(24.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Today", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-            Text(syncLabel(sync), style = MaterialTheme.typography.bodySmall)
-            Spacer(Modifier.width(12.dp))
-            OutlinedButton(onClick = { core.requestSync() }) { Text("Sync now") }
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { state.signOut() }) { Text("Sign out") }
-        }
-        Spacer(Modifier.height(16.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+@Composable
+private fun QuickAddDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.width(520.dp).clipCard().background(Zen.colors.card).padding(Zen.Space.l),
+            verticalArrangement = Arrangement.spacedBy(Zen.Space.m),
+        ) {
+            Text("New task", color = Zen.colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                placeholder = { Text("Add a task for today") },
+                value = text,
+                onValueChange = { text = it },
+                placeholder = { Text("Task for today. Try “tomorrow 9am #tag !high”") },
                 singleLine = true,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.width(8.dp))
-            Button(
-                enabled = draft.isNotBlank(),
-                onClick = {
-                    val idx = index ?: return@Button
-                    core.quickAdd(draft, filter, idx.projects, emptySet())
-                    draft = ""
-                },
-            ) { Text("Add") }
-        }
-        Spacer(Modifier.height(16.dp))
-        if (rows.isEmpty()) {
-            Text("Nothing planned for today.", style = MaterialTheme.typography.bodyMedium)
-        } else {
-            LazyColumn(Modifier.fillMaxSize()) {
-                items(rows, key = { it.task.id }) { row ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = false, onCheckedChange = { core.actions.complete(row.task.id) })
-                        Text(row.task.title, modifier = Modifier.weight(1f))
-                        Text(row.projectName, style = MaterialTheme.typography.bodySmall)
-                    }
-                    HorizontalDivider()
-                }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+                Spacer(Modifier.width(Zen.Space.s))
+                Button(
+                    enabled = text.isNotBlank(),
+                    onClick = { onAdd(text) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Zen.colors.accent, contentColor = Zen.colors.onAccent),
+                ) { Text("Add") }
             }
         }
     }
 }
 
-private fun syncLabel(status: SyncStatus): String = when (status) {
+@Composable
+private fun SettingsDialog(state: DesktopState, sync: SyncStatus, onDismiss: () -> Unit, onQuit: () -> Unit) {
+    val updater = state.updater
+    val update by updater.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    var autoCheck by remember { mutableStateOf(updater.autoCheck) }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.width(480.dp).clipCard().background(Zen.colors.window).padding(Zen.Space.l),
+            verticalArrangement = Arrangement.spacedBy(Zen.Space.m),
+        ) {
+            Text("Settings", color = Zen.colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            CardCaption("Sync")
+            CardBox {
+                Row(Modifier.fillMaxWidth().padding(horizontal = Zen.Card.rowPadding, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(syncText(sync), color = Zen.colors.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = { state.core.requestSync() }) { Text("Sync now") }
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = Zen.Card.rowPadding, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sign out of this device", color = Zen.colors.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = { state.signOut(); onDismiss() }) { Text("Sign out") }
+                }
+            }
+            CardCaption("Updates")
+            CardBox {
+                Column(Modifier.fillMaxWidth().padding(horizontal = Zen.Card.rowPadding, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(updateText(update), color = Zen.colors.text, fontSize = 13.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        when (val s = update) {
+                            is UpdateState.Available -> Button(
+                                onClick = { scope.launch { updater.install() } },
+                                colors = ButtonDefaults.buttonColors(containerColor = Zen.colors.accent, contentColor = Zen.colors.onAccent),
+                            ) { Text("Install update") }
+                            is UpdateState.Failed -> OutlinedButton(onClick = { scope.launch { updater.checkForUpdate() } }) { Text("Try again") }
+                            UpdateState.Checking, is UpdateState.Downloading, is UpdateState.HandedToInstaller -> Unit
+                            else -> OutlinedButton(onClick = { scope.launch { updater.checkForUpdate() } }) { Text("Check for updates") }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Checkbox(
+                            checked = autoCheck,
+                            onCheckedChange = { autoCheck = it; updater.autoCheck = it },
+                            colors = CheckboxDefaults.colors(checkedColor = Zen.colors.accent),
+                        )
+                        Text("Check automatically", color = Zen.colors.secondary, fontSize = 12.sp)
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("ZenTask ${DesktopBuild.VERSION}", color = Zen.colors.secondary, fontSize = 11.sp)
+                TextButton(onClick = onDismiss) { Text("Done") }
+            }
+        }
+    }
+    // The installer is running: ZenTask closes so it can replace the files.
+    LaunchedEffect(update) {
+        if (update is UpdateState.HandedToInstaller) {
+            kotlinx.coroutines.delay(1500)
+            onQuit()
+        }
+    }
+}
+
+private fun syncText(s: SyncStatus): String = when (s) {
     SyncStatus.Idle -> "Not synced yet"
     SyncStatus.Syncing -> "Syncing…"
     is SyncStatus.Synced -> "Synced"
-    is SyncStatus.Failed -> "Sync failed: ${status.message}"
+    is SyncStatus.Failed -> "Sync failed: ${s.message}"
 }
+
+private fun updateText(s: UpdateState): String = when (s) {
+    UpdateState.Idle, UpdateState.UpToDate -> "ZenTask is up to date."
+    UpdateState.Checking -> "Checking for updates…"
+    is UpdateState.Available -> "Version ${s.update.version} is ready to install."
+    is UpdateState.Downloading -> "Downloading ${s.version}…"
+    is UpdateState.HandedToInstaller -> "The installer is open. ZenTask will close."
+    is UpdateState.Installed -> "${s.version} installed. Restart ZenTask to use it."
+    is UpdateState.Failed -> s.message
+}
+
+private fun Modifier.clipCard(): Modifier = this.clip(RoundedCornerShape(Zen.Card.radius))

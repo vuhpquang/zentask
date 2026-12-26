@@ -24,13 +24,22 @@ object AppUpdates {
      */
     const val WEAR_TAG_PREFIX = "wear-v"
 
-    enum class Platform { MAC, ANDROID, WINDOWS, WEAR }
+    /**
+     * The Windows and Linux desktop app has its own version line too (`desktop-vX.Y.Z` tags, never Latest), like the watch.
+     */
+    const val DESKTOP_TAG_PREFIX = "desktop-v"
+
+    /** Checksums of the desktop release files (`sha256sum` format), attached next to them. */
+    const val DESKTOP_CHECKSUMS_FILE = "SHA256SUMS"
+
+    enum class Platform { MAC, ANDROID, WINDOWS, LINUX, WEAR }
 
     /** The release asset name for [platform] at [version]. */
     fun assetName(platform: Platform, version: String): String = when (platform) {
         Platform.MAC -> "ZenTask-$version.zip"
         Platform.ANDROID -> "ZenTask-$version-android.apk"
         Platform.WINDOWS -> "ZenTask-$version-windows.msi"
+        Platform.LINUX -> "ZenTask-$version-linux.deb"
         Platform.WEAR -> "ZenTask-Wear-$version.apk"
     }
 
