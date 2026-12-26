@@ -464,3 +464,15 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
 
 `INSTALL=1 scripts/release.sh X.Y.Z notes.md` from a clean `main`. Then bump the hub pointer:
 `cd ../.. && git add -f projects/zentask && git commit -m "chore: bump zentask submodule (ZenTask X.Y.Z)"`.
+
+### Windows and Linux app (apps/desktop, its own version line)
+
+- `scripts/release-desktop.sh X.Y.Z notes.md`: tests, commit + tag `desktop-vX.Y.Z`, GitHub release (never Latest), then
+  the "Desktop build (Windows, Linux)" workflow builds `ZenTask-X.Y.Z-windows.msi` and `-linux.deb` and attaches them with
+  `SHA256SUMS`. The script then waits for the run and calls `scripts/sign-desktop-release.sh <tag> <run-id>`.
+- The checksums are signed on the Mac with the Ed25519 release key (`~/.config/zentask-desktop-signing/release.pem`,
+  never committed, never printed, never in CI). The app checks that signature against `DESKTOP_PUBLIC_KEY_B64`
+  (`Updater.kt`) before it trusts any checksum. Losing the key means shipping a new public key in a release.
+- Installers are not code-signed yet (Windows SmartScreen warns). Linux installs run `pkexec` on a copy the root step checks.
+- Dev runs: `ZENTASK_DESKTOP_PREVIEW=1` (throwaway data, no sign-in) and `ZENTASK_DESKTOP_SNAPSHOT=<dir>` (offscreen PNGs,
+  light and dark). `ZENTASK_DESKTOP_DATA_DIR` moves the database. Never run the desktop app against the owner's real data.
