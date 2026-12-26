@@ -133,7 +133,7 @@ fun TodayScreen(app: ZenApp, openTask: (String) -> Unit, openSearch: () -> Unit,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            item(key = "header") { Header(board, openSearch) { planning = true } }
+            item(key = "header") { Header(app, board, openSearch) { planning = true } }
             progress?.let { p -> item(key = "progress") { Column { ProgressStrip(p, openProgress); Spacer(Modifier.size(8.dp)) } } }
             if (!planDismissed && planCount > 0) item(key = "plan") {
                 CardBox(Modifier.padding(bottom = 8.dp)) {
@@ -187,7 +187,7 @@ fun TodayScreen(app: ZenApp, openTask: (String) -> Unit, openSearch: () -> Unit,
 }
 
 @Composable
-private fun Header(board: TodayBoard?, openSearch: () -> Unit, plan: () -> Unit) {
+private fun Header(app: ZenApp, board: TodayBoard?, openSearch: () -> Unit, plan: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
             Text("Today", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -202,6 +202,7 @@ private fun Header(board: TodayBoard?, openSearch: () -> Unit, plan: () -> Unit)
             Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = Zen.secondary)
         }
         IconButton(onClick = plan) { Icon(Icons.Filled.WbTwilight, "Plan my day") }
+        SyncButton(app)
         IconButton(onClick = openSearch) { Icon(Icons.Filled.Search, "Search") }
     }
 }

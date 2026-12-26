@@ -86,7 +86,7 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
 
 ## 5. Components
 
-- `AppRail` + `MainWindow` — the rail and area switch (⌘1–7, ⌘K search over any area); last area in `main.area`.
+- `AppRail` + `MainWindow` — the rail and area switch (⌘1–7, ⌘K / ⌘P search over any area, ⌘S sync; both also as icons above the tools); last area in `main.area`.
 - `CardCaption`, `CardBox`, `AddButton`, `IconButton`, `AreaHeader` (`DesignSystem/Cards.swift`) — the revamp's
   building blocks; Android `Caption`, `CardBox`, `CardRow`, `HabitRing`, `AddFab`, `Swatch`, `DetailRow` (`ui/Components.kt`).
 - Today: `Today/TodayView.swift` (Mac) and `ui/TodayScreen.kt` (Android) over the shared `TodayBoard`. Mac wide windows

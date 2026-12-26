@@ -170,7 +170,7 @@ private fun ZenTaskRoot(zen: ZenApp) {
         page == "settings" -> { SettingsScreen(zen) { page = null }; return }
         page == "places" -> { com.vuhpquang.zentask.android.ui.PlacesScreen(zen) { page = null }; return }
         page == "stats" -> { com.vuhpquang.zentask.android.ui.StatsScreen(zen) { page = null }; return }
-        page == "search" -> { SearchScreen(zen, open = { page = "task:$it" }) { page = null }; return }
+        page == "search" -> { SearchScreen(zen, open = { page = "task:$it" }, openSettings = { page = "settings" }) { page = null }; return }
         page?.startsWith("task:") == true -> { TaskDetailScreen(zen, page!!.removePrefix("task:")) { page = null }; return }
         page == "tool:Countdown" -> { CountdownScreen(zen) { page = null }; return }
         page == "tool:Focus" -> { FocusScreen(zen) { page = null }; return }
@@ -194,8 +194,8 @@ private fun ZenTaskRoot(zen: ZenApp) {
             androidx.compose.animation.Crossfade(area, animationSpec = androidx.compose.animation.core.tween(180), label = "area") { shown ->
                 when (shown) {
                     Area.Today -> TodayScreen(zen, openTask = { page = "task:$it" }, openSearch = { page = "search" }, openProgress = { page = "progress" })
-                    Area.Calendar -> CalendarScreen(zen)
-                    Area.Habits -> HabitsScreen(zen)
+                    Area.Calendar -> CalendarScreen(zen, openSearch = { page = "search" })
+                    Area.Habits -> HabitsScreen(zen, openSearch = { page = "search" })
                     Area.Lists -> TasksScreen(zen, openSettings = { page = "settings" }, openSearch = { page = "search" }, openStats = { page = "stats" },
                         openTool = { page = "tool:${it.name}" })
                 }

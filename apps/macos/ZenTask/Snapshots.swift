@@ -75,7 +75,7 @@ enum Snapshots {
                 both(AnyView(DueEditor(task: dated)).environment(tasks), size: CGSize(width: Theme.Detail.datePopoverWidth, height: 560), name: "date-popover", dir: dir)
             }
             both(AnyView(HotkeySettings().frame(width: Theme.Size.settingsWidth)), size: CGSize(width: 540, height: 560), name: "settings-hotkeys", dir: dir)
-            both(AnyView(SearchOverlay(open: { _, _ in }, close: {})).environment(tasks), size: CGSize(width: 600, height: 340), name: "search", dir: dir)
+            both(AnyView(SearchOverlay(open: { _, _ in }, openArea: { _ in }, close: {})).environment(tasks), size: CGSize(width: 600, height: 340), name: "search", dir: dir)
             both(AnyView(AppearanceSettings().frame(width: Theme.Size.settingsWidth)), size: CGSize(width: 540, height: 1000), name: "settings-appearance", dir: dir)
             both(AnyView(GeneralSettings().frame(width: Theme.Size.settingsWidth)).environment(CalendarModel(core: model.core)), size: CGSize(width: 540, height: 760), name: "settings-general", dir: dir)
             // The whole Settings window (app-shell's SettingsShell with ZenTask's style), incl. the shared panes.

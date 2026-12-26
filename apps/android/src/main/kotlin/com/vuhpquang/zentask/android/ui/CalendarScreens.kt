@@ -92,6 +92,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.vuhpquang.zentask.tasks.Durations
 import com.vuhpquang.zentask.tasks.MinuteSpan
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sync
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -136,7 +139,7 @@ private fun openEntry(app: ZenApp, e: CalendarEntry, showEvent: (CalendarEntry) 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CalendarScreen(app: ZenApp) {
+fun CalendarScreen(app: ZenApp, openSearch: () -> Unit) {
     val revision by app.revision.collectAsState()
     var modeName by rememberSaveable { mutableStateOf(app.view.calendarMode) }
     val mode = CalMode.entries.firstOrNull { it.name == modeName } ?: CalMode.WEEK
@@ -217,7 +220,17 @@ fun CalendarScreen(app: ZenApp) {
                         for (m in CalMode.entries) DropdownMenuItem(text = { Text(m.title) }, onClick = { modeName = m.name; app.view.calendarMode = m.name; modeMenu = false })
                     }
                 }
-                IconButton(onClick = { showOptions = true }) { Icon(Icons.Filled.Tune, "View options") }
+                // The bar is full: search, sync and view options share the "…" menu here.
+                Box {
+                    var more by remember { mutableStateOf(false) }
+                    val sync = rememberSync(app)
+                    IconButton(onClick = { more = true }) { Icon(Icons.Filled.MoreVert, "Search, sync, view options") }
+                    DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                        DropdownMenuItem(text = { Text("Search") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, onClick = { more = false; openSearch() })
+                        DropdownMenuItem(text = { Text("Sync now") }, leadingIcon = { Icon(Icons.Filled.Sync, null) }, onClick = { more = false; sync() })
+                        DropdownMenuItem(text = { Text("View options") }, leadingIcon = { Icon(Icons.Filled.Tune, null) }, onClick = { more = false; showOptions = true })
+                    }
+                }
             },
         )
     }) { padding ->

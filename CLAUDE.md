@@ -95,7 +95,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   on wide windows `Today/TodayTimeline.swift` sits between them: today's hours, blocks, now line; Any time / Overdue / Suggestions rows
   dropped on it get that time, 15-min steps; "Suggest times" shows ghost blocks there, or as lines in Schedule without it),
   Calendar ⌘2, Habits ⌘3, Lists ⌘4, tools Countdown ⌘5 / Focus ⌘6 / Matrix ⌘7 (hidden via `features.<tab>`, Settings → Look),
-  ⌘K search; last area = UserDefaults `main.area`.
+  above the tools: Search (⌘K or ⌘P) and Sync (⌘S; turns while syncing, red when it failed or signed out → Settings); last area = UserDefaults `main.area`.
   Lists area = `Tasks/TasksView` (sidebar | list | detail) driven by `TasksModel`, which reloads the
   `TaskIndex` off the main thread on `core.recordChanges` (80 ms debounce). `Services/Reminders` schedules
   local notifications from `core.plannedReminders`. The window is `MainWindow` = `AppRail` (always-visible
@@ -108,8 +108,8 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   with seven day dots | detail with stat tiles and month map; cards = UserDefaults `habits.cards`) + `HabitEditor` (a new habit
   starts with UserDefaults `habits.defaultReminder`, Settings → Habits). `Countdowns/` (rail ⌘5): `CountdownsModel` + `CountdownsView` (card grid, editor).
   Countdowns with "show in calendar" appear as all-day entries. `Matrix/` (rail ⌘7): Eisenhower quadrants from `TaskIndex.matrix`,
-  drag between quadrants sets priority. `Search/SearchOverlay` (⌘K, header search icons): tasks/notes, lists, smart lists,
-  tags, accent-insensitive. `Calendar/CalendarChrome.swift`: left column (mini month with lunar dates, the day's habits via `core.habitRowsOn`, "Not
+  drag between quadrants sets priority. `Search/SearchOverlay` (⌘K / ⌘P, rail and header search icons): areas and Settings by name, tasks/notes, lists, smart lists,
+  tags, accent-insensitive. Android `SearchScreen` finds the same; `SyncButton` + search sit in the Today, Habits and Lists headers, in the Calendar's "…". `Calendar/CalendarChrome.swift`: left column (mini month with lunar dates, the day's habits via `core.habitRowsOn`, "Not
   scheduled" = Today's any-time + overdue tasks as draggable cards; UserDefaults `calendar.showLeftColumn`), the filters popover
   (`CalendarSideBar(filtersOnly:)`), View options sheet, "+" new task. `Tasks/TaskComposer` = the new-task card (calendar "+", a range dragged on
   empty calendar space, global Quick Add): title, notes, When / Length / List / Priority tiles, `~` list, `!` priority, `#` tag pickers, quick-add dates, "…" = tags, templates, open full task. Calendar day

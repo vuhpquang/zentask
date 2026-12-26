@@ -102,6 +102,17 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Switch
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SyncProblem
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloat
+import kotlinx.coroutines.flow.first
+import androidx.compose.material.icons.filled.Search
 import java.time.Instant
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.border
@@ -117,7 +128,7 @@ private fun hm(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalTime().f
 // MARK: Habits
 
 @Composable
-fun HabitsScreen(app: ZenApp) {
+fun HabitsScreen(app: ZenApp, openSearch: () -> Unit) {
     val revision by app.revision.collectAsState()
     var showArchived by remember { mutableStateOf(false) }
     val all = loaded(revision) { app.core.habitRows() } ?: emptyList()
@@ -146,6 +157,8 @@ fun HabitsScreen(app: ZenApp) {
                     if (showArchived || all.any { it.archived }) {
                         TextButton(onClick = { showArchived = !showArchived }) { Text(if (showArchived) "Active" else "Archived") }
                     }
+                    SyncButton(app)
+                    IconButton(onClick = openSearch) { Icon(Icons.Filled.Search, "Search") }
                 }
             }
             if (rows.isEmpty()) item { Text(if (showArchived) "No archived habits" else "No habits yet. Tap + to add one; habits from TickTick and the Mac app show up here too.", color = Zen.secondary, modifier = Modifier.padding(vertical = 24.dp)) }
@@ -605,29 +618,110 @@ fun syncText(status: SyncStatus): String = when (status) {
 
 // MARK: Search
 
+/** One search result that isn't a task: a tab, a tool, a list, a smart list or a tag. */
+private class Place(val key: String, val title: String, val detail: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val tint: Color?, val go: () -> Unit)
+
+/** One field over tabs, lists, smart lists, tags and tasks (title and notes); accents and "đ" are ignored. */
 @Composable
-fun SearchScreen(app: ZenApp, open: (String) -> Unit, close: () -> Unit) {
+fun SearchScreen(app: ZenApp, open: (String) -> Unit, openSettings: () -> Unit, close: () -> Unit) {
     val index by app.index.collectAsState()
+    val hidden by app.hiddenTabs.collectAsState()
     var query by remember { mutableStateOf("") }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     androidx.activity.compose.BackHandler(onBack = close)
     val fold = { s: String -> java.text.Normalizer.normalize(s.replace("đ", "d").replace("Đ", "d"), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase() }
     val q = fold(query.trim())
     val hits = remember(index, q) {
         if (q.isEmpty()) emptyList() else index?.allTasks.orEmpty().filter { it.trashedAt == null && (fold(it.title).contains(q) || fold(it.content).contains(q)) }.take(80)
     }
+    val places = remember(index, q, hidden) {
+        if (q.isEmpty()) return@remember emptyList<Place>()
+        fun list(pick: ListPick) = { app.openList.value = pick.key }
+        buildList {
+            for (a in com.vuhpquang.zentask.android.Area.entries) if ((a.name !in hidden || a == com.vuhpquang.zentask.android.Area.Today) && fold(a.title).startsWith(q)) {
+                add(Place("a:${a.name}", a.title, "Go to", a.icon, null) { app.openArea.value = a.name; close() })
+            }
+            for (t in com.vuhpquang.zentask.android.Tool.entries) if (t.name !in hidden && fold(t.title).startsWith(q)) {
+                add(Place("o:${t.name}", t.title, "Go to", t.icon, null,
+                    if (t == com.vuhpquang.zentask.android.Tool.Matrix) list(ListPick.Matrix) else ({ app.openArea.value = "tool:${t.name}" })))
+            }
+            if ("settings".startsWith(q)) add(Place("a:settings", "Settings", "Go to", Icons.Outlined.Settings, null, openSettings))
+            for (p in liveLists(index)) if (fold(p.name).contains(q)) add(Place("p:${p.id}", p.name, "List", Icons.AutoMirrored.Filled.List, ZenColors.hex(p.color), list(ListPick.InProject(p.id))))
+            for (f in index?.filters.orEmpty()) if (!f.deleted && fold(f.name).contains(q)) add(Place("f:${f.id}", f.name, "Smart list", Icons.Filled.FilterList, null, list(ListPick.Custom(f.id))))
+            for (t in index?.tags.orEmpty()) if (!t.deleted && (fold(t.name).contains(q) || fold(t.label).contains(q))) {
+                add(Place("t:${t.name}", "#" + t.label.ifBlank { t.name }, "Tag", Icons.Filled.Tag, ZenColors.hex(t.color), list(ListPick.WithTag(t.name))))
+            }
+        }
+    }
     Scaffold(topBar = {
         TopAppBar(
-            title = { TextField(query, { query = it }, placeholder = { Text("Search tasks and notes") }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
+            title = {
+                TextField(query, { query = it }, placeholder = { Text("Search tasks, lists, tags and tabs") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus))
+            },
             navigationIcon = { IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
         )
     }) { padding ->
         LazyColumn(Modifier.padding(padding)) {
+            items(places, key = { it.key }) { p ->
+                Row(Modifier.fillMaxWidth().clickable(onClick = p.go).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(p.icon, null, tint = p.tint ?: MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Text(p.title, Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(p.detail, style = MaterialTheme.typography.labelMedium, color = Zen.secondary)
+                }
+            }
             items(hits, key = { it.id }) { t ->
                 Column(Modifier.fillMaxWidth().clickable { open(t.id) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Text(t.title, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(listName(index, t.projectId) + if (t.isDone) " · completed" else "", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(listName(index, t.projectId) + if (t.isDone) " · completed" else "", style = MaterialTheme.typography.labelMedium, color = Zen.secondary)
                 }
             }
+            if (q.isNotEmpty() && places.isEmpty() && hits.isEmpty()) item { Text("Nothing found", Modifier.padding(16.dp), color = Zen.secondary) }
+        }
+    }
+}
+
+/** Sync now, in every tab's header: turns while syncing, red when the last sync failed, then says how it went. */
+@Composable
+fun SyncButton(app: ZenApp) {
+    val status by app.syncStatus.collectAsState()
+    val signedIn by app.signedIn.collectAsState()
+    val syncing = status is SyncStatus.Syncing
+    val warning = status is SyncStatus.Failed || !signedIn
+    val sync = rememberSync(app)
+    val turn = if (!syncing) 0f else {
+        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "sync")
+        t.animateFloat(0f, -360f, androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(1_000, easing = androidx.compose.animation.core.LinearEasing)), label = "turn").value
+    }
+    IconButton(onClick = sync) {
+        Icon(if (warning) Icons.Filled.SyncProblem else Icons.Filled.Sync, if (warning) "Sync now, needs attention" else "Sync now",
+            tint = if (warning) Zen.high else androidx.compose.material3.LocalContentColor.current, modifier = Modifier.graphicsLayer { rotationZ = turn })
+    }
+}
+
+/** Syncs and shows the result in a toast. */
+@Composable
+fun rememberSync(app: ZenApp): () -> Unit {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    fun say(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+    return {
+        if (!app.signedIn.value) say("Sign in to sync: Settings → Account & sync")
+        else scope.launch {
+            app.syncNow()
+            // The old result stays until the sync starts, and a repeated failure looks the same: wait for the start, then the end.
+            kotlinx.coroutines.withTimeoutOrNull(2_000) { app.syncStatus.first { it is SyncStatus.Syncing } }
+            val result = kotlinx.coroutines.withTimeoutOrNull(20_000) {
+                app.syncStatus.first { it is SyncStatus.Synced || it is SyncStatus.Failed }
+            }
+            say(when (result) {
+                is SyncStatus.Synced -> "Synced"
+                is SyncStatus.Failed -> if (result.kind == com.vuhpquang.zentask.sync.SyncErrorKind.NETWORK) "Offline. Changes are saved and will sync later" else syncText(result)
+                else -> syncText(app.syncStatus.value)
+            })
         }
     }
 }

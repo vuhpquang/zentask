@@ -1,12 +1,14 @@
 import SwiftUI
 @preconcurrency import ZenTaskShared
 
-/// ⌘K / rail search: one field over tasks (title and notes), lists, smart lists and tags. Accent marks and
+/// ⌘K, ⌘P / rail search: one field over areas (Today, Calendar, Focus…), tasks (title and notes), lists, smart lists and tags. Accent marks and
 /// "đ" are ignored, so "dong ho" finds "đồng hồ". ↑/↓ move, Return opens, Esc closes.
 struct SearchOverlay: View {
     @Environment(TasksModel.self) private var tasks
     let open: (SidebarItem, String?) -> Void
+    let openArea: (RailTab) -> Void
     let close: () -> Void
+    @Environment(\.openSettings) private var openSettings
     @State private var query = ""
     @State private var cursor = 0
     @FocusState private var focused: Bool
@@ -20,14 +22,18 @@ struct SearchOverlay: View {
         let symbol: String
         let item: SidebarItem
         let taskId: String?
+        var target: Target = .tasks
     }
+
+    /// Where a hit leads: the Lists area with its item, another area, or Settings.
+    enum Target { case tasks, area(RailTab), settings }
 
     var body: some View {
         let hits = results
         VStack(spacing: 0) {
             HStack(spacing: Theme.Space.m) {
                 Image(systemName: "magnifyingglass").font(.title3).foregroundStyle(.secondary)
-                TextField("Search tasks, lists, smart lists and tags", text: $query)
+                TextField("Search tasks, lists, tags and tabs", text: $query)
                     .textFieldStyle(.plain)
                     .font(.title3)
                     .focused($focused)
@@ -41,7 +47,7 @@ struct SearchOverlay: View {
             .padding(Theme.Space.l)
             Divider()
             if query.trimmingCharacters(in: .whitespaces).isEmpty {
-                ContentUnavailableView("Search everything", systemImage: "magnifyingglass", description: Text("Tasks, notes, lists, smart lists and tags"))
+                ContentUnavailableView("Search everything", systemImage: "magnifyingglass", description: Text("Tasks, notes, lists, smart lists, tags and tabs"))
                     .frame(height: Theme.Search.emptyHeight)
             } else if hits.isEmpty {
                 ContentUnavailableView.search(text: query).frame(height: Theme.Search.emptyHeight)
@@ -87,7 +93,11 @@ struct SearchOverlay: View {
     }
 
     private func go(_ hit: Hit) {
-        open(hit.item, hit.taskId)
+        switch hit.target {
+        case .tasks: open(hit.item, hit.taskId)
+        case .area(let tab): openArea(tab)
+        case .settings: openSettings()
+        }
         close()
     }
 
@@ -100,6 +110,12 @@ struct SearchOverlay: View {
         let q = Self.fold(query.trimmingCharacters(in: .whitespaces))
         guard !q.isEmpty else { return [] }
         var out: [Hit] = []
+        for tab in RailTab.allCases where tab.isShown && Self.fold(tab.title).hasPrefix(q) {
+            out.append(Hit(id: "a:" + tab.rawValue, title: tab.title, detail: "Go to", symbol: tab.symbol, item: .smart(.today), taskId: nil, target: .area(tab)))
+        }
+        if "settings".hasPrefix(q) {
+            out.append(Hit(id: "a:settings", title: "Settings", detail: "Go to", symbol: "gearshape", item: .smart(.today), taskId: nil, target: .settings))
+        }
         for p in tasks.listProjects where Self.fold(p.name).contains(q) {
             out.append(Hit(id: "p:" + p.id, title: p.name, detail: "List", symbol: "list.bullet", item: .project(p.id), taskId: nil))
         }

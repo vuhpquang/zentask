@@ -22,6 +22,7 @@ final class AppModel {
     var signInError: String?
     private(set) var syncText = "Not signed in"
     private(set) var syncFailed = false
+    private(set) var syncing = false
     private(set) var counts = Counts(lists: 0, openTasks: 0, completedTasks: 0, trashedTasks: 0)
 
     private(set) var hasCookie = false
@@ -93,6 +94,7 @@ final class AppModel {
 
     private func observeSync() async {
         for await status in core.syncStatus {
+            if case .syncing = onEnum(of: status) { syncing = true } else { syncing = false }
             switch onEnum(of: status) {
             case .idle:
                 syncText = signedIn ? "Waiting to sync" : "Not signed in"

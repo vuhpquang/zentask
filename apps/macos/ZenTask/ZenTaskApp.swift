@@ -145,12 +145,6 @@ struct MainWindow: View {
             }
             .animation(Motion.fade, value: tab)
         }
-        // ⌘K: search over whatever area is open (also the search icons in the Today and Lists headers).
-        .background {
-            Button("Search") { withMotion { searching = true } }
-                .keyboardShortcut("k", modifiers: .command)
-                .hidden()
-        }
         .onChange(of: tab) { _, t in
             UserDefaults.standard.set(t.rawValue, forKey: RailTab.storageKey)
             Usage.opened(t.feature)
@@ -180,7 +174,7 @@ struct MainWindow: View {
                 ZStack(alignment: .top) {
                     Color.black.opacity(Theme.Opacity.scrim).ignoresSafeArea()
                         .onTapGesture { withMotion { searching = false } }
-                    SearchOverlay(open: { item, id in open(item, id) }, close: { withMotion { searching = false } })
+                    SearchOverlay(open: { item, id in open(item, id) }, openArea: { tab = $0 }, close: { withMotion { searching = false } })
                         .padding(.top, Theme.Search.topInset)
                 }
                 .transition(.opacity)

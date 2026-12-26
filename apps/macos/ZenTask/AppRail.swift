@@ -73,7 +73,7 @@ enum RailTab: String, Hashable, CaseIterable {
 }
 
 /// The rail on the window's left edge: the four main areas as icon + label, the tools as icons at the bottom,
-/// then Settings. Sync lives in Settings → Account & sync; the rail shows a warning only when sync needs attention.
+/// then Settings. Above the tools: Search (⌘K, ⌘P) and Sync (⌘S; red when it needs attention, details in its tooltip).
 struct AppRail: View {
     @Environment(AppModel.self) private var app
     /// Re-render when a tool is shown or hidden in Settings.
@@ -82,7 +82,16 @@ struct AppRail: View {
     @AppStorage("features.focus") private var f3 = true
     @Environment(\.themeColors) private var themeColors
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openSearch) private var openSearch
     @Binding var tab: RailTab
+
+    private var warning: Bool { app.syncFailed || !app.signedIn }
+
+    private func sync() {
+        if app.signedIn { app.syncNow(); return }
+        UserDefaults.standard.set(SettingsPane.account.rawValue, forKey: SettingsPane.storageKey)
+        openSettings()
+    }
 
     var body: some View {
         VStack(spacing: Theme.Space.xs) {
@@ -90,13 +99,13 @@ struct AppRail: View {
                 RailItem(tab: item, selected: tab == item) { tab = item }
             }
             Spacer(minLength: Theme.Space.l)
-            if app.syncFailed || !app.signedIn {
-                RailIcon(symbol: "exclamationmark.arrow.triangle.2.circlepath", title: app.signedIn ? app.syncText : "Not signed in — open Settings",
-                         selected: false, warning: true) {
-                    UserDefaults.standard.set(SettingsPane.account.rawValue, forKey: SettingsPane.storageKey)
-                    openSettings()
-                }
-            }
+            RailIcon(symbol: "magnifyingglass", title: "Search (⌘K or ⌘P)", selected: false, action: openSearch)
+                .keyboardShortcut("k", modifiers: .command)
+                // A button takes one shortcut; this one only carries the second.
+                .background { Button("Search", action: openSearch).keyboardShortcut("p", modifiers: .command).hidden().accessibilityHidden(true) }
+            RailIcon(symbol: warning ? "exclamationmark.arrow.triangle.2.circlepath" : "arrow.triangle.2.circlepath",
+                     title: app.signedIn ? "Sync now (⌘S) · \(app.syncText)" : "Not signed in. Open Settings", selected: false, warning: warning, spinning: app.syncing, action: sync)
+                .keyboardShortcut("s", modifiers: .command)
             ForEach(RailTab.tools.filter { $0.isShown || $0 == tab }, id: \.self) { item in
                 RailIcon(symbol: item.symbol, title: item.title, selected: tab == item) { tab = item }
                     .keyboardShortcut(item.shortcut, modifiers: .command)
@@ -159,12 +168,13 @@ private struct RailItem: View {
     private var railInk: Color { hasPalette ? Palette.railSelectedInk : themeColors.accent }
 }
 
-/// A tool (or the sync warning): icon only, with a tooltip.
+/// A tool, Search or Sync: icon only, with a tooltip.
 private struct RailIcon: View {
     let symbol: String
     let title: String
     let selected: Bool
     var warning = false
+    var spinning = false
     let action: () -> Void
     @Environment(\.themeColors) private var themeColors
 
@@ -172,6 +182,7 @@ private struct RailIcon: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: Theme.Rail.toolIcon))
+                .symbolEffect(.rotate, isActive: spinning && !Motion.reduced)
                 .foregroundStyle(warning ? AnyShapeStyle(Palette.high) : selected ? AnyShapeStyle(themeColors.accent) : AnyShapeStyle(Palette.railInk))
                 .frame(width: Theme.Rail.toolHit, height: Theme.Rail.toolHit)
                 .background(

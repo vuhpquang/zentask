@@ -391,6 +391,7 @@ private fun ListsHome(
         ) {
             Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Lists", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                SyncButton(app)
                 IconButton(onClick = openSearch) { Icon(Icons.Filled.Search, "Search") }
                 IconButton(onClick = openSettings) { Icon(Icons.Outlined.Settings, "Settings") }
             }
