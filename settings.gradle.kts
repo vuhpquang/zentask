@@ -28,3 +28,7 @@ if (System.getenv("ANDROID_HOME") != null || file("local.properties").exists()) 
     include(":wear")
     project(":wear").projectDir = file("apps/wear")
 }
+
+// Windows and Linux desktop app (Compose Desktop). Needs no Android SDK; not built by the server's Docker image.
+include(":desktop")
+project(":desktop").projectDir = file("apps/desktop")
