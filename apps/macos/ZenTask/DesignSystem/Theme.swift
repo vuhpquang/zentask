@@ -155,6 +155,10 @@ enum Theme {
         static let cardPadding: CGFloat = 14
         static let maxWidth: CGFloat = 640
         static let datePopoverWidth: CGFloat = 320
+        /** The date popover's fields scroll above this height; its buttons stay put (the screen's Dock and menu bar). */
+        static let datePopoverMaxHeight: CGFloat = 420
+        /** What the popover needs besides its scrolling fields: buttons, padding, arrow, the screen's edges. */
+        static let datePopoverChrome: CGFloat = 200
         /** Day cell in the date popover's month grid. */
         static let pickerDay: CGFloat = 32
         /// Icon + value rows (date, reminder, repeat, list, priority, tags).

@@ -30,6 +30,10 @@ enum Snapshots {
         calendarShots(model, tasks, dir: dir)
         habitShots(model, tasks, dir: dir)
         todayShots(model, tasks, panel: panel, focus: focus, dir: dir)
+        // Date popover: from the sample data when there is a dated task, else a sample one (no personal CSV needed).
+        if let dated = tasks.index?.allTasks.first(where: { $0.dueDate != nil && $0.isOpen }) ?? sampleDatedTask(model, tasks) {
+            both(AnyView(DueEditor(task: dated)).environment(tasks), size: CGSize(width: Theme.Detail.datePopoverWidth, height: 900), name: "date-popover", dir: dir)
+        }
         if let csv = sampleCsv() {
             let core = model.core
             wait { _ = try? await core.importCsv(text: csv) }
@@ -70,9 +74,6 @@ enum Snapshots {
             
             if let sample = tasks.index?.allTasks.first(where: { !$0.content.isEmpty && $0.isOpen }) {
                 both(AnyView(TaskQuickEditor(taskId: sample.id)).environment(tasks), size: CGSize(width: 440, height: 320), name: "calendar-task-card", dir: dir)
-            }
-            if let dated = tasks.index?.allTasks.first(where: { $0.dueDate != nil && $0.isOpen }) {
-                both(AnyView(DueEditor(task: dated)).environment(tasks), size: CGSize(width: Theme.Detail.datePopoverWidth, height: 560), name: "date-popover", dir: dir)
             }
             both(AnyView(HotkeySettings().frame(width: Theme.Size.settingsWidth)), size: CGSize(width: 540, height: 560), name: "settings-hotkeys", dir: dir)
             both(AnyView(SearchOverlay(open: { _, _ in }, openArea: { _ in }, close: {})).environment(tasks), size: CGSize(width: 600, height: 340), name: "search", dir: dir)
@@ -308,6 +309,15 @@ enum Snapshots {
         var done = false
         _Concurrency.Task { @MainActor in await work(); done = true }
         while !done { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+    }
+
+    /// A dated task for the date popover when the sample data has none (the sample CSV is a personal file).
+    private static func sampleDatedTask(_ model: AppModel, _ tasks: TasksModel) -> ZTask? {
+        let day = Int64(Calendar.current.startOfDay(for: .now).timeIntervalSince1970 * 1000)
+        let task = model.core.addTask(parsed: tasks.parse("Chụp hình đồ kỉ niệm"), day: KotlinLong(value: day), minute: KotlinInt(value: 960), minutes: 0,
+                                      projectId: nil, priority: 0, tags: [], notes: "")
+        wait { await tasks.reload() }
+        return task
     }
 
     private static func sampleCsv() -> String? {

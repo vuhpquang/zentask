@@ -380,6 +380,8 @@ struct DueEditor: View {
     let task: ZTask
     /// Closes the popover when SwiftUI's `dismiss` can't (`DateMenuPopover`).
     var close: (() -> Void)?
+    /// Height of the scrolling fields: less when the popover has little room on the screen.
+    var scrollHeight: CGFloat = Theme.Detail.datePopoverMaxHeight
     @State private var date = Date()
     @State private var hasTime = false
     @State private var reminders: [String] = []
@@ -396,13 +398,19 @@ struct DueEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
-            Picker("Kind", selection: $durationTab) {
-                Text("Date").tag(false)
-                Text("Duration").tag(true)
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: Theme.Space.m) {
+                    Picker("Kind", selection: $durationTab) {
+                        Text("Date").tag(false)
+                        Text("Duration").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    if durationTab { durationEditor } else { dateEditor }
+                }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            if durationTab { durationEditor } else { dateEditor }
+            .scrollIndicators(.automatic)
+            .frame(maxHeight: scrollHeight)
             HStack {
                 Button("Clear") {
                     tasks.core.actions.setDue(id: task.id, due: nil, allDay: false)

@@ -38,10 +38,20 @@ enum DateMenuPopover {
         let next = NSPopover()
         next.behavior = .transient
         next.animates = !Motion.reduced
-        let editor = DueEditor(task: task, close: { [weak next] in next?.close() }).environment(tasks).modifier(Themed(fills: false))
+        // The popover takes the side of the click with more room on the screen, and its fields scroll to fit it.
+        let anchor = window.convertToScreen(NSRect(origin: point, size: .zero)).origin
+        let screen = (window.screen ?? NSScreen.main)?.visibleFrame ?? .zero
+        let below = anchor.y - screen.minY, above = screen.maxY - anchor.y
+        let downward = below >= above
+        let room = max(below, above)
+        let scroll = min(Theme.Detail.datePopoverMaxHeight, max(160, room - Theme.Detail.datePopoverChrome))
+        let editor = DueEditor(task: task, close: { [weak next] in next?.close() }, scrollHeight: scroll)
+            .environment(tasks).modifier(Themed(fills: false))
         next.contentViewController = NSHostingController(rootView: editor)
         popover = next
         let spot = view.convert(point, from: nil)
-        next.show(relativeTo: NSRect(x: spot.x, y: spot.y, width: 1, height: 1), of: view, preferredEdge: view.isFlipped ? .maxY : .minY)
+        // Non-flipped view: .minY is below the anchor, .maxY above it (the other way round when flipped).
+        let edge: NSRectEdge = downward == !view.isFlipped ? .minY : .maxY
+        next.show(relativeTo: NSRect(x: spot.x, y: spot.y, width: 1, height: 1), of: view, preferredEdge: edge)
     }
 }

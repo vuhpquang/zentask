@@ -27,8 +27,12 @@ struct MonthPicker: View {
                     Text(s).font(.caption.weight(.medium)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                 }
             }
+            // Only the weeks the month touches (5 for most months): a fixed 6 rows made the popover taller than the screen.
+            let leading = cal.dateComponents([.day], from: gridStart, to: first).day ?? 0
+            let days = cal.range(of: .day, in: .month, for: first)?.count ?? 30
+            let weeks = (leading + days + 6) / 7
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: Theme.Space.xxs) {
-                ForEach(0..<42, id: \.self) { i in
+                ForEach(0..<weeks * 7, id: \.self) { i in
                     let day = cal.date(byAdding: .day, value: i, to: gridStart) ?? gridStart
                     cell(day, inMonth: cal.isDate(day, equalTo: first, toGranularity: .month))
                 }
