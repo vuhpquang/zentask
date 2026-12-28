@@ -10,15 +10,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -70,6 +73,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -204,6 +210,8 @@ private fun StoreCard(item: StoreItem, buy: () -> Unit, edit: (() -> Unit)?) {
 
 // MARK: New reward
 
+/** Below this the sheet scrolls instead of giving the icons what is left. */
+private val SHORT = 700.dp
 private val PRICES = listOf(80, 200, 800, 3000)
 /** The ones offered first; the rest of the drawings are in the grid. */
 private val FIRST = listOf("boba", "bowl", "movie", "game", "bed", "gift")
@@ -219,54 +227,67 @@ private fun RewardSheet(app: ZenApp, editing: Reward?, days: (Int) -> Int, close
     var price by remember { mutableStateOf(editing?.price ?: first.price) }
     var again by remember { mutableStateOf(editing?.again ?: true) }
     var typing by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     if (typing) PriceDialog(price, { typing = false }) { price = it }
     if (deleting && editing != null) Confirm("Delete \"${editing.name}\"?", "It leaves the Habit Store on every device. Coins already spent on it stay spent.", "Delete",
         onConfirm = { app.core.habits.deleteReward(editing.id); close() }, onDismiss = { deleting = false })
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-            Row(Modifier.padding(start = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (editing == null) "New reward" else "Edit reward", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (editing != null) TextButton(onClick = { deleting = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-                Button(onClick = { app.core.habits.saveReward(editing?.id, name, icon, tone, price, again); close() }, enabled = name.isNotBlank()) { Text(if (editing == null) "Create" else "Save", style = HabitText.label) }
-            }
-            if (editing == null) Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (r in FIRST.mapNotNull(art::reward)) {
-                    val shape = RoundedCornerShape(14.dp)
-                    Row(Modifier.height(48.dp).clip(shape).border(BorderStroke(1.dp, Zen.border), shape).clickable { name = r.name; icon = r.id; tone = r.tone; price = r.price; again = r.price < 500 }.padding(start = 10.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ArtGlyph(r, r.tone, 27.dp); Spacer(Modifier.width(9.dp)); Text(r.name, style = HabitText.label)
+        val focus = LocalFocusManager.current // the sheet's own window, not the page's
+        // Putting the keyboard away ends the search, so the price comes back.
+        val typed = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        var hadKeyboard by remember { mutableStateOf(false) }
+        LaunchedEffect(typed) { if (hadKeyboard && !typed) focus.clearFocus(); hadKeyboard = typed }
+        BoxWithConstraints {
+            // The icons take the room that is left; a short screen gives them a few rows and scrolls as a whole.
+            val short = maxHeight < SHORT
+            Column(Modifier.then(if (short && !searching) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 16.dp).padding(bottom = if (searching) 0.dp else 16.dp)) {
+                Row(Modifier.padding(start = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (editing == null) "New reward" else "Edit reward", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    if (editing != null) TextButton(onClick = { deleting = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                    Button(onClick = { app.core.habits.saveReward(editing?.id, name, icon, tone, price, again); close() }, enabled = name.isNotBlank()) { Text(if (editing == null) "Create" else "Save", style = HabitText.label) }
+                }
+                // While searching only what the search is about stays, so the keyboard leaves room for the icons.
+                if (editing == null && !searching) Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (r in FIRST.mapNotNull(art::reward)) {
+                        val shape = RoundedCornerShape(14.dp)
+                        Row(Modifier.height(48.dp).clip(shape).border(BorderStroke(1.dp, Zen.border), shape).clickable { name = r.name; icon = r.id; tone = r.tone; price = r.price; again = r.price < 500 }.padding(start = 10.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ArtGlyph(r, r.tone, 27.dp); Spacer(Modifier.width(9.dp)); Text(r.name, style = HabitText.label)
+                        }
                     }
                 }
-            }
-            Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                RewardIcon(icon, tone, 68.dp)
-                Spacer(Modifier.width(14.dp))
-                OutlinedTextField(name, { name = it }, Modifier.weight(1f).semantics { contentDescription = "Name" }, singleLine = true, shape = RoundedCornerShape(14.dp), placeholder = { Text("Name") },
-                    textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
-            }
-            ToneDots(tone, Modifier.padding(bottom = 8.dp)) { tone = it }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (line in art.rewards.chunked(6)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (r in line) PickTile(r.id == icon, 48, { icon = r.id }, Arrangement.Center) { ArtGlyph(r, tone, 33.dp, Modifier.semantics { contentDescription = r.name }) }
-                    repeat(6 - line.size) { Spacer(Modifier.weight(1f)) }
+                Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RewardIcon(icon, tone, 68.dp)
+                    Spacer(Modifier.width(14.dp))
+                    OutlinedTextField(name, { name = it }, Modifier.weight(1f).semantics { contentDescription = "Name" }, singleLine = true, shape = RoundedCornerShape(14.dp), placeholder = { Text("Name") },
+                        textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
                 }
-            }
-            Row(Modifier.padding(top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Coin(20.dp)
-                Text("Price", style = HabitText.name, modifier = Modifier.padding(start = 12.dp).weight(1f))
-                val n = days(price)
-                Text("$n ${HabitWords.unit(n.toDouble(), "days")} of habits", style = MaterialTheme.typography.bodyMedium, color = Zen.secondary)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (p in PRICES) PickTile(p == price, 48, { price = p }, Arrangement.Center) { Text(grouped(p), style = HabitText.label) }
-                PickTile(price !in PRICES, 48, { typing = true }, Arrangement.Center) {
-                    if (price in PRICES) Icon(Icons.Outlined.Edit, "Other price", Modifier.size(19.dp)) else Text(grouped(price), style = HabitText.label)
+                ToneDots(tone, Modifier.padding(bottom = 8.dp)) { tone = it }
+                IconSearch(query, Modifier.padding(bottom = 4.dp).onFocusChanged { searching = it.isFocused }) { query = it }
+                val found = remember(query) { art.rewardChoices(query) }
+                IconGrid(found, { it.id }, if (short && !searching) Modifier.height(220.dp) else Modifier.weight(1f), gap = 8.dp, side = 0.dp) { r, _ ->
+                    Row { PickTile(r.id == icon, 48, { icon = r.id; focus.clearFocus() }, Arrangement.Center) { ArtGlyph(r, tone, 33.dp, Modifier.semantics { contentDescription = r.name }) } }
                 }
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Repeat, null, Modifier.size(20.dp), tint = Zen.secondary)
-                Text("Buy again", style = HabitText.name, modifier = Modifier.padding(start = 12.dp).weight(1f))
-                Switch(again, { again = it }, Modifier.semantics { contentDescription = "Buy again" })
+                if (!searching) {
+                    Row(Modifier.padding(top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Coin(20.dp)
+                        Text("Price", style = HabitText.name, modifier = Modifier.padding(start = 12.dp).weight(1f))
+                        val n = days(price)
+                        Text("$n ${HabitWords.unit(n.toDouble(), "days")} of habits", style = MaterialTheme.typography.bodyMedium, color = Zen.secondary)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (p in PRICES) PickTile(p == price, 48, { price = p }, Arrangement.Center) { Text(grouped(p), style = HabitText.label) }
+                        PickTile(price !in PRICES, 48, { typing = true }, Arrangement.Center) {
+                            if (price in PRICES) Icon(Icons.Outlined.Edit, "Other price", Modifier.size(19.dp)) else Text(grouped(price), style = HabitText.label)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Repeat, null, Modifier.size(20.dp), tint = Zen.secondary)
+                        Text("Buy again", style = HabitText.name, modifier = Modifier.padding(start = 12.dp).weight(1f))
+                        Switch(again, { again = it }, Modifier.semantics { contentDescription = "Buy again" })
+                    }
+                }
             }
         }
     }

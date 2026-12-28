@@ -1,5 +1,6 @@
 package com.vuhpquang.zentask.android.ui
 
+import com.vuhpquang.zentask.habits.HabitIcons
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -85,10 +86,22 @@ class HabitArtData(
 ) {
     fun tone(name: String, dark: Boolean): ArtTone = (if (dark) tonesDark else tonesLight).let { it[name] ?: it.getValue(FALLBACK_TONE) }
 
-    /** Reward icons first: a few ids (cake, bed) are drawn for both. */
+    /** Reward icons first, then habit icons: most reward ids are drawn for both. */
     fun reward(id: String): ArtIcon? = if (id == SHIELD) shield else rewards.firstOrNull { it.id == id } ?: icons[id]
 
+    /** What a reward can look like, by group: the drawings made for rewards first, then every habit icon that isn't one of them. */
+    fun rewardChoices(query: String): List<Pair<String, List<ArtIcon>>> {
+        val q = query.trim().lowercase()
+        val found = if (q.isEmpty()) HabitIcons.ALL else HabitIcons.search(q)
+        val ids = found.mapTo(HashSet()) { it.id }
+        val treats = rewards.filter { q in it.name.lowercase() || q in TREATS.lowercase() || it.id in ids }
+        val own = rewards.mapTo(HashSet()) { it.id }
+        val rest = HabitIcons.GROUPS.map { g -> g to found.filter { it.group == g && it.id !in own }.mapNotNull { icons[it.id] } }
+        return (listOf(TREATS to treats) + rest).filter { it.second.isNotEmpty() }
+    }
+
     companion object {
+        const val TREATS = "Treats"
         const val SHIELD = "shield"
         const val FALLBACK_TONE = "blue"
 

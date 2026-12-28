@@ -59,4 +59,22 @@ class HabitArtTest {
         }
         assertEquals("66", data.badges.getValue("row_66").number)
     }
+
+    @Test
+    fun aRewardCanLookLikeAnyDrawing() {
+        val all = data.rewardChoices("")
+        assertEquals(HabitArtData.TREATS, all.first().first)
+        assertEquals(data.rewards.map { it.id }, all.first().second.map { it.id })
+        val ids = all.flatMap { it.second }.map { it.id }
+        assertEquals(ids.size, ids.toSet().size, "nothing is offered twice")
+        assertEquals(HabitIcons.ALL.map { it.id }.toSet() + data.rewards.map { it.id }, ids.toSet())
+        for (g in all) for (i in g.second) assertTrue(data.reward(i.id) === i, "${i.id} is drawn as it was picked")
+    }
+
+    @Test
+    fun rewardsAreSearchedByNameAndKeyword() {
+        val found = data.rewardChoices("cof")
+        assertTrue("coffee" in found.first { it.first == HabitArtData.TREATS }.second.map { it.id })
+        assertEquals(emptyList(), data.rewardChoices("zzz"))
+    }
 }
