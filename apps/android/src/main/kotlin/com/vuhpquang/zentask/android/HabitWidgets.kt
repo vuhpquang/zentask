@@ -112,7 +112,7 @@ private fun Tile(row: HabitRow, size: Dp) =
 
 /** A ring of [share] with [size] and [stroke] in dp. */
 @Composable
-private fun ring(share: Float, size: Dp, stroke: Dp): Bitmap = HabitArt.ringBitmap(px(size), px(stroke).toFloat(), share, Zen.done.toArgb(), Zen.chip.toArgb())
+private fun ring(share: Float, size: Dp, stroke: Dp): Bitmap = HabitArt.ringBitmap(px(size), px(stroke).toFloat(), share, Zen.done.toArgb(), Zen.track.toArgb())
 
 /** Today's habits: tap the check to check in, the name to open it. */
 class HabitsWidget : HabitWidgetBase() {
@@ -153,7 +153,7 @@ class HabitsWidget : HabitWidgetBase() {
                 val look = HabitWords.look(row)
                 val open = if (look == CheckLook.Missed) Zen.slip else Zen.accent
                 Image(ImageProvider(WidgetArt.check(look, if (row.habit.goal > 0) (row.todayValue / row.habit.goal).toFloat() else 0f, HabitWords.asksAmount(row.habit), px(30.dp),
-                    open.toArgb(), Zen.done.toArgb(), Zen.onAccent.toArgb(), Zen.chip.toArgb(), Zen.good.toArgb())), null, GlanceModifier.size(30.dp))
+                    open.toArgb(), Zen.done.toArgb(), Zen.onAccent.toArgb(), Zen.track.toArgb(), Zen.good.toArgb())), null, GlanceModifier.size(30.dp))
             }
         }
     }

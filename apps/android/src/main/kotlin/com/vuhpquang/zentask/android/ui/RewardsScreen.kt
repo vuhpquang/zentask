@@ -174,7 +174,7 @@ private fun QuestRow(q: HabitQuest, claim: () -> Unit) {
         if (q.claimed) Text("Got it", style = HabitText.label, color = Zen.good, modifier = Modifier.padding(horizontal = 10.dp))
         else Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) {
             Row(
-                Modifier.height(36.dp).clip(CircleShape).background(if (q.ready) gold.main else Zen.chip).clickable(enabled = q.ready, role = Role.Button, onClick = claim).padding(horizontal = 12.dp)
+                Modifier.height(36.dp).clip(CircleShape).background(if (q.ready) gold.main else Zen.track).clickable(enabled = q.ready, role = Role.Button, onClick = claim).padding(horizontal = 12.dp)
                     .semantics(mergeDescendants = true) { contentDescription = if (q.ready) "Get ${q.coins} coins" else "${q.coins} coins" },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
@@ -195,7 +195,7 @@ private fun StoreCard(item: StoreItem, buy: () -> Unit, edit: (() -> Unit)?) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(48.dp).clickable(enabled = item.affordable && !item.owned, onClickLabel = "Buy", role = Role.Button, onClick = buy), contentAlignment = Alignment.Center) {
                 if (item.owned) Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Check, null, Modifier.size(17.dp), tint = Zen.good); Spacer(Modifier.width(5.dp)); Text("Enjoy", style = HabitText.label, color = Zen.good)
-                } else Box(Modifier.fillMaxWidth().height(32.dp).clip(CircleShape).background(if (item.affordable) gold.tile else Zen.chip)) {
+                } else Box(Modifier.fillMaxWidth().height(32.dp).clip(CircleShape).background(if (item.affordable) gold.tile else Zen.track)) {
                     if (!item.affordable) Box(Modifier.fillMaxHeight().fillMaxWidth(item.progress.toFloat()).background(gold.main.copy(alpha = 0.45f)))
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                         Text(grouped(item.price), style = HabitText.label.copy(fontWeight = FontWeight.Bold), color = if (item.affordable) gold.ink else MaterialTheme.colorScheme.onSurface)
@@ -342,7 +342,7 @@ private fun NextRow(x: HabitBadge) {
                 Text(x.name, style = HabitText.name, modifier = Modifier.weight(1f))
                 Text("${x.progress} of ${x.goal}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = Zen.secondary)
             }
-            Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Zen.chip)) { Box(Modifier.fillMaxHeight().fillMaxWidth(x.progress.toFloat() / x.goal).clip(CircleShape).background(artTone(familyTone(x.family)).main)) }
+            Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Zen.track)) { Box(Modifier.fillMaxHeight().fillMaxWidth(x.progress.toFloat() / x.goal).clip(CircleShape).background(artTone(familyTone(x.family)).main)) }
         }
     }
 }

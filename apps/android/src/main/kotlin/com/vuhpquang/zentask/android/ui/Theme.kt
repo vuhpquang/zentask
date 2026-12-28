@@ -88,6 +88,8 @@ object Zen {
     val onAccent: Color @Composable get() = c(p.onAccent)
     /** Quiet fills on a card: empty day dots, tracks. */
     val chip: Color @Composable get() = c(p.chip)
+    /** The track of a switch, ring, bar or heat map: on a dark card [chip] can't be told from the card. */
+    val track: Color @Composable get() = if (dark) border else chip
     val doneDay: Color @Composable get() = if (dark) ZenColors.doneDayDark else ZenColors.doneDayLight
     val doneDayInk: Color @Composable get() = if (dark) ZenColors.doneDayInkDark else ZenColors.doneDayInkLight
     val missedDay: Color @Composable get() = if (dark) ZenColors.missedDayDark else ZenColors.missedDayLight

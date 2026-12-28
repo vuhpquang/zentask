@@ -124,7 +124,7 @@ fun IconCaption(text: String, icon: ImageVector, modifier: Modifier = Modifier, 
 /** A choice of views in a track; the chosen one is a card on it. */
 @Composable
 fun <T> Segments(options: List<Triple<T, String, ImageVector?>>, selected: T, modifier: Modifier = Modifier, pick: (T) -> Unit) {
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Zen.chip).padding(horizontal = 4.dp)) {
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Zen.track).padding(horizontal = 4.dp)) {
         for ((value, label, icon) in options) {
             val on = value == selected
             val color = if (on) MaterialTheme.colorScheme.onSurface else Zen.secondary
@@ -146,7 +146,7 @@ fun <T> Segments(options: List<Triple<T, String, ImageVector?>>, selected: T, mo
 
 /** A ring filled to [share], clockwise from the top. */
 @Composable
-fun ProgressRing(share: Float, size: Dp, stroke: Dp, color: Color, modifier: Modifier = Modifier, track: Color = Zen.chip, content: @Composable () -> Unit = {}) {
+fun ProgressRing(share: Float, size: Dp, stroke: Dp, color: Color, modifier: Modifier = Modifier, track: Color = Zen.track, content: @Composable () -> Unit = {}) {
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
             val w = stroke.toPx()
@@ -231,7 +231,7 @@ fun dayMark(state: Int, shape: androidx.compose.ui.graphics.Shape, strong: Dp, t
     DayState.EXCUSED -> Modifier.border(thin, MaterialTheme.colorScheme.outline, shape)
     DayState.CLEAN -> Modifier.clip(shape).background(Zen.goodSoft)
     DayState.SLIPPED -> Modifier.clip(shape).background(Zen.slip)
-    DayState.OFF -> Modifier.clip(shape).background(Zen.chip)
+    DayState.OFF -> Modifier.clip(shape).background(Zen.track)
     else -> Modifier
 }
 
@@ -271,7 +271,7 @@ fun RowPill(text: String, icon: ImageVector? = null, accent: Boolean = false, sa
     val ink = if (accent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     Box(modifier.height(48.dp), contentAlignment = Alignment.Center) {
         Row(
-            Modifier.height(40.dp).clip(CircleShape).background(if (accent) MaterialTheme.colorScheme.primaryContainer else Zen.chip)
+            Modifier.height(40.dp).clip(CircleShape).background(if (accent) MaterialTheme.colorScheme.primaryContainer else Zen.track)
                 .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 15.dp).semantics(mergeDescendants = true) { contentDescription = says },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -303,7 +303,7 @@ fun ValuePill(text: String, modifier: Modifier = Modifier, leading: (@Composable
 fun RowScope.FootButton(text: String, icon: ImageVector? = null, quiet: Boolean = false, coins: Int = 0, colors: androidx.compose.material3.ButtonColors? = null, onClick: () -> Unit) {
     Button(
         onClick = onClick, modifier = Modifier.weight(1f).height(56.dp), contentPadding = PaddingValues(horizontal = 12.dp),
-        colors = colors ?: if (quiet) ButtonDefaults.buttonColors(containerColor = Zen.chip, contentColor = MaterialTheme.colorScheme.onSurface) else ButtonDefaults.buttonColors(),
+        colors = colors ?: if (quiet) ButtonDefaults.buttonColors(containerColor = Zen.track, contentColor = MaterialTheme.colorScheme.onSurface) else ButtonDefaults.buttonColors(),
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
         Text(text, style = HabitText.name, color = LocalContentColor.current, maxLines = 1)

@@ -133,7 +133,7 @@ private fun Hero(r: HabitReview) = HabitCard {
                     val before = if (r.month) date(r.firstStamp).minusDays(1).month.getDisplayName(TextStyle.FULL, Locale.ENGLISH) else "the week before"
                     val up = c > 0
                     val ink = if (up) Zen.good else Zen.secondary
-                    Row(Modifier.height(28.dp).clip(CircleShape).background(if (up) Zen.goodSoft else Zen.chip).padding(start = 10.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.height(28.dp).clip(CircleShape).background(if (up) Zen.goodSoft else Zen.track).padding(start = 10.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (up) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward, if (up) "Up" else "Down", Modifier.size(14.dp), tint = ink)
                         Text("${kotlin.math.abs(c)}% vs $before", style = HabitText.line, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, modifier = Modifier.padding(start = 5.dp))
                     }
@@ -152,7 +152,7 @@ private fun WeekDays(days: List<ReviewDay>) {
         for (d in days) Column(Modifier.semantics(mergeDescendants = true) { contentDescription = says(d) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(date(d.stamp).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH), style = HabitText.line, fontWeight = FontWeight.Medium, color = Zen.secondary)
             when {
-                d.future -> Box(Modifier.size(42.dp).border(1.5.dp, Zen.chip, CircleShape))
+                d.future -> Box(Modifier.size(42.dp).border(1.5.dp, Zen.track, CircleShape))
                 d.full -> Box(Modifier.size(42.dp).clip(CircleShape).background(Zen.flameWash).border(2.dp, Zen.flame, CircleShape), contentAlignment = Alignment.Center) { Flame(25.dp) }
                 else -> ProgressRing(d.share.toFloat(), 42.dp, 3.5.dp, Zen.done) { Text("${d.done}", style = HabitText.label, fontWeight = FontWeight.Bold) }
             }
@@ -165,7 +165,7 @@ private fun MonthBars(days: List<ReviewDay>) {
     Row(Modifier.fillMaxWidth().padding(top = 18.dp).height(74.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
         for (d in days) Box(
             Modifier.weight(1f).fillMaxHeight(if (d.future || d.share == 0.0) 0.04f else d.share.toFloat().coerceIn(0.08f, 1f)).clip(RoundedCornerShape(3.dp))
-                .background(if (d.future || d.share == 0.0) Zen.chip else if (d.full) Zen.flame else Zen.done).semantics { contentDescription = says(d) },
+                .background(if (d.future || d.share == 0.0) Zen.track else if (d.full) Zen.flame else Zen.done).semantics { contentDescription = says(d) },
         )
     }
     Row(Modifier.padding(top = 5.dp)) {
@@ -213,7 +213,7 @@ private fun WeekRow(r: ReviewRow) {
 private fun MonthRow(r: ReviewRow) {
     Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         RowName(r)
-        Box(Modifier.width(96.dp).height(10.dp).clip(CircleShape).background(Zen.chip)) { Box(Modifier.fillMaxHeight().fillMaxWidth(r.share.toFloat()).clip(CircleShape).background(Zen.done)) }
+        Box(Modifier.width(96.dp).height(10.dp).clip(CircleShape).background(Zen.track)) { Box(Modifier.fillMaxHeight().fillMaxWidth(r.share.toFloat()).clip(CircleShape).background(Zen.done)) }
         Text("${HabitWords.percent(r.share)}%", style = HabitText.label, textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(48.dp))
     }
 }
@@ -231,7 +231,7 @@ private fun MonthHeat(r: HabitReview) {
                 val fill = when {
                     d.future -> Color.Transparent
                     d.full -> Zen.flameWash
-                    d.due + d.open == 0 -> Zen.chip
+                    d.due + d.open == 0 -> Zen.track
                     d.share >= 0.8 -> Zen.heatHigh
                     d.share >= 0.6 -> Zen.heatMid
                     d.share >= 0.35 -> Zen.goodSoft

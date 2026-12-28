@@ -242,7 +242,7 @@ private fun HabitListRow(row: HabitRow, taps: HabitTaps) {
         when {
             h.isAvoid -> Text(HabitWords.number(row), Modifier.width(48.dp), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), textAlign = TextAlign.Center, maxLines = 1,
                 color = if (HabitWords.strip(row).tone == HabitLine.Mood.Slip) Zen.slipInk else Zen.good)
-            HabitWords.hasScript(h) -> Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) { MacMark() }
+            HabitWords.hasScript(h) -> Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) { if (row.doneToday) CheckMark(CheckLook.Done, 1f) else MacMark() }
             else -> HabitCheck(row) { taps.check(row) }
         }
         HabitIcon(row, 40.dp, Modifier.padding(start = 2.dp, end = 12.dp))
@@ -445,7 +445,7 @@ private fun GalleryCard(row: HabitRow, heat: List<Int>, taps: HabitTaps) {
                 when {
                     h.kind == Habit.KIND_QUIT -> IconButton(onClick = { taps.wait(row) }) { Icon(Icons.Outlined.Timer, "Wait ${HabitWords.wait(h)} min", tint = MaterialTheme.colorScheme.onPrimaryContainer) }
                     h.kind == Habit.KIND_LIMIT -> RowPill(HabitWords.add(h), says = "Add ${HabitWords.amount(h.step, h.unit)}", modifier = Modifier.padding(end = 8.dp)) { taps.add(row) }
-                    HabitWords.hasScript(h) -> { MacMark(19.dp); DueText(row, Modifier.padding(end = 8.dp)) }
+                    HabitWords.hasScript(h) -> if (row.doneToday) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { CheckMark(CheckLook.Done, 1f) } else { MacMark(19.dp); DueText(row, Modifier.padding(end = 8.dp)) }
                     else -> HabitCheck(row) { taps.check(row) }
                 }
             }
@@ -462,7 +462,7 @@ private fun GalleryCard(row: HabitRow, heat: List<Int>, taps: HabitTaps) {
 
 @Composable
 private fun HeatMap(days: List<Int>, modifier: Modifier = Modifier) {
-    val done = Zen.done; val part = Zen.heatHigh; val clean = Zen.heatMid; val slip = Zen.slip; val off = Zen.chip
+    val done = Zen.done; val part = Zen.heatHigh; val clean = Zen.heatMid; val slip = Zen.slip; val off = Zen.track
     Canvas(modifier.fillMaxWidth().height(68.dp).semantics { contentDescription = "Last $HEAT_WEEKS weeks" }) {
         val gap = 2.dp.toPx()
         val w = (size.width - gap * (HEAT_WEEKS - 1)) / HEAT_WEEKS
