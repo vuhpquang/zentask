@@ -144,6 +144,8 @@ data class Task(
      * cycle (latest one on or before the due day) the task reminds daily at its reminder time until done.
      */
     val remindFrom: Int? = null,
+    /** Reminder rule as JSON (`notify/ReminderRule`); null = [reminders] and the place fields. */
+    val remindWhen: String? = null,
 ) : Entity {
     companion object {
         const val KIND_TEXT = "TEXT"
@@ -247,10 +249,53 @@ data class Habit(
     val placeTo: String? = null,
     /** yyyyMMdd of the day the location reminder last fired (synced, so other devices stay quiet that day). */
     val placeRemindedOn: Int? = null,
+    /** What "done" means: [KIND_BUILD], [KIND_QUIT], [KIND_LIMIT], [KIND_CHORE], [KIND_GOAL] or [KIND_TRACK]. */
+    val kind: String = KIND_BUILD,
+    /** Drawn icon (`HabitIcons`); [icon] keeps the nearest emoji for clients that don't know it. Null = from [icon]. */
+    val iconId: String? = null,
+    /** One of `HabitIcons.TONES`; [color] keeps its hex for older clients. Null = the icon's own tone. */
+    val tone: String? = null,
+    /** Limit habits: "week" = the limit is per week, null = per day. */
+    val limitPeriod: String? = null,
+    /** Chores: "last" = INTERVAL days after it was last done, null = fixed days. */
+    val repeatFrom: String? = null,
+    /** Goals: reach [goal] by this day, yyyyMMdd. */
+    val endDate: Int? = null,
+    /** What this one follows: a habit id or "moment:<id>" (`HabitStacks`). */
+    val after: String? = null,
+    /** yyyyMMdd of the day it was first linked (kept when unlinked). */
+    val linkedOn: Int? = null,
+    /** Column of the Day view: "morning", "afternoon", "evening"; null = worked out. */
+    val dayPart: String? = null,
+    /** The version for a hard day ("1 page"); empty = none. */
+    val tiny: String = "",
+    /** Quit and limit: the habit to do instead. */
+    val insteadId: String? = null,
+    /** Quit and limit: minutes to wait out an urge; null = 5. */
+    val waitMinutes: Int? = null,
+    /** The last one of a stack is a treat: a gift, no coins. */
+    val treat: Boolean = false,
+    /** Reminder rule as JSON (`notify/ReminderRule`); null = [reminders] and the place fields. */
+    val remindWhen: String? = null,
+    /** Script settings as JSON (`HabitScript`), desktop only; null = none. */
+    val script: String? = null,
 ) : Entity {
     companion object {
         const val TYPE_BOOLEAN = "BOOLEAN"
         const val TYPE_REAL = "REAL"
+
+        /** Good to keep: done on its due days. */
+        const val KIND_BUILD = "build"
+        /** To stop: a day is good until a slip is logged. */
+        const val KIND_QUIT = "quit"
+        /** Fine in small amounts: a day (or week) is good while the amount stays at or under [goal]. */
+        const val KIND_LIMIT = "limit"
+        /** Has to be done every so often. */
+        const val KIND_CHORE = "chore"
+        /** Amounts add up to [goal] by [endDate]. */
+        const val KIND_GOAL = "goal"
+        /** Only records a value. */
+        const val KIND_TRACK = "track"
 
         /**
          * [remindFrom] values 101–107 (N-times-a-month habits): from the first Monday … Sunday of the month
@@ -283,10 +328,73 @@ data class HabitCheckin(
     val stamp: Int = 0,
     val value: Double = 0.0,
     val goal: Double = 0.0,
-    /** 0 none, 1 unfinished, 2 done. */
+    /** [NONE], [PARTIAL], [DONE], [SKIPPED] or [SLIPPED]. */
     val status: Int = 0,
     val checkinAt: Long? = null,
+    /** Done in the tiny version ([Habit.tiny]). */
+    val tiny: Boolean = false,
+) : Entity {
+    companion object {
+        const val NONE = 0
+        const val PARTIAL = 1
+        const val DONE = 2
+        /** Left out on purpose: neither counts nor breaks a streak. */
+        const val SKIPPED = 3
+        /** A quit habit's bad day; the value is how many times. */
+        const val SLIPPED = 4
+    }
+}
+
+/** Something to buy with habit coins (Rewards, Habit Store). */
+@Serializable
+data class Reward(
+    override val id: String,
+    override val createdAt: Long = 0,
+    override val updatedAt: Long = 0,
+    override val deleted: Boolean = false,
+    override val ticktickId: String? = null,
+    val name: String = "",
+    /** A reward icon id (`art/habits/reward-icons.json`). */
+    val icon: String = "gift",
+    val tone: String = "amber",
+    val price: Int = 0,
+    /** Can be bought again. */
+    val again: Boolean = true,
+    val sortOrder: Long = 0,
 ) : Entity
+
+/**
+ * Coins that don't come from a check-in (those are worked out, never stored). The id says what it stands for
+ * (`quest_<monday>_<id>`, `stack_<root>_<day>`), so two devices write one entry, not two.
+ */
+@Serializable
+data class CoinEntry(
+    override val id: String,
+    override val createdAt: Long = 0,
+    override val updatedAt: Long = 0,
+    override val deleted: Boolean = false,
+    override val ticktickId: String? = null,
+    /** [BUY], [QUEST], [URGE], [STACK] or [GUARD]. */
+    val kind: String = "",
+    /** Negative when spent. */
+    val amount: Int = 0,
+    /** The reward ([SHIELD] for a streak shield), quest or habit. */
+    val refId: String = "",
+    /** What was bought, as it was called then. */
+    val name: String = "",
+    /** yyyyMMdd. */
+    val stamp: Int = 0,
+) : Entity {
+    companion object {
+        const val BUY = "buy"
+        const val QUEST = "quest"
+        const val URGE = "urge"
+        const val STACK = "stack"
+        /** A streak shield spent on the missed day [stamp] of habit [refId]; ignored once that day is done after all. */
+        const val GUARD = "guard"
+        const val SHIELD = "shield"
+    }
+}
 
 @Serializable
 data class Countdown(

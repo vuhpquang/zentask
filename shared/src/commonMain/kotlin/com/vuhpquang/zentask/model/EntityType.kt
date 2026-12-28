@@ -34,13 +34,15 @@ object EntityTypes {
     val taskTemplate = EntityType("taskTemplate", TaskTemplate.serializer())
     val attachment = EntityType("attachment", Attachment.serializer())
     val place = EntityType("place", Place.serializer())
+    val reward = EntityType("reward", Reward.serializer())
+    val coinEntry = EntityType("coinEntry", CoinEntry.serializer())
     val calendarAccount = EntityType("calendarAccount", CalendarAccount.serializer(), clientWritable = false)
     val calendarSource = EntityType("calendarSource", CalendarSource.serializer(), clientWritable = false)
     val calendarEvent = EntityType("calendarEvent", CalendarEvent.serializer(), clientWritable = false)
 
     val all: List<EntityType<*>> = listOf(
         projectGroup, project, column, task, checklistItem, tag, filter,
-        habit, habitSection, habitCheckin, countdown, preference, focusRecord, taskTemplate, attachment, place,
+        habit, habitSection, habitCheckin, countdown, preference, focusRecord, taskTemplate, attachment, place, reward, coinEntry,
         calendarAccount, calendarSource, calendarEvent,
     )
 

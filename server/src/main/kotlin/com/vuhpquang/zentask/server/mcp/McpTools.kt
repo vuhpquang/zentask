@@ -9,6 +9,7 @@ import com.vuhpquang.zentask.model.EntityTypes
 import com.vuhpquang.zentask.model.Filter
 import com.vuhpquang.zentask.model.Countdown
 import com.vuhpquang.zentask.model.Habit
+import com.vuhpquang.zentask.model.HabitCheckin
 import com.vuhpquang.zentask.model.Project
 import com.vuhpquang.zentask.model.Task
 import com.vuhpquang.zentask.model.TaskStatus
@@ -352,12 +353,12 @@ object McpTools {
             },
             Tool(
                 "list_habits",
-                "Habits with their schedule, streaks and today's check-in.",
+                "Habits with their kind, schedule, streaks and today's check-in. Quit and limit habits are good until something is logged: their streak counts clean days.",
                 schema("include_archived" to bool("Also archived habits"), "timezone" to str("IANA zone, default Asia/Ho_Chi_Minh")),
                 writes = false,
             ) { a, ctx, zone ->
                 val today = Clock.System.now().toLocalDateTime(zone).date
-                val rows = HabitBoard.rows(ctx.store.list(EntityTypes.habit), ctx.store.list(EntityTypes.habitCheckin), today)
+                val rows = com.vuhpquang.zentask.habits.HabitCenter(ctx.store, zone = { zone }).rowsOn(today)
                     .filter { a.bool("include_archived") == true || !it.archived }
                 ToolResult(json(buildJsonObject { putJsonArray("habits") { rows.forEach { add(habitJson(it)) } } }))
             },
@@ -372,6 +373,7 @@ object McpTools {
                     "remind_from" to int("With times_a_week: weekday reminders start (1 = Monday … 7 = Sunday); with times_a_month: day of the month 1–31, or 101–107 = the month's first Monday … Sunday. Then daily until done"),
                     "reminders" to strArray("Reminder times, HH:mm"),
                     "icon" to str("An emoji"), "color" to str("#RRGGBB"),
+                    "kind" to str("build (default), quit (something to stop; days are clean until a slip), limit (stay at or under goal a day), chore, goal (amounts add up to goal), track (only records a value)"),
                     required = listOf("name"),
                 ),
                 writes = true,
@@ -381,13 +383,16 @@ object McpTools {
                 if (goal != null && goal <= 0) throw ToolError("goal must be more than 0")
                 val from = remindFrom(a, rule)
                 val times = a.strings("reminders").map(::clock)
+                val kind = habitKind(a)
+                if (goal == null && kind in setOf(Habit.KIND_LIMIT, Habit.KIND_GOAL)) throw ToolError("A $kind habit needs goal")
                 val h = ctx.habits.create(
                     title(a.req("name")), a.str("icon")?.take(8), a.str("color")?.let(::color),
-                    if (goal != null) Habit.TYPE_REAL else Habit.TYPE_BOOLEAN, (goal ?: 1).toDouble(),
+                    if (goal != null || kind == Habit.KIND_TRACK) Habit.TYPE_REAL else Habit.TYPE_BOOLEAN, (goal ?: 1).toDouble(),
                     (a.int("step")?.takeIf { it > 0 } ?: 1).toDouble(), a.str("unit")?.take(30).orEmpty(), rule,
                 )
                 if (times.isNotEmpty()) ctx.habits.setReminders(h.id, times)
                 from?.let { ctx.habits.setRemindFrom(h.id, it) }
+                if (kind != null) ctx.store.get(EntityTypes.habit, h.id)?.let { ctx.habits.edit(it, it.copy(kind = kind)) }
                 ToolResult("Created habit ${h.name} (${h.id})", changed = listOf(h.id))
             },
             Tool(
@@ -403,6 +408,7 @@ object McpTools {
                         put("description", "Start-reminding day (see create_habit); null = every day")
                     },
                     "reminders" to strArray("Replace reminder times, HH:mm ([] = none)"),
+                    "kind" to str("build, quit (something to stop; days are clean until a slip), limit (stay at or under goal a day), chore, goal (amounts add up to goal), track (only records a value)"),
                     "archived" to bool("Archive (true) or restore (false)"),
                     required = listOf("habit"),
                 ),
@@ -420,6 +426,11 @@ object McpTools {
                     goal?.toDouble() ?: h.goal, h.step, a.str("unit")?.take(30) ?: h.unit, rule)
                 times?.let { ctx.habits.setReminders(h.id, it) }
                 if (fromGiven) ctx.habits.setRemindFrom(h.id, from)
+                habitKind(a)?.let { kind ->
+                    val now = ctx.store.get(EntityTypes.habit, h.id)!!
+                    if (kind in setOf(Habit.KIND_LIMIT, Habit.KIND_GOAL) && now.type != Habit.TYPE_REAL) throw ToolError("A $kind habit needs goal")
+                    ctx.habits.edit(now, now.copy(kind = kind, type = if (kind == Habit.KIND_QUIT) Habit.TYPE_BOOLEAN else if (kind == Habit.KIND_TRACK) Habit.TYPE_REAL else now.type))
+                }
                 when (a.bool("archived")) { true -> ctx.habits.archive(h.id); false -> ctx.habits.unarchive(h.id); null -> {} }
                 val today = Clock.System.now().toLocalDateTime(zone).date
                 val row = HabitBoard.rows(listOf(ctx.store.get(EntityTypes.habit, h.id)!!), ctx.store.list(EntityTypes.habitCheckin), today, zone).single()
@@ -436,10 +447,11 @@ object McpTools {
             Tool(
                 "check_in_habit",
                 "Check in a habit for a day (default today). Yes/no habits become done (calling twice keeps them done); " +
-                    "amount habits add `amount` (default their step). undo=true clears the day.",
+                    "amount habits add `amount` (default their step). undo=true clears the day. Quit habits: a check-in says the day " +
+                    "stayed clean, slip=true logs a slip. skip=true leaves the day out without breaking the streak.",
                 schema(
                     "habit" to str("Habit name or id"), "date" to str("ISO date, default today"), "amount" to buildJsonObject { put("type", "number"); put("description", "Amount to add (amount habits), e.g. 1.5") },
-                    "undo" to bool("Clear the day instead"), "timezone" to str("IANA zone, default Asia/Ho_Chi_Minh"),
+                    "undo" to bool("Clear the day instead"), "slip" to bool("Quit habits: it happened"), "skip" to bool("Skip the day"), "timezone" to str("IANA zone, default Asia/Ho_Chi_Minh"),
                     required = listOf("habit"),
                 ),
                 writes = true,
@@ -454,6 +466,8 @@ object McpTools {
                 val before = ctx.habits.checkins(h.id, day)
                 when {
                     a.bool("undo") == true -> ctx.habits.clear(h.id, day)
+                    a.bool("slip") == true -> if (h.kind == Habit.KIND_QUIT) ctx.habits.slip(h.id, day) else throw ToolError("Only quit habits have slips")
+                    a.bool("skip") == true -> if (before.none { it.status == HabitCheckin.SKIPPED }) ctx.habits.skip(h.id, day)
                     h.type == Habit.TYPE_REAL -> ctx.habits.checkIn(h.id, day, amount)
                     before.none { it.status == 2 } -> ctx.habits.checkIn(h.id, day, null)
                 }
@@ -721,6 +735,7 @@ object McpTools {
 
     private fun habitJson(r: HabitRow): JsonObject = buildJsonObject {
         put("id", r.habit.id); put("name", r.habit.name)
+        if (r.habit.kind != Habit.KIND_BUILD) put("kind", r.habit.kind)
         put("schedule", r.schedule)
         if (r.habit.type == Habit.TYPE_REAL) {
             put("goal", r.habit.goal); put("unit", r.habit.unit); put("today_value", r.todayValue)
@@ -865,6 +880,12 @@ object McpTools {
         if (!Recurrence.isSupported(rule)) throw ToolError("Can't repeat \"$raw\". Use daily, weekdays, weekly, monthly, yearly or an RRULE like FREQ=WEEKLY;BYDAY=MO,TH")
         return rule
     }
+
+    private fun habitKind(a: JsonObject): String? = a.str("kind")?.trim()?.lowercase()?.also {
+        if (it !in HABIT_KINDS) throw ToolError("kind must be one of ${HABIT_KINDS.joinToString()}")
+    }
+
+    private val HABIT_KINDS = listOf(Habit.KIND_BUILD, Habit.KIND_QUIT, Habit.KIND_LIMIT, Habit.KIND_CHORE, Habit.KIND_GOAL, Habit.KIND_TRACK)
 
     private fun habitRule(a: JsonObject): String? {
         val days = a.strings("days").map { it.trim().uppercase().take(2) }

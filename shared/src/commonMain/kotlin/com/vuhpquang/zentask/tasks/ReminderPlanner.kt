@@ -29,12 +29,18 @@ data class PlannedReminder(
     val countdownId: String = "",
     /** [KIND_PLACE_WINDOW]: the place whose AND window opens (remind only if already there). */
     val placeId: String = "",
+    /** Sound it even in Focus where the platform can ([com.vuhpquang.zentask.notify.ReminderRule.LOUD]). */
+    val loud: Boolean = false,
+    /** The habit's script mode ([com.vuhpquang.zentask.habits.HabitScript]); empty = no script. */
+    val script: String = "",
 ) {
     companion object {
         const val KIND_TASK = "task"
         const val KIND_HABIT = "habit"
         const val KIND_COUNTDOWN = "countdown"
         const val KIND_SUMMARY = "summary"
+        /** Quit and limit habits: how did the day ([stamp]) go? */
+        const val KIND_ASK = "ask"
         /** Android only: an AND + arrive window opens; not a notification by itself. */
         const val KIND_PLACE_WINDOW = "placeWindow"
     }
@@ -55,6 +61,12 @@ object ReminderPlanner {
         val until = from + days * 24 * HOUR
         val out = mutableListOf<PlannedReminder>()
         for (t in tasks) {
+            com.vuhpquang.zentask.notify.ReminderRule.parse(t.remindWhen)?.let { rule ->
+                com.vuhpquang.zentask.notify.RulePlanner.taskFires(t, rule, zone, from + 1, until).forEach { (id, fire) ->
+                    out += PlannedReminder(id, t.id, t.title, fire, loud = rule.loud)
+                }
+                return@let true
+            }?.let { continue }
             for ((id, fire) in fireTimes(t, zone, allDayMinutes, from + 1, until)) {
                 if (mutedByPlace(t, Stamp.of(Instant.fromEpochMilliseconds(fire).toLocalDateTime(zone).date))) continue
                 out += PlannedReminder(id, t.id, t.title, fire)

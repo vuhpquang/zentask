@@ -2,7 +2,9 @@ package com.vuhpquang.zentask.notify
 
 import com.vuhpquang.zentask.habits.CountdownQueries
 import com.vuhpquang.zentask.habits.HabitSchedule
+import com.vuhpquang.zentask.habits.HabitScript
 import com.vuhpquang.zentask.habits.Stamp
+import com.vuhpquang.zentask.habits.isAvoid
 import com.vuhpquang.zentask.model.Countdown
 import com.vuhpquang.zentask.model.Habit
 import com.vuhpquang.zentask.model.HabitCheckin
@@ -70,28 +72,56 @@ object NotificationPlanner {
         h.isAndPlace() || (h.placeId != null && h.placeRemindedOn == stamp)
 
     private fun habits(habits: List<Habit>, checkins: List<HabitCheckin>, today: LocalDate, zone: TimeZone, from: Long): List<PlannedReminder> {
-        val doneByHabit = checkins.filter { !it.deleted && it.status == 2 }.groupBy({ it.habitId }, { it.stamp })
+        val settled = checkins.filter { !it.deleted && (it.status == HabitCheckin.DONE || it.status == HabitCheckin.SKIPPED) }
+            .groupBy({ it.habitId }, { it.stamp }).mapValues { it.value.toSet() }
         val out = mutableListOf<PlannedReminder>()
         for (h in habits) {
-            if (h.deleted || h.archivedAt != null || h.reminders.isEmpty() || h.isAndPlace()) continue
+            if (h.deleted || h.archivedAt != null) continue
+            if (h.isAvoid) {
+                val answered = checkins.filter { !it.deleted && it.habitId == h.id && it.status != HabitCheckin.NONE }.mapTo(HashSet()) { it.stamp }
+                out += RulePlanner.asks(h, answered, today, zone, from, HABIT_DAYS)
+                continue
+            }
+            val script = HabitScript.parse(h.script)
+            val rule = ReminderRule.parse(h.remindWhen)
+            if (rule != null) {
+                val done = settled[h.id].orEmpty()
+                for (i in 0 until HABIT_DAYS) {
+                    val day = today.plus(i, DateTimeUnit.DAY)
+                    val stamp = Stamp.of(day)
+                    if (!reminds(h, day, stamp, done, zone)) continue
+                    for ((f, fire) in RulePlanner.habitFires(h, rule, day, zone)) {
+                        if (fire > from) out += habitReminder(h, stamp, f.minute, fire, script, rule.loud)
+                    }
+                }
+                continue
+            }
+            if (h.reminders.isEmpty() || h.isAndPlace()) continue
             val times = h.reminders.mapNotNull(::clockMinutes).distinct()
-            val done = doneByHabit[h.id].orEmpty().toSet()
+            val done = settled[h.id].orEmpty()
             for (i in 0 until HABIT_DAYS) {
                 val day = today.plus(i, DateTimeUnit.DAY)
                 val stamp = Stamp.of(day)
-                if (stamp in done || habitMutedByPlace(h, stamp) || !HabitSchedule.isScheduled(h, day, zone, done) || !HabitSchedule.remindsOn(h, day)) continue
+                if (habitMutedByPlace(h, stamp) || !reminds(h, day, stamp, done, zone)) continue
                 for (m in times) {
                     val fire = at(day, m, zone)
-                    if (fire <= from) continue
-                    out += PlannedReminder(
-                        id = "zt.h.${h.id}.$stamp.$m", taskId = "", title = h.name.ifBlank { "Habit" }, fireAt = fire,
-                        kind = PlannedReminder.KIND_HABIT, body = h.encouragement.ifBlank { "Time to check in" }, habitId = h.id, stamp = stamp,
-                    )
+                    if (fire > from) out += habitReminder(h, stamp, m, fire, script, loud = false)
                 }
             }
         }
         return out
     }
+
+    /** Whether [h] may remind on [day]: due then, past its first reminding day, and not done or skipped. */
+    fun reminds(h: Habit, day: LocalDate, stamp: Int, done: Set<Int>, zone: TimeZone): Boolean =
+        stamp !in done && HabitSchedule.isScheduled(h, day, zone, done) && HabitSchedule.remindsOn(h, day)
+
+    /** The notification for a habit on [stamp]; [minute] of the day only makes its id. */
+    fun habitReminder(h: Habit, stamp: Int, minute: Int, fire: Long, script: HabitScript?, loud: Boolean): PlannedReminder = PlannedReminder(
+        id = "zt.h.${h.id}.$stamp.$minute", taskId = "", title = h.name.ifBlank { "Habit" } + if (script?.asks == true) " is due" else "", fireAt = fire,
+        kind = PlannedReminder.KIND_HABIT, habitId = h.id, stamp = stamp, loud = loud, script = script?.mode.orEmpty(),
+        body = if (script?.asks == true) "Run the script now?" else h.encouragement.ifBlank { "Time to check in" },
+    )
 
     private fun countdowns(countdowns: List<Countdown>, prefs: NotificationPrefs, today: LocalDate, zone: TimeZone, from: Long): List<PlannedReminder> {
         val out = mutableListOf<PlannedReminder>()

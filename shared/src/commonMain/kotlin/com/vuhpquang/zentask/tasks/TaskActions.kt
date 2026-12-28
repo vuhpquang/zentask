@@ -258,7 +258,9 @@ class TaskActions(
         val t = trigger?.takeIf { it == com.vuhpquang.zentask.model.Place.ARRIVE || it == com.vuhpquang.zentask.model.Place.LEAVE }
         val on = placeId != null && t != null
         val w = PlaceWindow.clean(mode, from, to)
-        store.update(tasks, id) {
+        store.update(tasks, id) { task ->
+            val same = if (on) task.placeId == placeId && task.placeTrigger == t && task.placeMode == w.mode && task.placeFrom == w.from && task.placeTo == w.to else task.placeId == null
+            val it = if (same) task else task.copy(remindWhen = null)
             if (on) it.copy(placeId = placeId, placeTrigger = t, placeMode = w.mode, placeFrom = w.from, placeTo = w.to)
             else it.copy(placeId = null, placeTrigger = null, placeMode = null, placeFrom = null, placeTo = null, placeRemindedOn = null)
         }
@@ -308,7 +310,9 @@ class TaskActions(
 
     /** Reminder triggers (`TRIGGER:-PT15M`…), duplicates dropped. */
     fun setReminders(id: String, triggers: List<String>) {
-        store.update(tasks, id) { it.copy(reminders = triggers.map(String::trim).filter(String::isNotEmpty).distinct()) }
+        val clean = triggers.map(String::trim).filter(String::isNotEmpty).distinct()
+        // Plain reminders set from outside the rule editor replace the rule.
+        store.update(tasks, id) { it.copy(reminders = clean, remindWhen = if (clean == it.reminders) it.remindWhen else null) }
     }
 
     fun pin(id: String) {

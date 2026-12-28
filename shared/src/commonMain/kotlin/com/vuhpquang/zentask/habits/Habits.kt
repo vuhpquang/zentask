@@ -60,7 +60,7 @@ object HabitSchedule {
      * week / month on (a day past the month's end means its last day). Day-based habits ignore it.
      */
     fun remindsOn(h: Habit, date: LocalDate): Boolean {
-        val from = h.remindFrom ?: return true
+        val from = firstDay(h) ?: return true
         return when {
             monthTarget(h) != null -> {
                 val first = LocalDate(date.year, date.month, 1)
@@ -76,6 +76,24 @@ object HabitSchedule {
             else -> true
         }
     }
+
+    /** Chores counted from the last time they were done: every how many days; null for fixed schedules. */
+    fun fromLast(h: Habit): Int? =
+        if (h.repeatFrom != "last" || parts(h)["FREQ"].let { it != null && it != "DAILY" }) null
+        else parts(h)["INTERVAL"]?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+
+    /** The day of the period (N times a week or month) starting on [start] a counted habit is due by: its first reminding day, else the last one. */
+    fun dueDayIn(h: Habit, start: LocalDate): LocalDate {
+        val end = (if (monthTarget(h) != null) start.plus(1, DateTimeUnit.MONTH) else start.plus(7, DateTimeUnit.DAY)).minus(1, DateTimeUnit.DAY)
+        if (firstDay(h) == null) return end
+        var d = start
+        while (d < end && !remindsOn(h, d)) d = d.plus(1, DateTimeUnit.DAY)
+        return d
+    }
+
+    /** [Habit.remindFrom], or for weekly habits the first weekday named in the reminder rule. */
+    fun firstDay(h: Habit): Int? =
+        h.remindFrom ?: if (weekTarget(h) != null) com.vuhpquang.zentask.notify.ReminderRule.parse(h.remindWhen)?.weekdays()?.minOrNull() else null
 
     /** Every-N-days habits count from their start date, or the day they were created ([zone]). */
     fun isDue(h: Habit, date: LocalDate, zone: TimeZone = TimeZone.currentSystemDefault()): Boolean {
@@ -100,10 +118,16 @@ object HabitSchedule {
     /**
      * Whether the habit belongs on [date] in week strips and the calendar: not before it existed, and for
      * N-times-a-week habits only on days it was done or while the week's target isn't met yet.
-     * [done] = the habit's done days (yyyyMMdd).
+     * [done] = the habit's done days (yyyyMMdd). Quit, limit and goal habits are never scheduled.
      */
     fun isScheduled(h: Habit, date: LocalDate, zone: TimeZone, done: Set<Int>): Boolean {
+        if (h.isAvoid || h.kind == Habit.KIND_GOAL) return false
         startDay(h, zone)?.let { if (date < it) return false }
+        fromLast(h)?.let { n ->
+            if (Stamp.of(date) in done) return true
+            val last = done.mapNotNull(Stamp::date).filter { it < date }.maxOrNull() ?: return true
+            return last.daysUntil(date) >= n
+        }
         val target = weekTarget(h) ?: monthTarget(h) ?: return isDue(h, date, zone)
         if (Stamp.of(date) in done) return true
         val start = periodStart(h, date)!!
@@ -118,7 +142,12 @@ object HabitSchedule {
             return days.sortedBy { it.isoDayNumber }.joinToString(", ") { SHORT[it.isoDayNumber - 1] }
         }
         val interval = parts(h)["INTERVAL"]?.toIntOrNull() ?: 1
-        return if (interval > 1) "Every $interval days" else "Every day"
+        return when {
+            interval <= 1 -> "Every day"
+            interval == 7 -> "Every week"
+            interval % 7 == 0 -> "Every ${interval / 7} weeks"
+            else -> "Every $interval days"
+        }
     }
 }
 
@@ -128,7 +157,9 @@ data class HabitStats(val currentStreak: Int, val longestStreak: Int, val totalD
         /** Days walked back at most (bounds the work for a stray ancient check-in). */
         private const val MAX_DAYS = 3660
 
-        fun of(h: Habit, done: Set<LocalDate>, today: LocalDate, zone: TimeZone = TimeZone.currentSystemDefault()): HabitStats {
+        /** [excused] = skipped days and days covered by a streak shield: they neither count nor break a run. */
+        fun of(h: Habit, done: Set<LocalDate>, today: LocalDate, zone: TimeZone = TimeZone.currentSystemDefault(), excused: Set<LocalDate> = emptySet()): HabitStats {
+            if (HabitSchedule.fromLast(h) != null) return HabitKinds.onTimeStats(h, done, today)
             val target = HabitSchedule.weekTarget(h)
             if (target != null) return periods(target, done.filterTo(HashSet()) { it <= today }, today, "weeks", { it.minus(it.dayOfWeek.isoDayNumber - 1, DateTimeUnit.DAY) }) { it.plus(7, DateTimeUnit.DAY) }
             HabitSchedule.monthTarget(h)?.let { m ->
@@ -142,7 +173,7 @@ data class HabitStats(val currentStreak: Int, val longestStreak: Int, val totalD
             val earliest = maxOf(done.minOrNull() ?: today, floor)
             while (d >= earliest) {
                 if (HabitSchedule.isDue(h, d, zone)) {
-                    if (d in done) current++ else if (!(first && d == today)) break
+                    if (d in done) current++ else if (d !in excused && !(first && d == today)) break
                 }
                 first = false
                 d = d.minus(1, DateTimeUnit.DAY)
@@ -152,7 +183,7 @@ data class HabitStats(val currentStreak: Int, val longestStreak: Int, val totalD
             d = earliest
             while (d <= today) {
                 if (HabitSchedule.isDue(h, d, zone)) {
-                    if (d in done) { run++; longest = maxOf(longest, run) } else if (d != today) run = 0
+                    if (d in done) { run++; longest = maxOf(longest, run) } else if (d != today && d !in excused) run = 0
                 }
                 d = d.plus(1, DateTimeUnit.DAY)
             }
@@ -205,7 +236,9 @@ class HabitActions(
 
     /** Saves an edit made from [original] (the copy the editor opened): only the fields changed in the editor are written. */
     fun update(original: Habit, name: String, icon: String?, color: String?, type: String, goal: Double, step: Double, unit: String, repeatRule: String) {
-        val edited = original.copy(name = name.trim(), icon = icon, color = color, type = type, goal = goal, step = step, unit = unit, repeatRule = repeatRule)
+        val edited = original.copy(name = name.trim(), icon = icon, color = color, type = type, goal = goal, step = step, unit = unit, repeatRule = repeatRule,
+            // A new emoji or colour picked where the drawn ones aren't known replaces them.
+            iconId = if (icon == original.icon) original.iconId else null, tone = if (color == original.color) original.tone else null)
         if (store.get(EntityTypes.habit, original.id)?.deleted == false) store.put(EntityTypes.habit, edited, base = original)
     }
 
@@ -214,7 +247,8 @@ class HabitActions(
         val clean = times.mapNotNull { t ->
             com.vuhpquang.zentask.notify.NotificationPlanner.clockMinutes(t)?.let { m -> "${(m / 60).toString().padStart(2, '0')}:${(m % 60).toString().padStart(2, '0')}" }
         }.distinct().sorted()
-        store.update(EntityTypes.habit, id) { it.copy(reminders = clean) }
+        // Plain times set from outside the rule editor replace the rule.
+        store.update(EntityTypes.habit, id) { it.copy(reminders = clean, remindWhen = if (clean == it.reminders) it.remindWhen else null) }
     }
 
     /**
@@ -229,7 +263,9 @@ class HabitActions(
     fun setPlace(id: String, placeId: String?, trigger: String?, mode: String? = null, from: String? = null, to: String? = null) {
         val t = if (placeId == null) null else if (trigger == com.vuhpquang.zentask.model.Place.LEAVE) trigger else com.vuhpquang.zentask.model.Place.ARRIVE
         val w = com.vuhpquang.zentask.tasks.PlaceWindow.clean(mode, from, to)
-        store.update(EntityTypes.habit, id) {
+        store.update(EntityTypes.habit, id) { h ->
+            val same = h.placeId == placeId && h.placeTrigger == t && h.placeMode == w.mode && h.placeFrom == w.from && h.placeTo == w.to
+            val it = if (same) h else h.copy(remindWhen = null)
             if (placeId != null) it.copy(placeId = placeId, placeTrigger = t, placeMode = w.mode, placeFrom = w.from, placeTo = w.to)
             else it.copy(placeId = null, placeTrigger = null, placeMode = null, placeFrom = null, placeTo = null, placeRemindedOn = null)
         }
@@ -278,16 +314,51 @@ class HabitActions(
             val now = wall()
             val all = checkins(habitId, date)
             if (h.type == Habit.TYPE_REAL) {
-                val total = (all.maxOfOrNull { it.value } ?: 0.0) + (amount ?: h.step)
-                val status = if (total >= h.goal) 2 else if (total > 0) 1 else 0
-                write(habitId, date, all.firstOrNull(), now) { it.copy(value = maxOf(0.0, total), goal = h.goal, status = status, checkinAt = now) }
+                val total = if (h.kind == Habit.KIND_TRACK) amount ?: 0.0 else (all.maxOfOrNull { it.value } ?: 0.0) + (amount ?: h.step)
+                val status = when (h.kind) {
+                    Habit.KIND_LIMIT -> if (h.limitPeriod != HabitKinds.WEEK && total > h.goal) HabitCheckin.SLIPPED else HabitCheckin.DONE
+                    // Any amount is a good day: it adds up to the total, or is simply recorded.
+                    Habit.KIND_GOAL, Habit.KIND_TRACK -> if (total > 0) HabitCheckin.DONE else HabitCheckin.NONE
+                    else -> if (total >= h.goal) 2 else if (total > 0) 1 else 0
+                }
+                write(habitId, date, all.firstOrNull(), now) { it.copy(value = maxOf(0.0, total), goal = h.goal, status = status, checkinAt = now, tiny = false) }
                 all.drop(1).forEach { reset(it) }
             } else if (all.any { it.status == 2 }) {
                 all.forEach { reset(it) }
             } else {
-                write(habitId, date, all.firstOrNull(), now) { it.copy(value = 1.0, goal = h.goal, status = 2, checkinAt = now) }
+                write(habitId, date, all.firstOrNull(), now) { it.copy(value = 1.0, goal = h.goal, status = 2, checkinAt = now, tiny = false) }
             }
         }
+    }
+
+    /** A quit habit's bad day; again = one more time that day. */
+    fun slip(habitId: String, date: LocalDate) = mark(habitId, date) { it.copy(value = if (it.status == HabitCheckin.SLIPPED) it.value + 1 else 1.0, status = HabitCheckin.SLIPPED) }
+
+    /** Leaves the day out on purpose; again = takes that back. A done day stays done. */
+    fun skip(habitId: String, date: LocalDate) {
+        when (checkins(habitId, date).maxOfOrNull { it.status }) {
+            HabitCheckin.SKIPPED -> clear(habitId, date)
+            HabitCheckin.DONE -> Unit
+            else -> mark(habitId, date) { it.copy(value = 0.0, status = HabitCheckin.SKIPPED) }
+        }
+    }
+
+    /** Done in the tiny version: keeps the streak, for half the coins. */
+    fun checkInTiny(habitId: String, date: LocalDate) = mark(habitId, date) { it.copy(value = maxOf(it.value, 1.0), status = HabitCheckin.DONE, tiny = true) }
+
+    private fun mark(habitId: String, date: LocalDate, change: (HabitCheckin) -> HabitCheckin) {
+        store.inTransaction {
+            val h = store.get(EntityTypes.habit, habitId)?.takeIf { !it.deleted } ?: return@inTransaction
+            val now = wall()
+            val all = checkins(habitId, date)
+            write(habitId, date, all.firstOrNull(), now) { change(it.copy(tiny = false)).copy(goal = h.goal, checkinAt = now) }
+            all.drop(1).forEach { reset(it) }
+        }
+    }
+
+    /** Saves the new parts of a habit (kind, icon, stack, tiny version, reminder rule, script…) from an edited copy. */
+    fun edit(original: Habit, edited: Habit) {
+        if (store.get(EntityTypes.habit, original.id)?.deleted == false) store.put(EntityTypes.habit, edited, base = original)
     }
 
     fun clear(habitId: String, date: LocalDate) {
@@ -303,11 +374,11 @@ class HabitActions(
     }
 
     private fun reset(c: HabitCheckin) {
-        if (c.value != 0.0 || c.status != 0) store.update(EntityTypes.habitCheckin, c.id, CHECKIN_FIELDS) { it.copy(value = 0.0, status = 0) }
+        if (c.value != 0.0 || c.status != 0) store.update(EntityTypes.habitCheckin, c.id, CHECKIN_FIELDS) { it.copy(value = 0.0, status = 0, tiny = false) }
     }
 
     private companion object {
-        val CHECKIN_FIELDS = setOf("value", "status", "checkinAt")
+        val CHECKIN_FIELDS = setOf("value", "status", "checkinAt", "tiny")
     }
 }
 

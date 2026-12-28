@@ -111,6 +111,8 @@ class ZenTaskCore(
     val tagActions: TagActions = TagActions(store)
     val listActions: ListActions = ListActions(store)
     val habitActions: HabitActions = HabitActions(store)
+    /** Boards, stacks, rewards, the review and reminder rules. */
+    val habits: com.vuhpquang.zentask.habits.HabitCenter = com.vuhpquang.zentask.habits.HabitCenter(store)
     val attachmentActions: com.vuhpquang.zentask.tasks.AttachmentActions = com.vuhpquang.zentask.tasks.AttachmentActions(store)
     val placeActions: com.vuhpquang.zentask.tasks.PlaceActions = com.vuhpquang.zentask.tasks.PlaceActions(store)
 
@@ -157,7 +159,7 @@ class ZenTaskCore(
         if (due.isEmpty() && habits.isEmpty()) return null
         val stamp = todayStamp()
         store.inTransaction {
-            due.filter { it.isAndPlace() || planner.hasTimeReminders(it) }
+            due.filter { it.remindWhen != null || it.isAndPlace() || planner.hasTimeReminders(it) }
                 .forEach { t -> store.update(EntityTypes.task, t.id) { it.copy(placeRemindedOn = stamp) } }
             habits.forEach { h -> store.update(EntityTypes.habit, h.id) { it.copy(placeRemindedOn = stamp) } }
         }
@@ -174,13 +176,12 @@ class ZenTaskCore(
     fun todayStamp(): Int = Stamp.of(today())
 
     /** Every habit (archived ones flagged) with its stats and check-ins, in sidebar order. */
-    fun habitRows(): List<HabitRow> =
-        HabitBoard.rows(store.list(EntityTypes.habit), store.list(EntityTypes.habitCheckin), today())
+    fun habitRows(): List<HabitRow> = habits.rows()
 
     /** Habits as seen on another day (yyyyMMdd): `dueToday` / `doneToday` are about that day (Calendar's day list). */
     fun habitRowsOn(stamp: Int): List<HabitRow> {
         val day = Stamp.date(stamp) ?: return habitRows()
-        return HabitBoard.rows(store.list(EntityTypes.habit), store.list(EntityTypes.habitCheckin), day)
+        return habits.rowsOn(day)
     }
 
     /** Yes/no habit: toggle the day. Number habit: add its step. */

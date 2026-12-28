@@ -7,6 +7,9 @@ import com.vuhpquang.zentask.model.Habit
 import com.vuhpquang.zentask.model.HabitCheckin
 import com.vuhpquang.zentask.model.Place
 import com.vuhpquang.zentask.model.Task
+import com.vuhpquang.zentask.notify.NotificationPlanner
+import com.vuhpquang.zentask.notify.ReminderRule
+import com.vuhpquang.zentask.notify.RuleContext
 import com.vuhpquang.zentask.store.ZenStore
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -99,9 +102,14 @@ object LocationPlanner {
     /** One region to watch: a place and which transitions have open tasks waiting on them. */
     data class Watch(val place: Place, val arrive: Boolean, val leave: Boolean)
 
-    private fun waiting(t: Task) = !t.deleted && t.trashedAt == null && t.status == com.vuhpquang.zentask.model.TaskStatus.OPEN && t.placeId != null
+    private fun open(t: Task) = !t.deleted && t.trashedAt == null && t.status == com.vuhpquang.zentask.model.TaskStatus.OPEN
+    private fun live(h: Habit) = !h.deleted && h.archivedAt == null
 
-    private fun watching(h: Habit) = !h.deleted && h.archivedAt == null && h.placeId != null
+    // A reminder rule replaces the place fields (they are only kept for older clients).
+    private fun waiting(t: Task) = open(t) && t.placeId != null && ReminderRule.parse(t.remindWhen) == null
+    private fun watching(h: Habit) = live(h) && h.placeId != null && ReminderRule.parse(h.remindWhen) == null
+
+    private fun rulePlaces(rule: ReminderRule?): List<Pair<String, String?>> = rule?.places().orEmpty()
 
     /**
      * Places with open tasks or live habits reminding on arrival and/or on leaving (Android watches at most 100
@@ -109,11 +117,14 @@ object LocationPlanner {
      */
     fun watches(tasks: List<Task>, places: List<Place>, max: Int = 100, habits: List<Habit> = emptyList()): List<Watch> {
         val triggers = tasks.filter(::waiting).map { it.placeId!! to it.placeTrigger } +
-            habits.filter(::watching).map { it.placeId!! to it.placeTrigger }
+            habits.filter(::watching).map { it.placeId!! to it.placeTrigger } +
+            tasks.filter(::open).flatMap { rulePlaces(ReminderRule.parse(it.remindWhen)) } +
+            habits.filter(::live).flatMap { rulePlaces(ReminderRule.parse(it.remindWhen)) }
         val byPlace = triggers.groupBy({ it.first }, { it.second })
         return places.filter { !it.deleted && it.id in byPlace }.map { p ->
             val ts = byPlace.getValue(p.id)
-            Watch(p, ts.any { it == Place.ARRIVE }, ts.any { it == Place.LEAVE })
+            // "While I am at" needs both, to know whether the device is there.
+            Watch(p, ts.any { it != Place.LEAVE }, ts.any { it != Place.ARRIVE })
         }.take(max)
     }
 
@@ -132,7 +143,12 @@ object LocationPlanner {
         val stamp = Stamp.of(today)
         val minute = local.hour * 60 + local.minute
         val dayStart = today.atStartOfDayIn(zone).toEpochMilliseconds()
-        return waitingHere.filter { t ->
+        val context = RuleContext(today, minute, if (trigger == Place.ARRIVE) setOf(placeId) else emptySet())
+        val byRule = tasks.filter { t ->
+            open(t) && t.placeRemindedOn != stamp && (anchorDay(t, zone)?.let { today >= it } ?: true) &&
+                ReminderRule.parse(t.remindWhen)?.onPlace(placeId, trigger, context) == true
+        }
+        return byRule + waitingHere.filter { t ->
             if (t.isAndPlace()) {
                 t.placeRemindedOn != stamp && remindsToday(t, today, zone) &&
                     inWindow(t.placeFrom, t.placeTo, defaultFrom(t, zone, allDayMinutes), minute)
@@ -192,7 +208,12 @@ object LocationPlanner {
     fun dueHabits(habits: List<Habit>, checkins: List<HabitCheckin>, placeId: String, trigger: String, today: LocalDate, zone: TimeZone, now: Long? = null): List<Habit> {
         val stamp = Stamp.of(today)
         val minute = now?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(zone) }?.let { it.hour * 60 + it.minute }
-        return habits.filter { watching(it) && it.placeId == placeId && it.placeTrigger == trigger }.filter { h ->
+        val byRule = if (minute == null) emptyList() else habits.filter { h ->
+            live(h) && h.placeRemindedOn != stamp && ReminderRule.parse(h.remindWhen)
+                ?.onPlace(placeId, trigger, RuleContext(today, minute, if (trigger == Place.ARRIVE) setOf(placeId) else emptySet())) == true &&
+                NotificationPlanner.reminds(h, today, stamp, checkins.filter { !it.deleted && it.habitId == h.id && it.status in SETTLED }.mapTo(HashSet()) { it.stamp }, zone)
+        }
+        return byRule + habits.filter { watching(it) && it.placeId == placeId && it.placeTrigger == trigger }.filter { h ->
             val done = checkins.filter { !it.deleted && it.status == 2 && it.habitId == h.id }.mapTo(HashSet()) { it.stamp }
             stamp !in done && HabitSchedule.isScheduled(h, today, zone, done) && HabitSchedule.remindsOn(h, today) && when {
                 minute == null -> true
@@ -240,6 +261,8 @@ object LocationPlanner {
         }
         return out.values.sortedBy { it.fireAt }
     }
+
+    private val SETTLED = setOf(HabitCheckin.DONE, HabitCheckin.SKIPPED)
 
     /** Notification text for those tasks at [place]. */
     fun message(place: Place, trigger: String, tasks: List<Task>): Pair<String, String> =
