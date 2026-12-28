@@ -18,6 +18,9 @@ final class WifiPlaces: NSObject, CWEventDelegate, CLLocationManagerDelegate {
     private(set) var ssid: String?
     private static let insideKey = "location.insideWifi"
 
+    /// The places this Mac is at, by its Wi‑Fi.
+    var inside: [String] { UserDefaults.standard.stringArray(forKey: Self.insideKey) ?? [] }
+
     func start(core: ZenTaskCore) {
         guard self.core == nil else { return }
         self.core = core
@@ -60,8 +63,9 @@ final class WifiPlaces: NSObject, CWEventDelegate, CLLocationManagerDelegate {
         UserDefaults.standard.set(Array(after), forKey: Self.insideKey)
         guard notify else { return }
         for change in LocationPlanner.shared.changes(before: before, after: after) {
-            guard let placeId = change.first as String?, let trigger = change.second as String?,
-                  let hit = core.locationReminder(placeId: placeId, trigger: trigger), let text = hit.second else { continue }
+            guard let placeId = change.first as String?, let trigger = change.second as String? else { continue }
+            ReminderRunner.shared.place(placeId, trigger: trigger)
+            guard let hit = core.locationReminder(placeId: placeId, trigger: trigger), let text = hit.second else { continue }
             let content = UNMutableNotificationContent()
             content.title = text.first as String? ?? ""
             content.body = text.second as String? ?? ""

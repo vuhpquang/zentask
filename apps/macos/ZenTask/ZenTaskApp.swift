@@ -42,9 +42,12 @@ struct ZenTaskApp: App {
         _panelCalendar = State(initialValue: PanelCalendar(core: model.core))
         _focus = State(initialValue: FocusModel(core: model.core))
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-            tasks.reminders = Reminders(core: model.core)
+            let reminders = Reminders(core: model.core)
+            tasks.reminders = reminders
             DateMenuPopover.start()
             model.start()
+            ScriptRunner.shared.start(core: model.core, reminders: reminders)
+            ReminderRunner.shared.start(core: model.core, reminders: reminders, habits: _habits.wrappedValue)
             IntentBridge.tasks = tasks
             IntentBridge.focus = _focus.wrappedValue
             Updater.shared.startAutomaticChecks()
@@ -123,6 +126,7 @@ struct MainWindow: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(TasksModel.self) private var tasks
     @Environment(FocusModel.self) private var focusModel
+    @Environment(HabitsModel.self) private var habits
     @State private var tab: RailTab = {
         #if DEBUG
         if let area = ProcessInfo.processInfo.environment["ZENTASK_OPEN_AREA"], let tab = RailTab(rawValue: area) { return tab }
@@ -141,6 +145,7 @@ struct MainWindow: View {
                 case .today: TodayView()
                 case .calendar: CalendarView()
                 case .habits: HabitsView()
+                case .rewards: RewardsView()
                 case .countdown: CountdownsView()
                 case .matrix: MatrixView(openTask: { id in open(nil, id) })
                 case .focus: FocusView()
@@ -159,6 +164,12 @@ struct MainWindow: View {
         .onAppear {
             Usage.opened(tab.feature) // the area the window opens on
             IntentBridge.openArea = { tab = $0 }
+            IntentBridge.openHabit = { id in
+                habits.selection = id
+                habits.reviewing = false
+                UserDefaults.standard.set(HabitView.list.rawValue, forKey: HabitView.storageKey)
+                tab = .habits
+            }
             let open = openWindow
             MainWindowOpener.open = { open(id: "main") }
             IntentBridge.openSmart = { tasks.sidebar = .smart($0) }

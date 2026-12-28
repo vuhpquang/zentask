@@ -59,6 +59,15 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   - `habits/` — `HabitSchedule` (TickTick rule formats: daily, BYDAY, `TT_TIMES=n` a week), `HabitStats`
     (day or week streaks), `HabitActions` (check-in id `chk_<habitId>_<yyyyMMdd>`, toggle or accumulate),
     `CountdownQueries`/`CountdownActions` (yearly repeats, 29 Feb → 28), `HabitBoard` (rows/cards for the UIs and MCP).
+    Since the overhaul (spec `2026-12-28-habits-overhaul-design.md`): `core.habits` = `HabitCenter` is the one door for the UIs.
+    `HabitKinds` (build/quit/limit/chore/goal/track; check-in status 0 none, 1 partial, 2 done, 3 skipped, 4 slipped; clean days,
+    strength), `HabitStacks` (after a habit or `moment:<id>`, day parts, drag slots), `HabitRewards` (coins are **derived** from
+    check-ins since the Preference `rewards.since`, only purchases, quests, shields and bonuses are `coinEntry` records; quests,
+    store, badges), `HabitReview`, `HabitScript` (JSON), `HabitIcons` (ids and emoji mapping; `HabitIconData.kt` is generated).
+    Call `settle()` after check-ins (safe any time). Older apps keep working: `icon` holds the nearest emoji, `color` the tone's hex.
+  - `notify/ReminderRule` — "Remind me" for habits and tasks: cards (or) of lines (and), JSON in `remindWhen`; `RuleText` = its
+    words. `setHabitRule`/`setTaskRule` also write the nearest old fields (`reminders`, `placeId`, …) for older apps. Event kinds
+    (place, mac, power, after) fire live on a device, times are planned ahead.
   - `calendar/` — `CalendarQueries` (Day/Week/Month content: visible events + dated tasks + countdowns + habits,
     all-day row, timed entries clipped per day with overlap columns; filtered by `CalendarViewOptions`, the
     synced Preference `calendar.view`: colours incl. one fixed habit/countdown colour, Classic/Modern item style,
@@ -94,7 +103,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   below Any time / Overdue: Suggestions (`TodayBoard.suggestions`: every undated open task, list chips, "show others", sun = `core.planToday`), Done today, Countdowns (both apps);
   on wide windows `Today/TodayTimeline.swift` sits between them: today's hours, blocks, now line; Any time / Overdue / Suggestions rows
   dropped on it get that time, 15-min steps; "Suggest times" shows ghost blocks there, or as lines in Schedule without it),
-  Calendar ⌘2, Habits ⌘3, Lists ⌘4, tools Countdown ⌘5 / Focus ⌘6 / Matrix ⌘7 (hidden via `features.<tab>`, Settings → Look),
+  Calendar ⌘2, Habits ⌘3, Rewards ⌘8, Lists ⌘4, tools Countdown ⌘5 / Focus ⌘6 / Matrix ⌘7 (hidden via `features.<tab>`, Settings → Look),
   above the tools: Search (⌘K or ⌘P) and Sync (⌘S; turns while syncing, red when it failed or signed out → Settings); last area = UserDefaults `main.area`.
   Lists area = `Tasks/TasksView` (sidebar | list | detail) driven by `TasksModel`, which reloads the
   `TaskIndex` off the main thread on `core.recordChanges` (80 ms debounce). `Services/Reminders` schedules
@@ -104,9 +113,11 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   `CalendarModel` + `CalendarView` (Week/Day grid, Month, Unscheduled panel); Settings → Calendars (accounts and
   working hours: Day/Week open fitted to `calendar.workStart`–`workEnd`, 08–21 by default). Short blocks are one line
   (`TitleAndTime`: title truncates, time stays) with a gap between stacked blocks.
-  `Habits/` (rail ⌘3): `HabitsModel` + `HabitsView` (rows grouped by frequency — or by section when there are sections —
-  with seven day dots | detail with stat tiles and month map; cards = UserDefaults `habits.cards`) + `HabitEditor` (a new habit
-  starts with UserDefaults `habits.defaultReminder`, Settings → Habits). `Countdowns/` (rail ⌘5): `CountdownsModel` + `CountdownsView` (card grid, editor).
+  `Habits/` (rail ⌘3): `HabitsModel` + `HabitsView` = List | Day | Gallery (UserDefaults `habits.view`) or `HabitReviewView`
+  (`habits.review`), sheets through `HabitSheet` → `HabitEditor` (`HabitDraft`, `HabitPreset`), `RemindRuleEditor` (tasks too: the bell
+  row in `TaskDetailView`), `ScriptEditor`. **Every check-in on the Mac goes through `CheckIns`**, which tells `ReminderRunner` when a
+  habit is finished (next in the stack, bonuses). `Rewards/` (rail ⌘8). Drawn icons come from `art/habits/*.json` (bundle resources).
+  A new habit starts with UserDefaults `habits.defaultReminder` (Settings → Habits). `Countdowns/` (rail ⌘5): `CountdownsModel` + `CountdownsView` (card grid, editor).
   Countdowns with "show in calendar" appear as all-day entries. `Matrix/` (rail ⌘7): Eisenhower quadrants from `TaskIndex.matrix`,
   drag between quadrants sets priority. `Search/SearchOverlay` (⌘K / ⌘P, rail and header search icons): areas and Settings by name, tasks/notes, lists, smart lists,
   tags, accent-insensitive. Android `SearchScreen` finds the same; `SyncButton` + search sit in the Today, Habits and Lists headers, in the Calendar's "…". `Calendar/CalendarChrome.swift`: left column (mini month with lunar dates, the day's habits via `core.habitRowsOn`, "Not
@@ -261,10 +272,10 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   (source `zentask-macos`) first thing in `ZenTaskApp.init` (not under XCTest), so Settings → Updates shows the Privacy
   switch; `Usage.opened(id)` = `feature_opened`, called on navigation (model `didSet`s, window/sheet/popover shown),
   never in a view body. Ids (shared with Android where the screens match; add, never rename): areas `today`/`calendar`/
-  `habits`/`lists`/`countdown`/`focus`/`matrix` (`RailTab.feature`, on tab change and when the main window opens),
+  `habits`/`rewards`/`lists`/`countdown`/`focus`/`matrix` (`RailTab.feature`, on tab change and when the main window opens),
   `search` (⌘K), `settings` (window opened), `stats`, `places`, `task_detail` (detail pane none → a task; not for a task
   just created), `quick_add` (global Quick Add window); Mac-only `menu_bar` (popover), `summary`, `plan_day` (menu
-  item, not the daily auto-offer), `templates`. DEBUG sends nothing; `APPSHELL_TELEMETRY_LOG=1` prints the payloads. Shared code changes go to `vuhpquang/app-shell` first (hub rule `.claude/rules/app-shell.md`). Windows (P8) must ship with one.
+  item, not the daily auto-offer), `templates`; habits: `habit_review`, `habit_script_run`, `reminder_rule`, `habit_wait`. DEBUG sends nothing; `APPSHELL_TELEMETRY_LOG=1` prints the payloads. Shared code changes go to `vuhpquang/app-shell` first (hub rule `.claude/rules/app-shell.md`). Windows (P8) must ship with one.
 - `scripts/` — `lib/env.sh` (sourced by all), build, release, deploy, signing, icon.
 - `docs/brand/zentask-logo.png` and `apps/macos/ZenTask/ZenTask.icon` (the app icon: Icon Composer bundle with a
   light and a dark gradient fill, so the Dock's dark/tinted icon styles keep ZenTask's colours) — generated by
@@ -278,6 +289,12 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
 - Mac: `Services/Reminders.swift` (categories task/habit/plain, Snooze 5m/15m/1h/Tomorrow, Check in),
   Settings → Notifications (`Settings/NotificationSettings.swift`). Clicking a task notification opens
   `zentask://task/<id>`.
+- Mac, live rules: `Services/ReminderRunner.swift` (minute tick, screens waking = "I open the Mac", places from `WifiPlaces`; once a
+  day per id, UserDefaults `reminders.shown`). `Services/ScriptRunner.swift` runs a chore's command in the login shell: only
+  commands typed on this Mac or approved once (`script.approved`, SHA-256), one log per habit in Application Support
+  `scripts/<id>.log`, stops exactly the process and its children (`ProcessTree`). MCP can't set scripts. "Loudly" = `.timeSensitive`
+  level + `Resources/alarm.caf` (`scripts/make-alarm.py`); **don't add the time-sensitive entitlement**: it is restricted and a
+  self-signed app with it doesn't launch.
 - Android: `Reminders.kt` (one channel "reminders"; Done / Check in + snooze 15 min / 1 hour; snoozes are
   alarms with `zs.` ids that `sync` leaves alone), Settings → Notifications (`ui/NotificationSettings.kt`).
 - New dated tasks get the default reminder via `TaskActions.defaultReminders` (set by the core from the prefs).
@@ -288,7 +305,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
 - Countdowns: `Countdown.reminders` = "<days before>@HH:mm" ("7@09:00"); null = the prefs defaults, empty = none
   (`CountdownActions.setReminders`, `NotificationPlanner.countdownReminders`). Countdown notifications have Snooze.
 - All-day triggers at 09:00 (every preset, TickTick's default) and "on time" fire at the prefs' all-day time;
-  other explicit times stay. Habit reminder times: `HabitActions.setReminders` (Mac habit editor → Reminders).
+  other explicit times stay. Habit reminder times: `HabitActions.setReminders`; the Mac writes rules (`setHabitRule`).
 - Start reminding for tasks (spec `2026-12-19-android-quick-add-and-smart-reminders-design.md`): `Task.remindFrom` (habit
   encoding) on `FREQ=WEEKLY` / `FREQ=MONTHLY` tasks. `ReminderPlanner.startDay` = the latest matching day on or before the
   task's day (one cycle back at most); `fireTimes` adds one reminder a day (`zt.<id>.from<yyyyMMdd>`) from that day on while
@@ -347,7 +364,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
 - Habits remind at places too: `Habit.placeId` + `placeTrigger` (`HabitActions.setPlace`). Their places are watched
   while the habit is live (not archived); on arrive/leave `LocationPlanner.dueHabits` keeps those due today, not done
   and past `remindFrom`, and `core.locationReminder` names them with the tasks in one notification. Deleting a place
-  clears it from habits too. Editors: Mac `HabitEditor` (Location picker + Arrive/Leave + Manage places…), Android
+  clears it from habits too. Editors: Mac `RemindRuleEditor` (places are added in the task's place chip → Manage places…), Android
   `HabitPlacePicker` in `ui/HabitEditors.kt`.
 - Mac location reminders are Wi‑Fi only (owner's choice): `Services/WifiPlaces.swift` (CoreWLAN `ssidDidChange`; reading
   the SSID needs Location Services, `NSLocationUsageDescription` in project.yml, and under the hardened runtime the

@@ -900,6 +900,12 @@ struct EntryDetail: View {
         }
     }
 
+    /// Habit entries are "<habit id>@<day>".
+    private func toggleHabit() {
+        guard let at = entry.id.lastIndex(of: "@"), let stamp = Int32(entry.id[entry.id.index(after: at)...]) else { return }
+        CheckIns.toggle(tasks.core, habitId: String(entry.id[..<at]), stamp: stamp)
+    }
+
     private var info: some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
             Text(entry.title.isEmpty ? "Untitled" : entry.title).font(.title3.weight(.semibold))
@@ -914,9 +920,9 @@ struct EntryDetail: View {
                 }
                 .controlSize(.large)
             } else if entry.kind == "habit" {
-                Button(entry.done ? "Undo check-in" : "Check in") { tasks.core.toggleHabitEntry(entryId: entry.id) }
+                Button(entry.done ? "Undo check-in" : "Check in") { toggleHabit() }
                     .controlSize(.large)
-                Label("A habit · open it in Habits (⌘3)", systemImage: "target").font(.caption).foregroundStyle(.secondary)
+                Label("A habit · open it in Habits (⌘3)", systemImage: "checkmark.circle").font(.caption).foregroundStyle(.secondary)
             } else if entry.kind == "focus" {
                 Label("A focus session", systemImage: "timer").font(.caption).foregroundStyle(.secondary)
             } else if entry.kind == "countdown" {

@@ -21,10 +21,10 @@ final class HabitsModelTests: XCTestCase {
                                            repeatRule: "RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR")
         let back = HabitDraft(habit: h)
         XCTAssertEqual(back.frequency, .weekdays([2, 4, 6]))
-        XCTAssertEqual(back.icon, "🏋️")
+        XCTAssertEqual(back.iconId, "dumbbell", "an emoji shows as its drawing")
         let imported = m.core.habitActions.create(name: "Read", icon: "habit_reading", color: nil, type: "BOOLEAN", goal: 1, step: 1, unit: "", repeatRule: "RRULE:FREQ=DAILY;INTERVAL=1")
-        XCTAssertEqual(HabitDraft(habit: imported).icon, "", "TickTick icon names aren't shown as text")
-        XCTAssertEqual(HabitLook.symbol(imported), "book.fill")
+        XCTAssertEqual(HabitDraft(habit: imported).iconId, "book", "TickTick icon names find a drawing")
+        XCTAssertEqual(HabitDraft(habit: imported).apply(to: imported).icon, "habit_reading", "and stay as they are")
     }
 
     func testTapTogglesTodayAndIgnoresFuture() async throws {
@@ -34,15 +34,15 @@ final class HabitsModelTests: XCTestCase {
         m.save(d, original: nil)
         await m.reload()
         let row = try XCTUnwrap(m.selected)
-        let today = m.date(m.today)
-        m.tap(row, on: today)
+        let today = m.today
+        m.tap(row, stamp: today)
         await m.reload()
         XCTAssertTrue(try XCTUnwrap(m.selected).doneToday)
         XCTAssertEqual(m.selected?.stats.currentStreak, 1)
-        m.tap(try XCTUnwrap(m.selected), on: Calendar.current.date(byAdding: .day, value: 1, to: today)!)
+        m.tap(try XCTUnwrap(m.selected), stamp: m.stamp(Calendar.current.date(byAdding: .day, value: 1, to: m.date(today))!))
         await m.reload()
         XCTAssertEqual(m.selected?.doneStamps.count, 1, "future days can't be checked in")
-        m.tap(try XCTUnwrap(m.selected), on: today)
+        m.tap(try XCTUnwrap(m.selected), stamp: today)
         await m.reload()
         XCTAssertEqual(m.selected?.doneToday, false, "second click undoes")
     }
@@ -56,16 +56,16 @@ final class HabitsModelTests: XCTestCase {
         d.unit = "cups"
         m.save(d, original: nil)
         await m.reload()
-        let today = m.date(m.today)
-        m.tap(try XCTUnwrap(m.selected), on: today)
-        m.add(try XCTUnwrap(m.selected), amount: 1.5, on: today)
+        let today = m.today
+        m.tap(try XCTUnwrap(m.selected), stamp: today)
+        m.add(try XCTUnwrap(m.selected), amount: 1.5, stamp: today)
         await m.reload()
         XCTAssertEqual(m.selected?.todayValue, 2.5)
         XCTAssertEqual(m.selected?.doneToday, false)
-        m.add(try XCTUnwrap(m.selected), amount: 0.5, on: today)
+        m.add(try XCTUnwrap(m.selected), amount: 0.5, stamp: today)
         await m.reload()
         XCTAssertEqual(m.selected?.doneToday, true)
-        m.clear(try XCTUnwrap(m.selected), on: today)
+        m.clear(try XCTUnwrap(m.selected), stamp: today)
         await m.reload()
         XCTAssertEqual(m.selected?.todayValue, 0)
     }
@@ -130,25 +130,12 @@ final class HabitsModelTests: XCTestCase {
         XCTAssertEqual(saved.icon, "habit_running", "TickTick icon name kept")
         var changed = HabitDraft(habit: saved)
         changed.frequency = .timesAWeek(3)
-        changed.icon = "🏃"
+        changed.iconId = "book"
         m.save(changed, original: saved)
         await m.reload()
         XCTAssertEqual(m.rows.first?.habit.repeatRule, "RRULE:FREQ=WEEKLY;TT_TIMES=3")
-        XCTAssertEqual(m.rows.first?.habit.icon, "🏃")
-    }
-
-    func testMonthRateSkipsDaysBeforeCreationAndOffDays() async throws {
-        let m = model()
-        m.month = .now
-        let h = m.core.habitActions.create(name: "Run", icon: nil, color: nil, type: "BOOLEAN", goal: 1, step: 1, unit: "",
-                                           repeatRule: "RRULE:FREQ=DAILY;INTERVAL=2")
-        await m.reload()
-        let today = m.date(m.today)
-        m.tap(try XCTUnwrap(m.rows.first), on: today)
-        await m.reload()
-        let stats = m.monthStats(try XCTUnwrap(m.rows.first { $0.habit.id == h.id }))
-        XCTAssertEqual(stats.done, 1)
-        XCTAssertEqual(stats.rate, 1, "created today: today is the only due day so far")
+        XCTAssertEqual(m.rows.first?.habit.iconId, "book")
+        XCTAssertEqual(m.rows.first?.habit.icon, "📚", "older apps get the nearest emoji")
     }
 
     func testCalendarViewOptionsAndHabitCheckInFromTheCalendar() async throws {
@@ -177,24 +164,22 @@ final class HabitsModelTests: XCTestCase {
         XCTAssertTrue(SearchOverlay.fold("Chụp hình đồ kỉ niệm").contains(SearchOverlay.fold("do ki niem")))
     }
 
-    func testHabitsWithoutSectionsGroupByFrequencyAndWeekIsMondayFirst() async throws {
+    func testHabitsGroupByKindInTheListsOrder() async throws {
         let m = model()
-        var d = HabitDraft()
-        d.name = "Read"
-        m.save(d, original: nil)
-        var w = HabitDraft()
-        w.name = "Gym"
-        w.frequency = .timesAWeek(3)
-        m.save(w, original: nil)
+        for (name, kind) in [("Weight", HabitKind.track), ("Read", .build), ("Scrolling", .quit), ("Bins", .chore), ("Games", .limit), ("Gym", .build)] {
+            var d = HabitDraft()
+            d.name = name
+            d.kind = kind
+            m.save(d, original: nil)
+        }
         await m.reload()
-        XCTAssertEqual(m.groups.map(\.title), ["Every day", "Each week"])
-        XCTAssertEqual(m.groups.map(\.key), ["freq:daily", "freq:weekly"])
-        XCTAssertEqual(m.week.count, 7)
-        XCTAssertEqual(m.calendar.component(.weekday, from: m.weekDays()[0]), 2, "Monday")
-        XCTAssertEqual(m.weekDays().map(m.stamp), m.week.map(\.stamp))
-        m.toggleFold("freq:daily")
-        XCTAssertTrue(m.isFolded("freq:daily"))
-        m.toggleFold("freq:daily")
+        XCTAssertEqual(m.groups.map(\.kind), HabitKind.groups.filter { $0 != .goal })
+        XCTAssertEqual(m.groups.first?.rows.map(\.habit.name), ["Read", "Gym"])
+        XCTAssertEqual(m.lastDays().count, 7)
+        let key = m.groups[0].key
+        m.toggleFold(key)
+        XCTAssertTrue(m.isFolded(key))
+        m.toggleFold(key)
     }
 
     func testKeyComboStoresAndDisplays() throws {

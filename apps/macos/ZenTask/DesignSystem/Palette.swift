@@ -57,6 +57,17 @@ enum Palette {
     static let doneDayInk = dynamic("#234F37", "#BFE6CF")
     static let missedDayInk = dynamic("#852F31", "#F2C2C3")
 
+    /// Habits: good words (a run, clean days), a clean day on dots and maps, and its stronger step on heatmaps.
+    static let goodInk = dynamic("#1D5B3F", "#8FDDB9")
+    static let goodSoft = dynamic("#D3E7DC", "#24453A")
+    static let goodPale = dynamic("#BFDCCB", "#2C5446")
+    /// A slip, going over a limit, and "Missed yesterday".
+    static let slip = dynamic("#C06A20", "#E0924A")
+    static let slipInk = dynamic("#7A3F0C", "#F2C08F")
+    static let onSlip = dynamic("#FFFFFF", "#17181D")
+    /// On the gold of a finished quest.
+    static let onGold = dynamic("#2E2208", "#17181D")
+
     /// Progress: the streak flame, its deep ink (numbers) and the wash behind an active day.
     static let flame = dynamic("#E08A3C", "#F0A45E")
     static let flameCore = dynamic("#F6CF8F", "#FBE0B0")

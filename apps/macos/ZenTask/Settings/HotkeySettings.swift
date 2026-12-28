@@ -7,7 +7,7 @@ struct HotkeySettings: View {
 
     private let appShortcuts: [(String, String)] = [
         ("New task", "⌘N"), ("Search", "⌘K or ⌘P"), ("Sync now", "⌘S"), ("Settings", "⌘,"),
-        ("Tasks · Calendar · Habits · Countdown · Matrix · Focus", "⌘1 – ⌘6"),
+        ("Tasks · Calendar · Habits · Countdown · Matrix · Focus", "⌘1 – ⌘6"), ("Rewards", "⌘8"),
         ("Focus: start or pause · stop", "Space · Esc"),
         ("Complete the selected task", "Space"), ("Move the selected task to Trash", "⌫"),
         ("Calendar: today", "⌘T"), ("Calendar: previous / next", "⌘← / ⌘→"),

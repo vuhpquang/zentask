@@ -91,7 +91,7 @@ struct AreaHeader<Actions: View>: View {
     @ViewBuilder var actions: Actions
 
     var body: some View {
-        HStack(alignment: .top, spacing: Theme.Space.s) {
+        HStack(alignment: subtitle.isEmpty ? .center : .top, spacing: Theme.Space.s) {
             VStack(alignment: .leading, spacing: Theme.Space.xxs) {
                 Text(title).font(.largeTitle.weight(.bold))
                 if !subtitle.isEmpty {
@@ -99,7 +99,7 @@ struct AreaHeader<Actions: View>: View {
                 }
             }
             Spacer(minLength: Theme.Space.m)
-            HStack(spacing: Theme.Space.s) { actions }.padding(.top, Theme.Space.xs)
+            HStack(spacing: Theme.Space.s) { actions }.padding(.top, subtitle.isEmpty ? 0 : Theme.Space.xs)
         }
     }
 }

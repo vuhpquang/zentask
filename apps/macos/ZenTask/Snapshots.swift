@@ -6,6 +6,8 @@ import SwiftUI
 /// to PNGs (offscreen, in-memory database, no Keychain) and exits. Used by the design check.
 @MainActor
 enum Snapshots {
+    private static var sampleHabits: HabitsModel!
+
     static func render(to dir: URL) {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         // The task shots show the Lists area; Today has its own shots.
@@ -13,6 +15,7 @@ enum Snapshots {
         let model = AppModel(core: ZenTaskCore.companion.open(dbPath: nil),
                              keychain: Keychain(service: "com.vuhpquang.zentask.snapshot", directory: FileManager.default.temporaryDirectory.appendingPathComponent("zt-snapshot-secrets")))
         let tasks = TasksModel(core: model.core)
+        sampleHabits = HabitsModel(core: model.core)
         let panel = PanelCalendar(core: model.core)
         let focusDefaults = UserDefaults(suiteName: "zt.snapshot.focus")!
         focusDefaults.removePersistentDomain(forName: "zt.snapshot.focus")
@@ -186,20 +189,12 @@ enum Snapshots {
         cal.newRange = nil
     }
 
-    /// Habits and countdowns with sample data (in-memory core only).
+    /// Habits, Rewards and countdowns with sample data (in-memory core only).
     private static func habitShots(_ model: AppModel, _ tasks: TasksModel, dir: URL) {
         let core = model.core
         let habits = HabitsModel(core: core)
         let countdowns = CountdownsModel(core: core)
-        let read = core.habitActions.create(name: "Read 20 pages", icon: "📚", color: "#5B5FE9", type: "BOOLEAN", goal: 1, step: 1, unit: "", repeatRule: "RRULE:FREQ=DAILY;INTERVAL=1")
-        let water = core.habitActions.create(name: "Drink water", icon: nil, color: "#3B82F6", type: "REAL", goal: 8, step: 1, unit: "cups", repeatRule: "RRULE:FREQ=DAILY;INTERVAL=1")
-        _ = core.habitActions.create(name: "Gym", icon: nil, color: "#EC4899", type: "BOOLEAN", goal: 1, step: 1, unit: "", repeatRule: "RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR")
-        _ = core.habitActions.create(name: "Meditate", icon: nil, color: "#8B5CF6", type: "BOOLEAN", goal: 1, step: 1, unit: "", repeatRule: "RRULE:FREQ=WEEKLY;TT_TIMES=3")
-        let today = core.todayStamp()
-        for back in [0, 1, 2, 3, 5, 6, 8, 9, 10, 11, 12] {
-            core.habitCheckIn(habitId: read.id, stamp: habits.stamp(Calendar.current.date(byAdding: .day, value: -back, to: .now)!))
-        }
-        core.habitAdd(habitId: water.id, stamp: today, amount: 3)
+        let ids = habitSamples(core, habits)
         let year = Calendar.current.component(.year, from: .now)
         _ = core.countdownActions.create(name: "Trip to Đà Lạt", date: habits.stamp(Calendar.current.date(byAdding: .day, value: 12, to: .now)!), type: "COUNTDOWN", repeat: "none", color: "#2E9E88", icon: "🏔️", note: "", showInCalendar: true)
         _ = core.countdownActions.create(name: "Mom's birthday", date: Int32(19601110), type: "BIRTHDAY", repeat: "yearly", color: "#EC4899", icon: nil, note: "", showInCalendar: true)
@@ -207,22 +202,101 @@ enum Snapshots {
         _ = core.countdownActions.create(name: "New year", date: Int32((year + 1) * 10_000 + 101), type: "HOLIDAY", repeat: "none", color: "#F59E0B", icon: "🎆", note: "", showInCalendar: false)
         _ = core.countdownActions.create(name: "Started ZenTask", date: Int32(20261108), type: "COUNTDOWN", repeat: "none", color: "#5B5FE9", icon: nil, note: "", showInCalendar: false)
         wait { await habits.reload(); await countdowns.reload() }
-        habits.selection = read.id
         let env = { (v: AnyView) in AnyView(v.environment(model).environment(tasks).environment(habits).environment(countdowns)) }
-        both(env(AnyView(HabitsView())), size: windowSize, name: "habits", dir: dir)
-        habits.selection = water.id
-        both(env(AnyView(HabitsView())), size: windowSize, name: "habits-number", dir: dir)
+        let defaults = UserDefaults.standard
+        let kept = (defaults.string(forKey: "habits.view"), defaults.string(forKey: "habits.review"))
+        defer { defaults.set(kept.0, forKey: "habits.view"); defaults.set(kept.1, forKey: "habits.review") }
+        for (view, name) in [("list", "habits"), ("day", "habits-day"), ("gallery", "habits-gallery")] {
+            defaults.set(view, forKey: "habits.view")
+            habits.selection = ids["read"]
+            both(env(AnyView(HabitsView())), size: windowSize, name: name, dir: dir)
+        }
+        defaults.set("list", forKey: "habits.view")
+        for (key, name) in [("news", "quit"), ("games", "limit"), ("epic", "chore"), ("water", "number")] {
+            habits.selection = ids[key]
+            both(env(AnyView(HabitsView())), size: windowSize, name: "habits-" + name, dir: dir)
+        }
+        habits.selection = ids["read"]
+        for period in ["week", "month"] {
+            defaults.set(period, forKey: "habits.review")
+            both(env(AnyView(HabitReviewView(preloaded: core.habits.review(stamp: core.habits.reviewStart(month: period == "month"), month: period == "month")))), size: windowSize, name: "review-" + period, dir: dir)
+        }
+        both(env(AnyView(RewardsView())), size: windowSize, name: "rewards", dir: dir)
+        both(env(AnyView(BadgesSheet())), size: nil, name: "sheet-badges", dir: dir)
+        both(env(AnyView(RewardEditor(id: nil))), size: nil, name: "sheet-reward", dir: dir)
+        for kind in HabitKind.allCases {
+            guard let preset = HabitPreset.all(kind).first else { continue }
+            let draft = preset.draft(kind, home: nil, part: nil)
+            both(env(AnyView(HabitEditor(editing: .new, draft: draft, preset: preset.id))), size: nil, name: "sheet-habit-" + kind.rawValue, dir: dir)
+        }
+        if let id = ids["epic"] {
+            both(env(AnyView(HabitEditor(editing: .edit(id)))), size: nil, name: "sheet-habit-edit", dir: dir)
+            both(env(AnyView(HabitEditor(editing: .remind(id)))), size: nil, name: "sheet-remind", dir: dir)
+            let draft = habits.row(id).map { HabitDraft(habit: $0.habit) } ?? HabitDraft()
+            both(env(AnyView(ScriptEditor(draft: .constant(draft), names: habits.names, habitId: id, core: core))), size: nil, name: "sheet-script", dir: dir)
+        }
+        // The same editor for a task, and the calendar's habits of the day.
+        both(AnyView(RemindRuleEditor(rule: .openMac().or(ReminderRule(cards: [[RuleLine(k: "before", v: ["30"])]], then: "once")), subtitle: "Review the TechDay slides, Today 14:00",
+                                      subject: .task(day: true, time: true), core: core) { _ in }), size: nil, name: "sheet-remind-task", dir: dir)
+        let calendar = CalendarModel(core: core)
+        calendar.mode = .day
+        wait { await calendar.reload() }
+        both(env(AnyView(CalendarView().environment(calendar).environment(PanelCalendar(core: core)))), size: windowSize, name: "habits-calendar", dir: dir)
+        both(AnyView(HabitIconPicker(iconId: .constant("book"), tone: .constant("violet"))), size: nil, name: "sheet-icons", dir: dir)
         both(env(AnyView(CountdownsView())), size: windowSize, name: "countdowns", dir: dir)
-        both(env(AnyView(HabitEditor(editing: .new, tasks: tasks))), size: CGSize(width: 560, height: 700), name: "sheet-habit", dir: dir)
-        // A counted habit with several reminder times and a place: the editor that once overflowed its sheet.
-        let gym = core.placeActions.create(name: "Gym", kind: Place.companion.KIND_CUSTOM, latitude: 10.77, longitude: 106.70, radius: 150, wifi: ["GymWifi"])
-        let weekly = core.habitActions.create(name: "Vào PMP mỗi tuần", icon: nil, color: nil, type: Habit.companion.TYPE_BOOLEAN, goal: 1, step: 1, unit: "", repeatRule: "RRULE:FREQ=MONTHLY;TT_TIMES=2")
-        core.habitActions.setReminders(id: weekly.id, times: ["09:00", "10:00", "12:30", "18:00", "21:15"])
-        core.habitActions.setRemindFrom(id: weekly.id, day: KotlinInt(value: 101))
-        core.habitActions.setPlace(id: weekly.id, placeId: gym.id, trigger: Place.companion.LEAVE, mode: nil, from: nil, to: nil)
-        wait { await habits.reload() }
-        both(env(AnyView(HabitEditor(editing: .edit(weekly.id), tasks: tasks))), size: CGSize(width: 560, height: 760), name: "sheet-habit-edit", dir: dir)
         both(env(AnyView(CountdownEditor(editing: .new))), size: CGSize(width: 500, height: 700), name: "sheet-countdown", dir: dir)
+    }
+
+    /// One habit of every kind, about two months of history. Returns their ids by short name.
+    private static func habitSamples(_ core: ZenTaskCore, _ habits: HabitsModel) -> [String: String] {
+        var ids: [String: String] = [:]
+        let home = core.placeActions.create(name: "Home", kind: "home", latitude: 10.77, longitude: 106.70, radius: 150, wifi: [])
+        func stamp(_ back: Int) -> Int32 { habits.stamp(Calendar.current.date(byAdding: .day, value: -back, to: .now)!) }
+        func add(_ key: String, _ kind: HabitKind, _ name: String, _ icon: String, _ tone: String, _ edit: (inout HabitDraft) -> Void = { _ in }) {
+            var d = HabitDraft()
+            d.kind = kind; d.name = name; d.iconId = icon; d.tone = tone; d.isNumber = [.limit, .goal, .track].contains(kind)
+            edit(&d)
+            habits.save(d, original: nil)
+            ids[key] = core.habits.rows().first { $0.habit.name == name }?.habit.id
+        }
+        add("water", .build, "Drink water", "glass", "blue") { $0.isNumber = true; $0.goal = 8; $0.unit = "cups"; $0.dayPart = "morning" }
+        add("stretch", .build, "Stretch 5 minutes", "stretch", "green") { $0.dayPart = "morning"; $0.after = "moment:coffee"; $0.tiny = "One stretch" }
+        add("daily", .build, "Daily Check-in", "calendar", "amber") { $0.dayPart = "morning" }
+        add("walk", .build, "Walk after lunch", "shoe", "green") { $0.dayPart = "afternoon" }
+        add("read", .build, "Read 20 pages", "book", "violet") { $0.dayPart = "evening"; $0.rule = .at("21:30") }
+        add("sleep", .build, "In bed by 23:00", "moon", "violet") { $0.dayPart = "evening"; $0.after = ids["read"] }
+        add("gym", .build, "Gym", "dumbbell", "pink") { $0.frequency = .timesAWeek(3) }
+        add("news", .quit, "Doom scrolling", "phone", "amber") { $0.insteadId = ids["read"]; $0.askAt = "22:00" }
+        add("games", .limit, "Games", "game", "blue") { $0.goal = 60; $0.unit = "min"; $0.step = 15; $0.askAt = "22:00" }
+        add("epic", .chore, "Get Epic Store Games", "gift", "blue") {
+            $0.frequency = .weekdays([5]); $0.fromLast = false
+            $0.rule = ReminderRule(cards: [[RuleLine(k: "place", v: ["arrive", home.id]), RuleLine(k: "span", v: ["18:00", ""]), RuleLine(k: "undone", v: [])], [RuleLine(k: "time", v: ["21:00"])]], then: "nag")
+            $0.script = HabitScript(cmd: "npm --prefix ~/games run claim", mode: "ask", checkIn: true, tellFail: true, stopAfter: 10)
+        }
+        add("watch", .chore, "Recharge Watch", "watch", "teal") { $0.frequency = .everyDays(2); $0.fromLast = true }
+        add("saving", .goal, "Emergency fund", "piggy", "pink") { $0.goal = 20; $0.unit = "m"; $0.endDate = stamp(-120) }
+        add("weight", .track, "Weight", "scale", "teal") { $0.unit = "kg" }
+        for back in 1...62 {
+            if back % 9 != 0 { core.habitAdd(habitId: ids["water"]!, stamp: stamp(back), amount: 8) }
+            if back % 11 != 0 { core.habitCheckIn(habitId: ids["stretch"]!, stamp: stamp(back)) }
+            if back != 1 { core.habitCheckIn(habitId: ids["daily"]!, stamp: stamp(back)) }
+            if back % 5 != 0 { core.habitCheckIn(habitId: ids["walk"]!, stamp: stamp(back)) }
+            if back > 14 || back != 9 { core.habitCheckIn(habitId: ids["read"]!, stamp: stamp(back)) }
+            if back % 6 != 0 { core.habitCheckIn(habitId: ids["sleep"]!, stamp: stamp(back)) }
+            if back % 2 == 0 { core.habitCheckIn(habitId: ids["gym"]!, stamp: stamp(back)); core.habitCheckIn(habitId: ids["watch"]!, stamp: stamp(back)) }
+            if back % 4 == 0 { core.habitAdd(habitId: ids["games"]!, stamp: stamp(back), amount: back % 8 == 0 ? 90 : 45) }
+            if Calendar.current.component(.weekday, from: habits.date(stamp(back))) == 5 { core.habitCheckIn(habitId: ids["epic"]!, stamp: stamp(back)); core.habitAdd(habitId: ids["saving"]!, stamp: stamp(back), amount: 1.5) }
+            if back % 3 == 0 { core.habitAdd(habitId: ids["weight"]!, stamp: stamp(back), amount: 70 + Double(back) / 20) }
+        }
+        core.habits.slip(habitId: ids["news"]!, stamp: stamp(17))
+        core.habitAdd(habitId: ids["water"]!, stamp: stamp(0), amount: 5)
+        core.habitCheckIn(habitId: ids["stretch"]!, stamp: stamp(0))
+        for (name, icon, tone, price) in [("Bubble tea", "boba", "amber", 80), ("Movie night", "movie", "violet", 150), ("New game", "game", "blue", 800), ("New headphones", "phones", "violet", 3000)] {
+            core.habits.saveReward(id: nil, name: name, icon: icon, tone: tone, price: Int32(price), again: true)
+        }
+        core.habits.startRewards()
+        core.habits.settle()
+        return ids
     }
 
     /// Today with lists, today's tasks, overdue ones and a selected task (after the calendar and habit samples).
@@ -297,8 +371,11 @@ enum Snapshots {
     /// `ZENTASK_SNAPSHOT_ONLY=today,calendar`: render only shots whose names start with one of these (data is still seeded).
     private static let only = (ProcessInfo.processInfo.environment["ZENTASK_SNAPSHOT_ONLY"] ?? "").split(separator: ",").map(String.init)
 
-    private static func both(_ view: some View, size: CGSize, name: String, dir: URL) {
+    /// [size] nil = the view's own size, as its window or sheet would have it.
+    private static func both(_ view: some View, size: CGSize?, name: String, dir: URL) {
         if !only.isEmpty, !only.contains(where: { name.hasPrefix($0) }) { return }
+        // Screens that show habits (the main window, Today) need the model; a view's own one wins.
+        let view = view.environment(sampleHabits)
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             write(view, size: size, appearance: appearance, to: dir.appendingPathComponent("\(name)-\(suffix).png"))
         }
@@ -325,10 +402,11 @@ enum Snapshots {
         return try? String(contentsOf: url, encoding: .utf8)
     }
 
-    private static func write(_ view: some View, size: CGSize, appearance: NSAppearance.Name, to url: URL) {
+    private static func write(_ view: some View, size fixed: CGSize?, appearance: NSAppearance.Name, to url: URL) {
         // Themed() as every window has it (the theme's accent, background and card colours).
-        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height).modifier(Themed()).background(Color(nsColor: .windowBackgroundColor)))
+        let host = NSHostingView(rootView: view.frame(width: fixed?.width, height: fixed?.height).modifier(Themed()).background(Color(nsColor: .windowBackgroundColor)))
         host.appearance = NSAppearance(named: appearance)
+        let size = fixed ?? host.fittingSize
         host.frame = CGRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: appearance)

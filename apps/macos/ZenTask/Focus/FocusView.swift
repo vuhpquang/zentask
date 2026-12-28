@@ -49,7 +49,7 @@ struct FocusView: View {
                     Circle().stroke(.quaternary, lineWidth: Theme.Focus.ring)
                     Circle()
                         .trim(from: 0, to: focus.mode == .pomo ? focus.progress(at: context.date) : 1)
-                        .stroke(focus.phase == .rest ? AnyShapeStyle(Color.green.gradient) : AnyShapeStyle(Theme.Habits.gradient),
+                        .stroke(focus.phase == .rest ? AnyShapeStyle(Color.green.gradient) : AnyShapeStyle(Theme.Focus.gradient),
                                 style: StrokeStyle(lineWidth: Theme.Focus.ring, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .opacity(focus.phase == .idle && focus.mode == .stopwatch ? 0 : 1)

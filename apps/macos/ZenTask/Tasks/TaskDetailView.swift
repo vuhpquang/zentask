@@ -14,6 +14,7 @@ struct TaskDetailView: View {
     @State private var newSubtask = ""
     @State private var newTag = ""
     @State private var editingDate = false
+    @State private var editingReminder = false
     @State private var pickingPriority = false
     @State private var pickingList = false
     @State private var addingItem = false
@@ -117,12 +118,16 @@ struct TaskDetailView: View {
             .buttonStyle(.plain)
             .popover(isPresented: $editingDate, arrowEdge: .bottom) { DueEditor(task: task) }
 
-            Button { editingDate = true } label: {
-                DetailRowLabel(symbol: "bell", text: task.reminders.isEmpty ? "No reminder" : task.reminders.map(ReminderText.describe).joined(separator: ", "),
-                               placeholder: task.reminders.isEmpty)
+            Button { editingReminder = true } label: {
+                DetailRowLabel(symbol: "bell", text: reminderText ?? "No reminder", placeholder: reminderText == nil)
             }
             .buttonStyle(.plain)
-            .help("Reminders are set with the date")
+            .sheet(isPresented: $editingReminder) {
+                RemindRuleEditor(rule: ReminderRule.companion.of(t: task), subtitle: task.title + (tasks.day(of: task) == nil ? "" : ", " + dateLabel),
+                                 subject: .task(day: tasks.day(of: task) != nil, time: (task.dueDate ?? task.startDate) != nil && !task.isAllDay), core: tasks.core) {
+                    tasks.core.habits.setTaskRule(id: task.id, rule: $0)
+                }
+            }
 
             Button { editingDate = true } label: {
                 DetailRowLabel(symbol: "repeat", text: task.repeatRule.map { tasks.core.describeRepeat(rule: $0) } ?? "Does not repeat", placeholder: task.repeatRule == nil)
@@ -149,8 +154,17 @@ struct TaskDetailView: View {
             }
 
             tagsRow
-            LocationChip(task: task)
+            // A rule holds the place too.
+            if task.remindWhen == nil { LocationChip(task: task) }
         }
+    }
+
+    private var reminderText: String? {
+        if task.remindWhen != nil {
+            let rule = ReminderRule.companion.of(t: task)
+            return rule.isEmpty ? nil : RuleText.shared.short(rule: rule, names: tasks.core.habits.ruleNames())
+        }
+        return task.reminders.isEmpty ? nil : task.reminders.map(ReminderText.describe).joined(separator: ", ")
     }
 
     private var listPicker: some View {

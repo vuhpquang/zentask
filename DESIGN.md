@@ -21,10 +21,11 @@ and a matching Android app, **Today first** (UI revamp direction A, 2026-12-19, 
 `docs/superpowers/specs/2026-12-19-ui-revamp-design.md`, mock: Claude artifact REpizi2wAZP8J5NBfRiwDB). The four
 things the owner uses every day — calendar, adding/editing a task, reminders, habits — are up front:
 
-- **Mac**: no title bar; a **78 pt rail** with Today, Calendar, Habits, Lists as icon + label (⌘1–4), the tools
+- **Mac**: no title bar; a **78 pt rail** with Today, Calendar, Habits, Rewards, Lists as icon + label (⌘1–4, Rewards ⌘8), the tools
   Countdown, Focus, Matrix as icons at the bottom (⌘5–7, hideable in Settings → Look), a divider and Settings. Today =
   habits strip, Schedule, Any time + Overdue | task detail. Calendar = mini month, the day's habits and Not scheduled
-  on the left | Day/Week/Month grid. Habits = rows grouped by how often with seven day dots | detail. Lists = the old
+  on the left | Day/Week/Month grid. Habits = List (cards per kind, seven day dots | detail), Day (three toned columns to
+  drag in) or Gallery (level rings, heatmaps), and Review (week or month). Rewards = quests, Habit Store, badges. Lists = the old
   three-pane task manager (sidebar | list | detail).
 - **Android**: four bottom tabs Today, Calendar, Habits, Lists; Countdown, Focus, Matrix are tiles at the top of
   Lists; one icon-only "+" FAB.
@@ -65,7 +66,9 @@ Android `ui/Theme.kt` (`ZenColors`, Material 3 light/dark schemes).
 |---|---|---|
 | Accent | per look: Graphite `#4044BE`, Slate `#2D62C8`, Warm paper `#4747B0`, Sage `#1E7A6C`, Plum `#8A3D78`, Dim `#8D91F2`, Ocean `#5FB0F0`, Mocha `#E3967C`; Classic `#5357D6` / `#8F92EE` | `ThemePalettes`, Mac `AppTheme.all` |
 | Palette | per look in shared `appearance/ThemePalettes.kt` (window, card, sidebar, chip, line, text, secondary, rail, faint, accent, accentInk, selected, selectedRow, onAccent, high, medium, low, done, overdue). Graphite: window `#E9E9EE`, card `#FBFBFC`, text `#121219`, secondary `#3D3F50`, accent `#4044BE`; Dim: window `#1B1C22`, card `#24262E`, accent `#8D91F2` on-accent `#17171D`. `ThemePalettesTest` checks text ≥ 7:1, secondary/overdue/on-accent ≥ 4.5:1 | Mac `Palette.role` / `ActivePalette`; Android `Zen` + `LocalPalette` |
-| Brand gradient | `#5C5EE8 → #8C5CF5`, leading → trailing (icon, Focus dial) | `Theme.Habits.gradient` |
+| Brand gradient | `#5C5EE8 → #8C5CF5`, leading → trailing (icon, Focus dial) | `Theme.Focus.gradient` |
+| Drawn tones | amber, gold, green, teal, blue, violet, pink: tile, main, ink and light, per appearance | `art/habits/art.json` → Mac `DrawnArt.tone`, shared `HabitIcons.TONE_HEX` for older apps |
+| Good / slipped | done green fill, `goodInk`, `goodSoft`; a slip is orange `slip` / `slipInk`, never red | `Palette` |
 | Block tone | light fill S×0.15≤0.14 B0.97, bar S×0.75≤0.5 B0.85, ink S≤0.7 B0.43; dark fill S×0.6≤0.45 B0.32, bar B0.75, ink S×0.25 B0.95 | `Theme.Tone.blockLight/blockDark`; Android `blockTone()` |
 | Tone (cards) | light: fill S×0.5≤0.45 B0.91, strong S×0.65≤0.58 B0.86, ink S≤0.75 B0.32; dark: fill S×0.5≤0.42 B0.34, strong S×0.6≤0.5 B0.42, ink S×0.35≤0.3 B0.96 | `Theme.Tone` + `DesignSystem/Tone.swift`; Android `tone()` |
 | Calendar fixed colours | `#E39A52 #9DBA4C #6CBF7A #4FB3A6 #5F8FE0 #9479E0 #DD78A8 #D98D8F`; focus `#8D90DE` | `Theme.Calendar` |
@@ -109,8 +112,22 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
 - Calendar: left column (`CalendarSideBar`: mini month, `DayHabits`, `NotScheduled` cards to drag), header with
   Day/Week/Month segments, filters popover, "…" (Year, Agenda, several days, view options), blocks in block tone with a
   ring for tasks. Android: habit chips row, "Not scheduled" bar → sheet → tap a time.
-- Habits: rows grouped by frequency (or sections) with `HabitRing` + seven day dots (done green, missed daily red
-  ring, today accent ring); detail with grey stat tiles, month map (done/missed tints), reminder row. Cards remain an option.
+- **Drawn icons** (`art/habits/*.json`, made by `scripts/gen-habit-icons.py`; Mac `DesignSystem/Drawn.swift`): 100 habit icons in
+  7 tones, 19 reward icons, 20 badges, coin and flame, on a 48-unit grid in two tones. `IconTile` (radius 28 % of the side,
+  glyph 74 %), `RewardTile`, `BadgeArt`, `Coin`, `CoinPill`. New art goes into the script, never into a view. No emoji for
+  habits, quests or rewards (owner, 2026-12-28); an old emoji shows as its drawing, an unknown one stays.
+- Habits (canvas PUM73HW5HKG7qLRLxRyRLZ, spec `2026-12-28-habits-overhaul-design.md`), Mac `Habits/`:
+  `HabitCheck` (check ring: accent to do, green done, orange missed before, progress ring with "+" for amounts), `DayMark`
+  (round for doing, rounded square for staying away), `LevelRing`, `SegmentBar`, `HabitButtonStyle` (primary/soft/quiet).
+  Day: columns in pale amber, blue, violet with a 2 pt accent outline on the current one, no bar on top; linked cards share
+  a short bar. Quit and limit habits show a number, not a check.
+- Editing a habit: kind tiles, six examples (icon, title, one data line), icon button + name, then rows of icon + title + value
+  token (`TokenMenu`, `TokenPopover`, `TokenButton` in `DesignSystem/ValueToken.swift`). Nothing is explained in text; `InfoButton`
+  is the one (i).
+- Remind me (`RemindRuleEditor`, habits and tasks): a card = conditions joined by "and", cards joined by "or", and the rule as
+  one sentence with the values highlighted (time violet, place green, state amber, device blue).
+- Rewards: quest cards with a progress ring, store cards whose price bar fills as the coins come in, badges. Review: big ring,
+  days (a flame for a perfect one), four numbers, a row per habit, new badges.
 - Countdown: toned gradient card. Matrix, Focus dial, `SearchOverlay` (⌘K), `PlanDayView`, `MenuBarPanel`, widgets.
 - Settings (Mac): General, Reminders, Calendar, Habits, Lists & smart lists, Look, Keyboard shortcuts, Account & sync,
   Import from TickTick, then Updates, About; each pane opens with a one-line summary (`PaneSummary`). Android: one list
@@ -164,8 +181,8 @@ Every animation goes through `Motion` (`DesignSystem/Motion.swift`): `Motion.row
 
 - *Blue→violet gradient* on the "Done today" button, the icon and brand surfaces: it is ZenTask's
   identity (the ensō logo), chosen by the owner.
-- *Emoji as icons* for habits (and countdown icons): user-picked content, like TickTick, via
-  `EmojiPicker` — not decoration chosen by the app.
+- *Emoji as icons* for countdowns and lists: user-picked content, like TickTick, via `EmojiPicker` — not decoration
+  chosen by the app. Habits and rewards have drawn icons instead.
 - *Gradient cards* in Countdown (toned, not saturated) and several colours on screen: the owner asked for
   a comfortable, colourful app; colours encode lists, priorities, habits and countdown kinds.
 
@@ -181,7 +198,7 @@ ZENTASK_SNAPSHOT_ONLY=today,calendar-week,habits,lists,settings-pane ZENTASK_SNA
 
 Renders every screen, light and dark, offscreen (in-memory DB, no Keychain), through `Themed()`, then exits.
 The snapshot set seeds its own sample calendar, habits, lists and tasks (`todayShots`): `today`, `today-detail`,
-`lists`, `settings-pane-<id>` for every pane. Shots that need `~/Downloads/TickTick-backup-2026-11-08.csv` still skip
+`lists`, `habits*`, `review-*`, `rewards`, `sheet-*` (one habit of every kind, `habitSamples`), `settings-pane-<id>` for every pane. Shots that need `~/Downloads/TickTick-backup-2026-11-08.csv` still skip
 without it.
 
 Android: `./gradlew :android:assembleDebug`, install the `.dev` build on the emulator
@@ -199,5 +216,4 @@ then `adb shell cmd uimode night no|yes` and `adb exec-out screencap -p > <file>
   views the revamp didn't touch — move to tokens when touching those views.
 - Theme colours are shared (`ThemePalettes`); list colours offered (`Palette.colors`) and Android `ZenColors` fixed colours
   (habit day map, flame) are still defined per platform; keep them in step by hand.
-- Mac has no editor yet for the place condition (time or place / place in hours) or a task's "Start reminding"; it
-  honours them (shared planners).
+- Mac has no editor yet for a task's "Start reminding"; it honours it (shared planners). Old place conditions open as a rule.

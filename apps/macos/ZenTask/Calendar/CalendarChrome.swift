@@ -333,14 +333,10 @@ private struct DayHabits: View {
             }
             ForEach(rows, id: \.habit.id) { row in
                 HStack(spacing: Theme.Space.s) {
-                    Button { tasks.core.habitCheckIn(habitId: row.habit.id, stamp: stamp) } label: {
-                        HabitRing(done: row.doneToday, size: Theme.Calendar.habitRing)
-                    }
-                    .buttonStyle(.plain)
-                    .help(row.doneToday ? "Undo the check-in" : "Check in")
+                    HabitIcon(habit: row.habit, size: Theme.Calendar.habitIcon)
                     Text(row.habit.name).lineLimit(1)
                     Spacer(minLength: Theme.Space.s)
-                    Text(row.schedule.lowercased()).font(.caption).foregroundStyle(Palette.secondaryText).lineLimit(1)
+                    HabitCheck(row: row, size: Theme.Calendar.habitRing) { CheckIns.toggle(tasks.core, habitId: row.habit.id, stamp: stamp) }
                 }
                 .frame(minHeight: Theme.Card.rowHeight - Theme.Space.xxs)
             }

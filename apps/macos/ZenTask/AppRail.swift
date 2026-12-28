@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Main areas of the app, switched from the rail (spec 2026-12-19 §2). Today, Calendar, Habits and Lists are
+/// Main areas of the app, switched from the rail (spec 2026-12-19 §2). Today, Calendar, Habits, Rewards and Lists are
 /// always there; Countdown, Focus and Matrix are tools at the rail's bottom that Settings → Look can hide.
 enum RailTab: String, Hashable, CaseIterable {
-    case today, calendar, habits, lists, countdown, focus, matrix
+    case today, calendar, habits, rewards, lists, countdown, focus, matrix
 
     /// The old Tasks area is Lists now (intents and tests still say `.tasks`).
     static let tasks = RailTab.lists
@@ -14,6 +14,7 @@ enum RailTab: String, Hashable, CaseIterable {
         case .today: "today"
         case .calendar: "calendar"
         case .habits: "habits"
+        case .rewards: "rewards"
         case .lists: "lists"
         case .countdown: "countdown"
         case .focus: "focus"
@@ -26,6 +27,7 @@ enum RailTab: String, Hashable, CaseIterable {
         case .today: "Today"
         case .calendar: "Calendar"
         case .habits: "Habits"
+        case .rewards: "Rewards"
         case .lists: "Lists"
         case .countdown: "Countdown"
         case .matrix: "Matrix"
@@ -38,6 +40,7 @@ enum RailTab: String, Hashable, CaseIterable {
         case .today: "sun.max"
         case .calendar: "calendar"
         case .habits: "checkmark.circle"
+        case .rewards: "gift"
         case .lists: "list.bullet"
         case .countdown: "hourglass"
         case .matrix: "square.grid.2x2"
@@ -45,8 +48,8 @@ enum RailTab: String, Hashable, CaseIterable {
         }
     }
 
-    /// The four main areas, labelled at the top of the rail.
-    static let main: [RailTab] = [.today, .calendar, .habits, .lists]
+    /// The main areas, labelled at the top of the rail.
+    static let main: [RailTab] = [.today, .calendar, .habits, .rewards, .lists]
     /// Icon-only tools at the bottom.
     static let tools: [RailTab] = [.countdown, .focus, .matrix]
 
@@ -65,6 +68,8 @@ enum RailTab: String, Hashable, CaseIterable {
         case .countdown: "5"
         case .focus: "6"
         case .matrix: "7"
+        // Added later: the others keep their numbers.
+        case .rewards: "8"
         }
     }
 
@@ -72,7 +77,7 @@ enum RailTab: String, Hashable, CaseIterable {
     static let storageKey = "main.area"
 }
 
-/// The rail on the window's left edge: the four main areas as icon + label, the tools as icons at the bottom,
+/// The rail on the window's left edge: the main areas as icon + label, the tools as icons at the bottom,
 /// then Settings. Above the tools: Search (⌘K, ⌘P) and Sync (⌘S; red when it needs attention, details in its tooltip).
 struct AppRail: View {
     @Environment(AppModel.self) private var app

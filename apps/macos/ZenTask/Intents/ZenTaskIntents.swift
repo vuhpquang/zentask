@@ -9,6 +9,8 @@ enum IntentBridge {
     static var focus: FocusModel?
     /// Opens an area of the main window (set by MainWindow).
     static var openArea: ((RailTab) -> Void)?
+    /// Shows one habit (its notification was clicked).
+    static var openHabit: ((String) -> Void)?
     static var openSmart: ((SmartList) -> Void)?
 
     static func core() throws -> ZenTaskCore {

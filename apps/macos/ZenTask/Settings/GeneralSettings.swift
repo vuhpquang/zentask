@@ -101,9 +101,6 @@ struct HabitSettings: View {
                         Text(String(format: "%02d:00", h)).tag(String(format: "%02d:00", h))
                     }
                 }
-            } footer: {
-                Text("A new habit starts with this reminder; change it on the habit any time. Archived habits keep their history at the bottom of Habits.")
-                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

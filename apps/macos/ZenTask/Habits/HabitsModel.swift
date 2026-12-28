@@ -4,13 +4,38 @@ import Observation
 
 /// What the habit sheet shows.
 enum HabitSheet: Identifiable, Hashable {
-    case new
+    /// `part` = the Day column its "+" was in.
+    case new(part: String?)
     case edit(String)
-    var id: String { if case .edit(let id) = self { "edit:\(id)" } else { "new" } }
+    /// Straight to "Remind me".
+    case remind(String)
+
+    static let new = HabitSheet.new(part: nil)
+
+    var id: String {
+        switch self {
+        case .new: "new"
+        case .edit(let id): "edit:\(id)"
+        case .remind(let id): "remind:\(id)"
+        }
+    }
+
+    var habitId: String? {
+        switch self {
+        case .new: nil
+        case .edit(let id), .remind(let id): id
+        }
+    }
 }
 
-/// State of the Habits area: every habit with its stats (built off the main thread by the shared
-/// core, refreshed when any record changes), the selection and the month shown in the detail.
+/// How the Habits area is drawn; remembered on this Mac.
+enum HabitView: String, CaseIterable {
+    case list, day, gallery
+    static let storageKey = "habits.view"
+}
+
+/// State of the Habits and Rewards areas: every habit with its stats, the Day board, coins and the store (built off the
+/// main thread by the shared core, refreshed when any record changes), the selection and the month shown in the detail.
 @MainActor
 @Observable
 final class HabitsModel {
@@ -19,27 +44,40 @@ final class HabitsModel {
 
     private(set) var rows: [HabitRow] = []
     private(set) var today: Int32 = 0
-    /// This week's progress (Monday to Sunday).
-    private(set) var week: [HabitDay] = []
-    private(set) var sections: [HabitSection] = []
-    /// Folded section keys, remembered on this Mac.
+    private(set) var board: HabitDayBoard?
+    private(set) var coins: Int32 = 0
+    private(set) var rewards: RewardsBoard?
+    /// Place and habit names by id, for rules in words.
+    private(set) var names: [String: String] = [:]
+    /// Habit id → its last weeks' `DayState`s, oldest first, ending today.
+    private(set) var heat: [String: [Int32]] = [:]
+    /// Folded group keys, remembered on this Mac.
     private(set) var folded: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "habits.folded") ?? [])
-    var selection: String?
+    var selection: String? { didSet { UserDefaults.standard.set(selection, forKey: Self.selectionKey) } }
     var sheet: HabitSheet?
     var confirmDelete: Habit?
     var showArchived = false
-    /// Any day in the month the detail heatmap shows.
+    /// The week or month review is open over the views.
+    var reviewing = false
+    /// Any day in the month the detail's map shows.
     var month: Date = .now
+    /// The Day board as just dropped, until the reload with the stored one.
+    var arranged: [String: [StackSlot]]?
+    /// Habit id → when its "Wait" is over.
+    private(set) var waits: [String: Date] = HabitsModel.storedWaits()
+
+    private static let selectionKey = "habits.selected"
+    private static let waitsKey = "habits.waits"
 
     private var started = false
     private var pending: _Concurrency.Task<Void, Never>?
-    /// Whether the screen showing this model is on screen (set by the view).
-    @ObservationIgnored private var visible = false
+    /// How many screens showing this model are on screen.
+    @ObservationIgnored private var visible = 0
     @ObservationIgnored private var stale = false
 
     func setVisible(_ on: Bool) {
-        visible = on
-        if on && stale {
+        visible = max(0, visible + (on ? 1 : -1))
+        if visible > 0 && stale {
             stale = false
             _Concurrency.Task { await reload() }
         }
@@ -48,6 +86,7 @@ final class HabitsModel {
     init(core: ZenTaskCore, calendar: Calendar = CalendarModel.mondayFirst()) {
         self.core = core
         self.calendar = calendar
+        selection = UserDefaults.standard.string(forKey: Self.selectionKey)
     }
 
     func start() {
@@ -61,7 +100,7 @@ final class HabitsModel {
         _Concurrency.Task {
             for await _ in core.recordChanges {
                 // Hidden screens only note that they're stale and reload when shown.
-                guard visible else { stale = true; continue }
+                guard visible > 0 else { stale = true; continue }
                 pending?.cancel()
                 pending = _Concurrency.Task {
                     try? await _Concurrency.Task.sleep(for: .milliseconds(80))
@@ -72,54 +111,59 @@ final class HabitsModel {
         }
     }
 
+    private struct Loaded {
+        let rows: [HabitRow]
+        let today: Int32
+        let board: HabitDayBoard
+        let coins: Int32
+        let rewards: RewardsBoard
+        let names: [String: String]
+        let heat: [String: [Int32]]
+    }
+
     func reload() async {
         let core = self.core
-        let (rows, today, week, sections) = await _Concurrency.Task.detached(priority: .userInitiated) {
-            (core.habitRows(), core.todayStamp(), core.habitWeek(), core.habitSections())
+        let heatDays = Int32((Theme.Habits.heatWeeks - 1) * 7 + weekdayIndex(.now) + 1)
+        let loaded = await _Concurrency.Task.detached(priority: .userInitiated) {
+            let habits = core.habits
+            // Whole stacks and shields follow from the check-ins; a second pass finds nothing left to write.
+            _ = habits.settle()
+            let rows = habits.rows()
+            return Loaded(rows: rows, today: core.todayStamp(), board: habits.day(rows: rows), coins: habits.coins(), rewards: habits.rewards(),
+                          names: habits.ruleNames(), heat: Dictionary(uniqueKeysWithValues: rows.map { ($0.habit.id, $0.lastDays(count: heatDays).map(\.int32Value)) }))
         }.value
-        self.rows = rows
-        self.today = today
-        self.week = week
-        self.sections = sections
+        rows = loaded.rows
+        today = loaded.today
+        board = loaded.board
+        coins = loaded.coins
+        rewards = loaded.rewards
+        names = loaded.names
+        heat = loaded.heat
+        arranged = nil
         if selection == nil || !rows.contains(where: { $0.habit.id == selection }) {
-            selection = active.first?.habit.id
+            selection = groups.first?.rows.first?.habit.id
         }
     }
 
     var active: [HabitRow] { rows.filter { !$0.archived } }
+    var archived: [HabitRow] { rows.filter(\.archived) }
+    var selected: HabitRow? { rows.first { $0.habit.id == selection } }
+    func row(_ id: String) -> HabitRow? { rows.first { $0.habit.id == id } }
 
     struct Group {
-        let key: String
-        /// nil when there are no sections at all (one untitled group).
-        let title: String?
+        let kind: HabitKind
         let rows: [HabitRow]
+        var key: String { "kind:" + kind.rawValue }
     }
 
-    /// Active habits by section (TickTick's habit sections), in section order; ones without a section last.
-    var groups: [Group] {
-        let live = active
-        guard !sections.isEmpty else { return Self.byFrequency(live) }
-        let known = Set(sections.map(\.id))
-        var out = sections.compactMap { s -> Group? in
-            let r = live.filter { $0.habit.sectionId == s.id }
-            return r.isEmpty ? nil : Group(key: s.id, title: s.name, rows: r)
-        }
-        let rest = live.filter { $0.habit.sectionId.map { !known.contains($0) } ?? true }
-        if !rest.isEmpty { out.append(Group(key: "others", title: "Others", rows: rest)) }
-        return out
-    }
+    /// Active habits by kind, in the list's order.
+    var groups: [Group] { Self.groups(active) }
 
-    /// Without sections: Every day, Each week, Each month (by the habit's rule), in that order.
-    static func byFrequency(_ rows: [HabitRow]) -> [Group] {
-        let kinds: [(String, String, String)] = [("freq:daily", "Every day", "FREQ=DAILY"), ("freq:weekly", "Each week", "FREQ=WEEKLY"),
-                                                 ("freq:monthly", "Each month", "FREQ=MONTHLY")]
-        var out = kinds.compactMap { key, title, rule -> Group? in
-            let r = rows.filter { $0.habit.repeatRule?.contains(rule) == true }
-            return r.isEmpty ? nil : Group(key: key, title: title, rows: r)
+    static func groups(_ rows: [HabitRow]) -> [Group] {
+        HabitKind.groups.compactMap { kind in
+            let mine = rows.filter { $0.kind == kind }
+            return mine.isEmpty ? nil : Group(kind: kind, rows: mine)
         }
-        let rest = rows.filter { row in !kinds.contains { row.habit.repeatRule?.contains($0.2) == true } }
-        if !rest.isEmpty { out.append(Group(key: "others", title: out.isEmpty ? nil : "Other", rows: rest)) }
-        return out
     }
 
     func isFolded(_ key: String) -> Bool { folded.contains(key) }
@@ -128,8 +172,6 @@ final class HabitsModel {
         if folded.contains(key) { folded.remove(key) } else { folded.insert(key) }
         UserDefaults.standard.set(Array(folded).sorted(), forKey: "habits.folded")
     }
-    var archived: [HabitRow] { rows.filter(\.archived) }
-    var selected: HabitRow? { rows.first { $0.habit.id == selection } }
 
     /// ↑/↓ in the list: the next or previous visible habit.
     func moveSelection(_ by: Int) {
@@ -153,12 +195,8 @@ final class HabitsModel {
         calendar.date(from: DateComponents(year: Int(stamp / 10_000), month: Int(stamp / 100 % 100), day: Int(stamp % 100))) ?? .now
     }
 
-    /// Monday to Sunday of the current week.
-    func weekDays() -> [Date] {
-        let today = date(self.today == 0 ? stamp(.now) : self.today)
-        let start = calendar.dateInterval(of: .weekOfYear, for: today)?.start ?? today
-        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
-    }
+    /// 0 = the first day of the week.
+    func weekdayIndex(_ date: Date) -> Int { (calendar.component(.weekday, from: date) - calendar.firstWeekday + 7) % 7 }
 
     /// The last [count] days ending today, oldest first.
     func lastDays(_ count: Int = 7) -> [Date] {
@@ -166,86 +204,126 @@ final class HabitsModel {
         return (0..<count).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: end) }
     }
 
-    /// The shown month as weeks of 7 cells (nil = padding before the 1st / after the last day).
-    func monthGrid() -> [[Date?]] {
-        guard let interval = calendar.dateInterval(of: .month, for: month) else { return [] }
+    /// The month holding [day] as weeks of 7 cells (nil = padding before the 1st / after the last day).
+    func monthGrid(_ day: Date? = nil) -> [[Date?]] {
+        guard let interval = calendar.dateInterval(of: .month, for: day ?? month) else { return [] }
         let first = interval.start
-        let lead = (calendar.component(.weekday, from: first) - calendar.firstWeekday + 7) % 7
         let days = calendar.range(of: .day, in: .month, for: first)?.count ?? 30
-        var cells: [Date?] = Array(repeating: nil, count: lead)
+        var cells: [Date?] = Array(repeating: nil, count: weekdayIndex(first))
         cells += (0..<days).map { calendar.date(byAdding: .day, value: $0, to: first) }
         while cells.count % 7 != 0 { cells.append(nil) }
         return stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<$0 + 7]) }
     }
 
-    func isDone(_ row: HabitRow, _ day: Date) -> Bool { row.doneStamps.contains(KotlinInt(value: stamp(day))) }
+    /// "M", "T", … from the first day of the week.
+    var weekdayInitials: [String] {
+        let s = calendar.veryShortStandaloneWeekdaySymbols
+        let first = calendar.firstWeekday - 1
+        return Array(s[first...] + s[..<first])
+    }
 
-    func value(_ row: HabitRow, _ day: Date) -> Double { row.values[KotlinInt(value: stamp(day))]?.doubleValue ?? 0 }
+    func value(_ row: HabitRow, _ stamp: Int32) -> Double { row.values[KotlinInt(value: stamp)]?.doubleValue ?? 0 }
 
-    func isFuture(_ day: Date) -> Bool { stamp(day) > today }
+    // MARK: Check-ins
 
-    /// Done days in the shown month and the share of its scheduled days so far (0…1). Days before the habit
-    /// existed don't count; every-N-days habits only count their own days.
-    func monthStats(_ row: HabitRow) -> (done: Int, rate: Double) {
-        let draft = HabitDraft(habit: row.habit)
-        let created = row.habit.createdAt > 0 ? calendar.startOfDay(for: Date(timeIntervalSince1970: Double(row.habit.createdAt) / 1000)) : .distantPast
-        let anchor = row.habit.targetStartDate.map { date($0.int32Value) } ?? created
-        let days = monthGrid().flatMap { $0 }.compactMap { $0 }.filter { !isFuture($0) && $0 >= created }
-        let done = days.filter { isDone(row, $0) }.count
-        let due: Double
-        switch draft.frequency {
-        case .daily:
-            if draft.interval > 1, anchor != .distantPast {
-                due = Double(days.filter { (calendar.dateComponents([.day], from: anchor, to: $0).day ?? 0) % draft.interval == 0 }.count)
-            } else {
-                due = Double(days.count)
-            }
-        case .weekdays(let set): due = Double(days.filter { set.contains(calendar.component(.weekday, from: $0)) }.count)
-        case .timesAWeek(let n): due = (Double(days.count) / 7 * Double(n)).rounded(.up)
-        case .timesAMonth(let n): due = Double(n)
+    /// One click on a day: yes/no toggles it, a number adds the habit's step, a quit habit slips (or takes the slip back).
+    func tap(_ row: HabitRow, stamp: Int32) {
+        guard stamp <= today, !row.asksAmount else { return }
+        let id = row.habit.id
+        if row.kind == .quit {
+            if row.slipStamps.contains(KotlinInt(value: stamp)) { clear(row, stamp: stamp) } else { core.habits.slip(habitId: id, stamp: stamp) }
+            return
         }
-        return (done, due > 0 ? min(1, Double(done) / due) : 0)
+        CheckIns.change(core, habitId: id, stamp: stamp) { core.habitCheckIn(habitId: id, stamp: stamp) }
     }
 
-    // MARK: Actions
-
-    /// Yes/no: toggles the day. Number: adds the habit's step. Future days are ignored.
-    func tap(_ row: HabitRow, on day: Date) {
-        guard !isFuture(day) else { return }
-        core.habitCheckIn(habitId: row.habit.id, stamp: stamp(day))
+    func add(_ row: HabitRow, amount: Double, stamp: Int32) {
+        guard stamp <= today, amount > 0 else { return }
+        CheckIns.change(core, habitId: row.habit.id, stamp: stamp) { core.habitAdd(habitId: row.habit.id, stamp: stamp, amount: amount) }
     }
 
-    func add(_ row: HabitRow, amount: Double, on day: Date) {
-        guard !isFuture(day), amount > 0 else { return }
-        core.habitAdd(habitId: row.habit.id, stamp: stamp(day), amount: amount)
+    func clear(_ row: HabitRow, stamp: Int32) { core.habitClear(habitId: row.habit.id, stamp: stamp) }
+
+    func skip(_ row: HabitRow, stamp: Int32) { core.habits.skip(habitId: row.habit.id, stamp: stamp) }
+
+    func toggleSkipToday(_ row: HabitRow) {
+        if row.skippedToday { clear(row, stamp: row.todayStamp) } else { skip(row, stamp: row.todayStamp) }
     }
 
-    func clear(_ row: HabitRow, on day: Date) {
-        core.habitClear(habitId: row.habit.id, stamp: stamp(day))
+    /// The version for a hard day.
+    func tiny(_ row: HabitRow) {
+        let id = row.habit.id, stamp = row.todayStamp
+        CheckIns.change(core, habitId: id, stamp: stamp) { core.habits.tiny(habitId: id, stamp: stamp) }
     }
+
+    // MARK: Waiting out an urge
+
+    func startWait(_ row: HabitRow, minutes: Int32) {
+        let until = Date.now.addingTimeInterval(Double(minutes) * 60)
+        setWait(row.habit.id, until)
+        Usage.opened("habit_wait")
+        ReminderRunner.shared.waitOver(row.habit, at: until, minutes: minutes)
+    }
+
+    /// Waited it out: coins, and the timer goes.
+    func wonWait(_ row: HabitRow) {
+        endWait(row)
+        _ = core.habits.urgeWon(habitId: row.habit.id)
+    }
+
+    func endWait(_ row: HabitRow) {
+        forgetWait(row.habit.id)
+        ReminderRunner.shared.cancelWait(row.habit.id)
+    }
+
+    /// The timer only (its notification was answered).
+    func forgetWait(_ id: String) { setWait(id, nil) }
+
+    private func setWait(_ id: String, _ until: Date?) {
+        waits[id] = until
+        UserDefaults.standard.set(waits.mapValues(\.timeIntervalSince1970), forKey: Self.waitsKey)
+    }
+
+    /// Timers survive a restart; ones from another day are forgotten.
+    private static func storedWaits() -> [String: Date] {
+        (UserDefaults.standard.dictionary(forKey: waitsKey) as? [String: Double] ?? [:]).mapValues(Date.init(timeIntervalSince1970:))
+            .filter { Calendar.current.isDateInToday($0.value) }
+    }
+
+    // MARK: Stacks
+
+    func slots(_ part: String) -> [StackSlot] {
+        arranged?[part] ?? board?.columns.first { $0.part == part }?.items.map { StackSlot(id: $0.id, linked: $0.linked) } ?? []
+    }
+
+    /// Drops [id] into [part] at [index] (counted without it); [preview] is shown until the stored order is read back.
+    func drop(_ id: String, part: String, index: Int, preview: [String: [StackSlot]]) {
+        arranged = preview
+        core.habits.move(id: id, part: part, index: Int32(index))
+        _Concurrency.Task { await reload() }
+    }
+
+    func toggleLink(_ id: String) { core.habits.toggleLink(id: id) }
+
+    // MARK: Habits
 
     /// [original] = the habit as the editor opened it (nil = new): only what the editor changed is written.
-    func save(_ draft: HabitDraft, original: Habit?) {
+    @discardableResult
+    func save(_ draft: HabitDraft, original: Habit?) -> String {
         let a = core.habitActions
-        if let original {
-            a.update(original: original, name: draft.name, icon: draft.storedIcon, color: draft.color, type: draft.type,
-                     goal: draft.goal, step: draft.step, unit: draft.unit, repeatRule: draft.repeatRule)
-            if draft.reminders != original.reminders { a.setReminders(id: original.id, times: draft.reminders) }
-            if draft.remindFrom != original.remindFrom?.intValue { a.setRemindFrom(id: original.id, day: draft.remindFrom.map { KotlinInt(value: Int32($0)) }) }
-            if draft.placeId != original.placeId || (draft.placeId != nil && draft.placeTrigger != original.placeTrigger) {
-                // The Mac has no editor for the place condition yet: keep what Android set.
-                a.setPlace(id: original.id, placeId: draft.placeId, trigger: draft.placeTrigger,
-                           mode: original.placeMode, from: original.placeFrom, to: original.placeTo)
-            }
-        } else {
-            let h = a.create(name: draft.name, icon: draft.storedIcon, color: draft.color, type: draft.type,
-                             goal: draft.goal, step: draft.step, unit: draft.unit, repeatRule: draft.repeatRule)
-            if !draft.reminders.isEmpty { a.setReminders(id: h.id, times: draft.reminders) }
-            if let from = draft.remindFrom { a.setRemindFrom(id: h.id, day: KotlinInt(value: Int32(from))) }
-            if let place = draft.placeId { a.setPlace(id: h.id, placeId: place, trigger: draft.placeTrigger, mode: nil, from: nil, to: nil) }
-            selection = h.id
-        }
+        let habit = original ?? a.create(name: draft.name, icon: nil, color: nil, type: draft.type, goal: draft.goal, step: draft.step,
+                                         unit: draft.unit, repeatRule: draft.repeatRule)
+        let edited = draft.apply(to: habit)
+        a.edit(original: habit, edited: edited)
+        if draft.after != habit.after { core.habits.link(id: habit.id, after: draft.after) }
+        if draft.ruleChanged { core.habits.setHabitRule(id: habit.id, rule: draft.rule) }
+        // A command typed on this Mac is approved by typing it; one that came with sync still asks before its first run.
+        if let script = draft.script, script.cmd != HabitScript.companion.parse(json: original?.script)?.cmd { ScriptRunner.shared.approve(script.cmd) }
+        if original == nil { selection = habit.id }
+        return habit.id
     }
+
+    func setRule(_ rule: ReminderRule, habitId: String) { core.habits.setHabitRule(id: habitId, rule: rule) }
 
     func archive(_ habit: Habit) {
         if habit.archivedAt == nil { core.habitActions.archive(id: habit.id) } else { core.habitActions.unarchive(id: habit.id) }
@@ -257,103 +335,24 @@ final class HabitsModel {
     }
 }
 
-/// The editable fields of a habit, with the repeat rule in TickTick's format.
-struct HabitDraft: Equatable {
-    enum Frequency: Equatable {
-        case daily
-        /// Calendar weekdays (1 = Sunday … 7 = Saturday).
-        case weekdays(Set<Int>)
-        case timesAWeek(Int)
-        case timesAMonth(Int)
-
-        var isCounted: Bool { switch self { case .timesAWeek, .timesAMonth: true; default: false } }
+/// Every check-in made on this Mac goes through here, so finishing a habit can start what follows it (the next one in its
+/// stack, rules that wait for it, the coins of a whole stack). Changes that arrive by sync start nothing.
+@MainActor
+enum CheckIns {
+    static func change(_ core: ZenTaskCore, habitId: String, stamp: Int32, _ write: () -> Void) {
+        let today = stamp == core.todayStamp()
+        let before = today && isDone(core, habitId, stamp)
+        write()
+        guard today, !before, isDone(core, habitId, stamp) else { return }
+        ReminderRunner.shared.finished(habitId)
     }
 
-    var name = ""
-    var icon = ""
-    var color: String? = Palette.colors[0]
-    var isNumber = false
-    var goal: Double = 1
-    var step: Double = 1
-    var unit = ""
-    var frequency: Frequency = .daily
-    /// Reminder times, "HH:mm" (notifications on due days not done yet).
-    var reminders: [String] = []
-    /// Counted habits: reminders start on this ISO weekday (1 = Monday) or day of the month; nil = every day.
-    var remindFrom: Int?
-    /// Location reminder: a Place id and Place.ARRIVE / Place.LEAVE.
-    var placeId: String?
-    var placeTrigger = Place.companion.ARRIVE
-    /// "Every N days" (from INTERVAL); the editor keeps such rules as they are.
-    private(set) var interval = 1
-    /// What the habit had when the editor opened: kept unless the user changes that part
-    /// (TickTick icon names and rules the editor can't show, like every 2 days, survive a rename).
-    private var originalRule: String?
-    private var originalFrequency: Frequency?
-    private var originalIcon: String?
-    private var originalIconText = ""
-
-    private static let codes = [1: "SU", 2: "MO", 3: "TU", 4: "WE", 5: "TH", 6: "FR", 7: "SA"]
-
-    /// UserDefaults: the reminder a new habit starts with ("HH:mm"; empty = none). Settings → Habits.
-    static let defaultReminderKey = "habits.defaultReminder"
-
-    /// A new habit: starts with the default reminder time, if one is set.
-    init() {
-        if let time = UserDefaults.standard.string(forKey: Self.defaultReminderKey), !time.isEmpty { reminders = [time] }
+    static func toggle(_ core: ZenTaskCore, habitId: String, stamp: Int32) {
+        change(core, habitId: habitId, stamp: stamp) { core.habitCheckIn(habitId: habitId, stamp: stamp) }
     }
 
-    init(habit: Habit) {
-        name = habit.name
-        icon = HabitLook.emoji(habit.icon) ?? ""
-        originalIcon = habit.icon
-        originalIconText = icon
-        originalRule = habit.repeatRule
-        color = habit.color
-        isNumber = habit.type == Habit.companion.TYPE_REAL
-        goal = habit.goal
-        step = habit.step
-        unit = habit.unit
-        reminders = habit.reminders
-        remindFrom = habit.remindFrom?.intValue
-        placeId = habit.placeId
-        placeTrigger = habit.placeTrigger ?? Place.companion.ARRIVE
-        let parts = Dictionary((habit.repeatRule ?? "").replacingOccurrences(of: "RRULE:", with: "").split(separator: ";").compactMap { p -> (String, String)? in
-            let kv = p.split(separator: "=", maxSplits: 1)
-            return kv.count == 2 ? (kv[0].uppercased(), String(kv[1])) : nil
-        }, uniquingKeysWith: { a, _ in a })
-        interval = parts["INTERVAL"].flatMap(Int.init).map { max(1, $0) } ?? 1
-        if let n = parts["TT_TIMES"].flatMap(Int.init), n > 0 {
-            frequency = parts["FREQ"] == "MONTHLY" ? .timesAMonth(n) : .timesAWeek(n)
-        } else if parts["FREQ"] == "WEEKLY", let days = parts["BYDAY"] {
-            let set = Set(days.split(separator: ",").compactMap { code in Self.codes.first { $0.value == code.uppercased() }?.key })
-            frequency = set.isEmpty || set.count == 7 ? .daily : .weekdays(set)
-        }
-        originalFrequency = frequency
-    }
-
-    /// The icon to store: the original one (even a TickTick icon name) unless the field was edited.
-    var storedIcon: String? {
-        let typed = icon.trimmingCharacters(in: .whitespaces)
-        if originalFrequency != nil, typed == originalIconText { return originalIcon }
-        return typed.isEmpty ? nil : typed
-    }
-
-    var type: String { isNumber ? Habit.companion.TYPE_REAL : Habit.companion.TYPE_BOOLEAN }
-
-    var repeatRule: String {
-        if let originalRule, frequency == originalFrequency { return originalRule }
-        return switch frequency {
-        case .daily: "RRULE:FREQ=DAILY;INTERVAL=1"
-        case .weekdays(let set): "RRULE:FREQ=WEEKLY;BYDAY=" + [2, 3, 4, 5, 6, 7, 1].filter(set.contains).compactMap { Self.codes[$0] }.joined(separator: ",")
-        case .timesAWeek(let n): "RRULE:FREQ=WEEKLY;TT_TIMES=\(n)"
-        case .timesAMonth(let n): "RRULE:FREQ=MONTHLY;TT_TIMES=\(n)"
-        }
-    }
-
-    var isValid: Bool {
-        guard !name.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
-        if case .weekdays(let set) = frequency, set.isEmpty { return false }
-        return !isNumber || (goal > 0 && step > 0)
+    static func isDone(_ core: ZenTaskCore, _ habitId: String, _ stamp: Int32) -> Bool {
+        let day = Kotlinx_datetimeLocalDate(year: stamp / 10_000, month: stamp / 100 % 100, day: stamp % 100)
+        return core.habitActions.checkins(habitId: habitId, date: day).contains { $0.status == HabitCheckin.companion.DONE }
     }
 }

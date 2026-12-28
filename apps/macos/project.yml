@@ -26,6 +26,9 @@ targets:
     sources:
       - ZenTask
       - Shared
+      # Drawn icons, badges and coin (shared with Android; the ids come from scripts/gen-habit-icons.py).
+      - path: ../../art/habits
+        buildPhase: resources
     dependencies:
       - target: ZenTaskWidget
       - framework: ../../shared/build/XCFrameworks/release/ZenTaskShared.xcframework

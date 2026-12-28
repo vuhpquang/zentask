@@ -131,7 +131,7 @@ private struct HabitsStrip: View {
             CardCaption("Habits")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.Today.habitCardMin), spacing: Theme.Space.m)], spacing: Theme.Space.m) {
                 ForEach(habits, id: \.habit.id) { row in
-                    HabitCard(row: row) { tasks.core.habitCheckIn(habitId: row.habit.id, stamp: tasks.core.todayStamp()) }
+                    HabitCard(row: row) { CheckIns.toggle(tasks.core, habitId: row.habit.id, stamp: tasks.core.todayStamp()) }
                 }
             }
         }
@@ -144,53 +144,18 @@ private struct HabitCard: View {
 
     var body: some View {
         HStack(spacing: Theme.Space.m) {
-            Button(action: checkIn) { HabitRing(done: row.doneToday, size: Theme.Today.habitRing) }
-                .buttonStyle(.plain)
-                .help(row.doneToday ? "Undo today's check-in" : "Check in")
+            HabitIcon(habit: row.habit, size: Theme.Today.habitIcon)
             VStack(alignment: .leading, spacing: Theme.Space.xxs) {
                 Text(row.habit.name).font(.body.weight(.semibold)).lineLimit(1)
-                Text(HabitText.line(row)).font(.caption).foregroundStyle(Palette.secondaryText).lineLimit(1)
+                Text(HabitText.plain(row)).font(.caption).mood(HabitText.line(row).mood).lineLimit(1)
             }
             Spacer(minLength: 0)
+            HabitCheck(row: row, size: Theme.Today.habitRing, action: checkIn)
         }
         .padding(.horizontal, Theme.Space.m)
         .padding(.vertical, Theme.Space.s + Theme.Space.xxs)
         .background(.background, in: RoundedRectangle(cornerRadius: Theme.Card.radius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Theme.Card.radius, style: .continuous).strokeBorder(Palette.border, lineWidth: Theme.Card.border))
-    }
-}
-
-/// A habit's check ring: an accent ring, or a green disc with a check when done.
-struct HabitRing: View {
-    let done: Bool
-    let size: CGFloat
-
-    var body: some View {
-        ZStack {
-            if done {
-                Circle().fill(Palette.done)
-                Image(systemName: "checkmark").font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(Palette.onAccent)
-            } else {
-                Circle().strokeBorder(.tint, lineWidth: Theme.Habits.ringStrong)
-            }
-        }
-        .frame(width: size, height: size)
-        .contentShape(Circle())
-        .animation(Motion.pop, value: done)
-    }
-}
-
-enum HabitText {
-    /// "Every day · best 12 days", "Done today · 4 days in a row", "Done this week · 31 weeks in a row".
-    static func line(_ row: HabitRow) -> String {
-        let unit = row.stats.unit
-        let single = String(unit.dropLast())
-        func n(_ v: Int32) -> String { "\(v) \(v == 1 ? single : unit)" }
-        if row.doneToday {
-            let period = unit == "weeks" ? "this week" : unit == "months" ? "this month" : "today"
-            return row.stats.currentStreak > 1 ? "Done \(period) · \(n(row.stats.currentStreak)) in a row" : "Done \(period)"
-        }
-        return row.stats.longestStreak > 0 ? "\(row.schedule) · best \(n(row.stats.longestStreak))" : row.schedule
     }
 }
 

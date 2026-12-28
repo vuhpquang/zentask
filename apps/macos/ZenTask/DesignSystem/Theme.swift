@@ -130,7 +130,8 @@ enum Theme {
     enum Today {
         static let maxWidth: CGFloat = 960
         static let habitCardMin: CGFloat = 220
-        static let habitRing: CGFloat = 30
+        static let habitRing: CGFloat = 26
+        static let habitIcon: CGFloat = 32
         static let timeColumn: CGFloat = 48
         static let bar: CGFloat = 3
         static let barHeight: CGFloat = 18
@@ -190,6 +191,7 @@ enum Theme {
         static let sideBarWidth: CGFloat = 280
         static let filtersHeight: CGFloat = 460
         static let habitRing: CGFloat = 22
+        static let habitIcon: CGFloat = 24
         static let weekNumber: CGFloat = 26
         /// Length of a dropped task's block (matches CalendarQueries.TASK_MINUTES).
         static let taskMinutes = 30
@@ -422,6 +424,7 @@ enum Theme {
         static let button: CGFloat = 120
         static let historyWidth: CGFloat = 400
         static let headerBalance: CGFloat = 60
+        static let gradient = LinearGradient(colors: [Color(red: 0.36, green: 0.37, blue: 0.91), Color(red: 0.55, green: 0.36, blue: 0.96)], startPoint: .leading, endPoint: .trailing)
     }
 
     /** Search overlay. */
@@ -443,40 +446,212 @@ enum Theme {
         static let agendaBar: CGFloat = 3
     }
 
-    /** Habits area (P6). */
+    /** Drawings from `art/habits` (icons, rewards, badges), as shares of their tile. */
+    enum Drawn {
+        static let tileRadius: CGFloat = 0.28
+        static let glyph: CGFloat = 0.74
+        /** On a round tile inside a ring. */
+        static let roundGlyph: CGFloat = 0.68
+        static let emoji: CGFloat = 0.5
+        static let rewardRadius: CGFloat = 0.26
+        static let rewardGlyph: CGFloat = 0.62
+        static let rewardEdge: Double = 0.33
+        /** Line icons drawn here, next to SF Symbols of the same size. */
+        static let lineBox: CGFloat = 1.25
+        static let lineWidth: CGFloat = 0.1
+        /** On the badge's own 96 × 102 grid. */
+        static let badgeNumber: CGFloat = 14.5
+        static let badgeNumberAt = CGPoint(x: 48, y: 87)
+    }
+
+    /** Rewards: quests, store, badges. */
+    enum Rewards {
+        static let pillHeight: CGFloat = 40
+        static let pillIcon: CGFloat = 22
+        static let quest: CGFloat = 48
+        static let itemMin: CGFloat = 180
+        static let itemHeight: CGFloat = 174
+        static let tile: CGFloat = 76
+        static let priceCoin: CGFloat = 14
+        static let fill: Double = 0.35
+        static let undoSeconds: Double = 8
+        static let badge: CGFloat = 78
+        static let shelfItem: CGFloat = 118
+        static let badgesWidth: CGFloat = 860
+        static let editorWidth: CGFloat = 700
+        static let previewWidth: CGFloat = 190
+        static let previewTile: CGFloat = 112
+        static let iconCell: CGFloat = 50
+        static let iconSize: CGFloat = 34
+        static let priceField: CGFloat = 72
+    }
+
+    /** Week and month review. */
+    enum Review {
+        static let maxWidth: CGFloat = 1000
+        static let rangeWidth: CGFloat = 116
+        static let heroGap: CGFloat = 32
+        static let ring: CGFloat = 146
+        static let ringWidth: CGFloat = 15
+        static let percent: CGFloat = 40
+        static let percentSign: CGFloat = 22
+        static let day: CGFloat = 50
+        static let dayWidth: CGFloat = 5
+        static let flame: CGFloat = 30
+        static let barHeight: CGFloat = 78
+        static let tile: CGFloat = 84
+        static let tileArt: CGFloat = 46
+        static let number: CGFloat = 30
+        static let row: CGFloat = 37
+        static let dayColumn: CGFloat = 42
+        static let valueWidth: CGFloat = 50
+        static let mark: CGFloat = 22
+        static let markCheck: CGFloat = 10
+        static let markDash: CGFloat = 8
+        static let calendarWidth: CGFloat = 372
+        static let cell: CGFloat = 41
+        static let cellGap: CGFloat = 5
+        static let cellFlame: CGFloat = 22
+        static let barWidth: CGFloat = 128
+        static let bar: CGFloat = 10
+        static let badge: CGFloat = 58
+        /** A day's green in the month map, by how much of it was done. */
+        static func shade(_ share: Double) -> Double { share >= 0.85 ? 0.5 : share >= 0.7 ? 0.34 : share >= 0.5 ? 0.2 : 0.09 }
+    }
+
+    /** Habits area (spec 2026-12-28-habits-overhaul): List, Day and Gallery. */
     enum Habits {
-        static let listMin: CGFloat = 440
-        static let listIdeal: CGFloat = 460
-        static let headerButton: CGFloat = 32
-        static let rowIcon: CGFloat = 40
-        static let heroIcon: CGFloat = 64
-        static let dot: CGFloat = 22
-        static let progressHeight: CGFloat = 6
-        static let bigCheck: CGFloat = 52
-        static let checkSymbol: CGFloat = 26
-        static let checkInHeight: CGFloat = 60
-        static let amountField: CGFloat = 80
-        static let addButton: CGFloat = 56
-        static let monthCell: CGFloat = 44
-        static let monthDot: CGFloat = 34
-        static let weekdayChip: CGFloat = 38
-        static let sheetWidth: CGFloat = 520
-        static let dotSpacing: CGFloat = 3
-        /// Extra width per day column so the initials above line up with the dots.
-        static let dotGap: CGFloat = 12
-        static let monthRadius: CGFloat = 8
-        static let detailWidth: CGFloat = 460
-        static let cardMin: CGFloat = 250
-        static let weekRing: CGFloat = 3
-        static let weekRingSize: CGFloat = 26
+        /** Window edge of the three views, and the gap between the Day view's rows. */
+        static let edge: CGFloat = 28
+        static let boardGap: CGFloat = 18
+        // Header
+        static let pillHeight: CGFloat = 32
+        static let coin: CGFloat = 16
+        static let coinGap: CGFloat = 6
+        static let bonusHeight: CGFloat = 24
+        static let bonusCoin: CGFloat = 12
+        static let segmentHeight: CGFloat = 28
+        static let segmentRadius: CGFloat = 7
+        static let segmentIcon: CGFloat = 13
+        /** Coloured buttons in rows and cards (Run, I slipped, + 5 min). */
+        static let buttonHeight: CGFloat = 30
+        static let primaryHeight: CGFloat = 32
+        static let buttonRadius: CGFloat = 8
+        // List
+        static let listMin: CGFloat = 480
+        static let detailWidth: CGFloat = 410
+        static let rowHeight: CGFloat = 50
+        static let check: CGFloat = 28
+        static let checkBig: CGFloat = 30
+        static let checkGlyph: CGFloat = 0.45
+        static let plusGlyph: CGFloat = 0.38
+        static let dashShare: CGFloat = 0.4
+        static let rowIcon: CGFloat = 32
+        static let rowTrailing: CGFloat = 9
+        static let captionIcon: CGFloat = 13
+        static let terminalIcon: CGFloat = 17
+        static let numberShrink: CGFloat = 0.6
+        static let barMin: Double = 0.04
+        static let dot: CGFloat = 20
+        static let dotColumn: CGFloat = 32
+        /** Quit and limit days are squares: a different thing from a check. */
+        static let dotRadius: CGFloat = 6
+        static let bar: CGFloat = 120
+        static let barHeight: CGFloat = 6
+        static let dueWidth: CGFloat = 64
         static let ring: CGFloat = 1.5
         static let ringStrong: CGFloat = 2
+        static let ringMissed: CGFloat = 2.5
         static let progressRing: CGFloat = 3
+        // Detail
+        static let heroRing: CGFloat = 54
+        static let levelRing: CGFloat = 46
+        static let levelWidth: CGFloat = 3
+        static let levelInset: CGFloat = 6
+        static let levelTag: CGFloat = 18
+        static let levelTagX: CGFloat = 5
+        static let levelTagY: CGFloat = 4
+        static let bigNumber: CGFloat = 48
+        static let countdown: CGFloat = 26
+        static let factHeight: CGFloat = 32
+        static let factIcon: CGFloat = 14
+        static let factIconBox: CGFloat = 18
+        static let logLines = 4
+        static let chartHeight: CGFloat = 120
+        static let chartPoints = 60
+        static let chartPad: Double = 0.15
+        static let monthCell: CGFloat = 32
+        static let monthGap: CGFloat = 4
+        static let monthRadius: CGFloat = 7
+        static let amountField: CGFloat = 80
+        // Day
+        static let stripHeight: CGFloat = 56
+        static let stripMin: CGFloat = 280
+        static let stripIcon: CGFloat = 34
+        static let columnRadius: CGFloat = 14
+        static let columnHeader: CGFloat = 68
+        static let columnIcon: CGFloat = 24
+        static let columnMin: CGFloat = 240
+        static let cardHeight: CGFloat = 62
+        static let cardIcon: CGFloat = 36
+        static let momentHeight: CGFloat = 34
+        static let momentIcon: CGFloat = 26
+        static let linkWidth: CGFloat = 3
+        static let linkHeight: CGFloat = 17
+        static let linkX: CGFloat = 32
+        static let linkOpacity: Double = 0.3
+        static let linkButton: CGFloat = 24
+        static let addHeight: CGFloat = 36
+        static let weekLabel: CGFloat = 78
+        static let weekCardMin: CGFloat = 320
+        static let weekCardMax: CGFloat = 400
+        static let weekHeight: CGFloat = 52
+        static let dragDistance: CGFloat = 6
+        static let dragScale: CGFloat = 1.02
+        static let dragSlot: Double = 0.35
+        // Gallery
+        static let galleryMin: CGFloat = 196
+        static let galleryNumber: CGFloat = 26
+        static let heatWeeks = 16
+        static let heatCell: CGFloat = 10
+        static let heatGap: CGFloat = 2
+        static let heatRadius: CGFloat = 2
+        // Editor
+        static let weekdayChip: CGFloat = 34
+        static let sheetWidth: CGFloat = 660
+        static let sheetHeight: CGFloat = 700
+        static let kindHeight: CGFloat = 68
+        static let kindIcon: CGFloat = 20
+        static let presetHeight: CGFloat = 54
+        static let editorIcon: CGFloat = 56
+        static let nameHeight: CGFloat = 48
+        static let settingHeight: CGFloat = 44
+        static let editorIconBox: CGFloat = 22
+        static let pickerWidth: CGFloat = 460
+        static let pickerHeight: CGFloat = 420
+        static let pickerCell: CGFloat = 44
+        static let pickerIcon: CGFloat = 38
+        static let swatch: CGFloat = 26
+        /** The pencil on the editor's icon. */
+        static let badge: CGFloat = 20
+        // Remind me
+        static let ruleWidth: CGFloat = 640
+        static let ruleHeight: CGFloat = 700
+        static let ruleWord: CGFloat = 40
+        static let wordHeight: CGFloat = 24
+        static let spanWidth: CGFloat = 260
+        static let dash: [CGFloat] = [4, 4]
+        // Script
+        static let scriptWidth: CGFloat = 580
+        static let commandHeight: CGFloat = 76
+        static let modeHeight: CGFloat = 68
+        static let afterWidth: CGFloat = 380
+        static let chipIcon: CGFloat = 24
+        static let chipHeight: CGFloat = 34
+        static let tokenIcon: CGFloat = 20
+        static let tinyField: CGFloat = 220
         /// Trophy tint: amber, readable on light and dark (yellow isn't on white).
         static let gold = Color(red: 0.85, green: 0.47, blue: 0.02)
-        /// Tint behind the top of the detail pane.
-        static let wash: Double = 0.12
-        static let gradient = LinearGradient(colors: [Color(red: 0.36, green: 0.37, blue: 0.91), Color(red: 0.55, green: 0.36, blue: 0.96)], startPoint: .leading, endPoint: .trailing)
     }
 
     /** Countdown area (P6). */
