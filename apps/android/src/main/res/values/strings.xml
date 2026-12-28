@@ -7,6 +7,10 @@
     <string name="widget_upcoming_description">Tasks for the coming week; tick to complete</string>
     <string name="widget_habits">Habits</string>
     <string name="widget_habits_description">Today\'s habits; tick to check in</string>
+    <string name="widget_habit_ring">Habits today</string>
+    <string name="widget_habit_ring_description">How many are done, and the next ones</string>
+    <string name="widget_habit_quit">Clean days</string>
+    <string name="widget_habit_quit_description">A habit you quit, with its wait timer</string>
     <string name="widget_countdown">Countdown</string>
     <string name="widget_countdown_description">Days left to your next countdowns</string>
 </resources>

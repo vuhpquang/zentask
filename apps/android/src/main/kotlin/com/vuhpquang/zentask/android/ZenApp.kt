@@ -253,6 +253,8 @@ class ZenApp(private val context: Context) {
 
     fun syncNow() = core.requestSync()
 
+    fun refreshWidgets() { scope.launch(Dispatchers.Default) { TodayWidget.refresh(context) } }
+
     /** Shows the notification fired by [fire] again at [at]. */
     fun snooze(fire: android.content.Intent, at: Long) = reminders.snooze(fire, at)
 

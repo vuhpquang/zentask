@@ -74,6 +74,8 @@ private fun c(hex: String): Color = ZenColors.hex(hex) ?: Color.Gray
 object Zen {
     private val p: ThemePalette @Composable get() = LocalPalette.current
     val dark: Boolean @Composable get() = p.isDark
+    /** The accent where there is no MaterialTheme (widgets). */
+    val accent: Color @Composable get() = c(p.accent)
     val secondary: Color @Composable get() = c(p.secondary)
     val border: Color @Composable get() = c(p.line)
     val selected: Color @Composable get() = c(p.selectedRow)

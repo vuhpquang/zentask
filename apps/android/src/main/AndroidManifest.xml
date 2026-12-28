@@ -62,6 +62,18 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/habits_widget_info" />
         </receiver>
+        <receiver android:name=".HabitRingWidgetReceiver" android:exported="true" android:label="@string/widget_habit_ring">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/habit_ring_widget_info" />
+        </receiver>
+        <receiver android:name=".HabitQuitWidgetReceiver" android:exported="true" android:label="@string/widget_habit_quit">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/habit_quit_widget_info" />
+        </receiver>
         <receiver android:name=".CountdownWidgetReceiver" android:exported="true" android:label="@string/widget_countdown">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
