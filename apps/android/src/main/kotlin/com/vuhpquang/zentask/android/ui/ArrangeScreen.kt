@@ -39,7 +39,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -91,10 +90,16 @@ fun ArrangeScreen(app: ZenApp, close: () -> Unit) {
         val next = start.nearest(id, y)
         if (next.part != drop?.part || next.index != drop?.index) { drop = next; board = next.board }
     }
-    fun let(id: String) {
+    fun release(id: String) {
         val d = drop
         if (d != null && d.board != start) steps += { app.core.habits.move(id, d.part, d.index) }
         dragged = null; drop = null
+    }
+    /** Picks up the card at [at] dp down the page; the moment that heads a part stays. */
+    fun lift(at: Float) {
+        val id = board.tops().entries.firstOrNull { (id, top) -> at in top..top + ArrangeBoard.CARD && items[id]?.row != null }?.key ?: return
+        start = board; y = board.tops().getValue(id); dragged = id
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
     LaunchedEffect(dragged) {
         while (dragged != null) {
@@ -113,7 +118,13 @@ fun ArrangeScreen(app: ZenApp, close: () -> Unit) {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { PageBar("Arrange", close, making = true) { BarButton("Done") { steps.forEach { it() }; close() } } },
     ) { padding ->
-        Column(Modifier.padding(padding).onSizeChanged { height = it.height }.verticalScroll(scroll, enabled = dragged == null).padding(horizontal = 12.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(ArrangeBoard.BETWEEN.dp)) {
+        Column(Modifier.padding(padding).onSizeChanged { height = it.height }.verticalScroll(scroll, enabled = dragged == null).padding(horizontal = 12.dp).padding(bottom = 24.dp)
+            // On the page, not on the card: a card that enters another part is a new node there, which would end its own drag.
+            .pointerInput(day) {
+                detectDragGesturesAfterLongPress(onDragStart = { lift(it.y / density) }, onDragEnd = { dragged?.let(::release) }, onDragCancel = { dragged?.let(::release) }) { change, by ->
+                    if (dragged != null) { change.consume(); y += by.y / density; follow() }
+                }
+            }, verticalArrangement = Arrangement.spacedBy(ArrangeBoard.BETWEEN.dp)) {
             for (part in HabitStacks.PARTS) {
                 val slots = board.parts[part].orEmpty()
                 val t = partTone(part)
@@ -135,16 +146,11 @@ fun ArrangeScreen(app: ZenApp, close: () -> Unit) {
                             if (i > 0) LinkGap(slot.linked, t, shown = item.row != null && dragged == null, name = name(item)) { board = board.toggleLink(slot.id); steps += { app.core.habits.toggleLink(slot.id) } }
                             key(slot.id) {
                                 val lifted = dragged == slot.id
-                                val lift by rememberUpdatedState({ start = board; y = board.tops().getValue(slot.id); dragged = slot.id; haptics.performHapticFeedback(HapticFeedbackType.LongPress) })
                                 ArrangeCard(
                                     item, lifted,
                                     Modifier.offset { IntOffset(0, if (lifted) ((y - board.tops().getValue(slot.id)) * density).roundToInt() else 0) }
                                         .zIndex(if (lifted) 1f else 0f)
-                                        .then(if (item.row == null) Modifier else Modifier.pointerInput(slot.id) {
-                                            detectDragGesturesAfterLongPress(onDragStart = { lift() }, onDragEnd = { let(slot.id) }, onDragCancel = { let(slot.id) }) { change, by ->
-                                                change.consume(); y += by.y / density; follow()
-                                            }
-                                        }.semantics {
+                                        .then(if (item.row == null) Modifier else Modifier.semantics {
                                             fun step(by: Int): Boolean {
                                                 val to = i + by
                                                 if (to !in slots.indices) return false
