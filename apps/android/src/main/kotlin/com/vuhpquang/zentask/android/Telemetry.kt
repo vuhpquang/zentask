@@ -193,3 +193,10 @@ internal fun pageFeature(page: String): String? = when {
     page in setOf("settings", "search", "stats", "progress", "places") -> page
     else -> null
 }
+
+/** Pulse feature id of a page behind the Habits tab (`HabitPage`: "wait:<id>", "review", …), never with the habit's id. */
+internal fun habitFeature(page: String): String? = when (page.substringBefore(':')) {
+    "wait" -> "habit_wait"
+    "review" -> "habit_review"
+    else -> null
+}

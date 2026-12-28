@@ -36,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -83,10 +82,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vuhpquang.zentask.android.ZenApp
-import com.vuhpquang.zentask.calendar.CalendarEntry
-import com.vuhpquang.zentask.focus.PomodoroPlan
-import com.vuhpquang.zentask.model.FocusRecord
-import com.vuhpquang.zentask.model.Habit
 import com.vuhpquang.zentask.sync.SyncStatus
 import com.vuhpquang.zentask.tasks.isDone
 import kotlinx.coroutines.delay
@@ -114,9 +109,7 @@ import androidx.compose.animation.core.animateFloat
 import kotlinx.coroutines.flow.first
 import androidx.compose.material.icons.filled.Search
 import java.time.Instant
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.border
-import com.vuhpquang.zentask.habits.HabitRow
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -124,110 +117,6 @@ import java.time.format.DateTimeFormatter
 private val zone: ZoneId get() = ZoneId.systemDefault()
 private fun midnight(d: LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
 private fun hm(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))
-
-// MARK: Habits
-
-@Composable
-fun HabitsScreen(app: ZenApp, openSearch: () -> Unit) {
-    val revision by app.revision.collectAsState()
-    var showArchived by remember { mutableStateOf(false) }
-    val all = loaded(revision) { app.core.habitRows() } ?: emptyList()
-    val rows = all.filter { it.archived == showArchived }
-    var openId by remember { mutableStateOf<String?>(null) }
-    all.firstOrNull { it.habit.id == openId }?.let { row -> HabitDetailSheet(app, row) { openId = null } }
-    val today = app.core.todayStamp()
-    val todayDate = LocalDate.of(today / 10_000, today / 100 % 100, today % 100)
-    val days = (6 downTo 0).map { todayDate.minusDays(it.toLong()) }
-    var creating by remember { mutableStateOf(false) }
-    if (creating) HabitEditorDialog(app, null) { creating = false }
-    val due = all.filter { !it.archived && (it.dueToday || it.doneToday) }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        floatingActionButton = { AddFab("New habit") { creating = true } },
-    ) { padding ->
-        LazyColumn(Modifier.padding(top = padding.calculateTopPadding()).padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = 96.dp)) {
-            item {
-                Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f)) {
-                        Text(if (showArchived) "Archived habits" else "Habits", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        if (!showArchived && due.isNotEmpty()) {
-                            Text("${due.count { it.doneToday }} of ${due.size} done today", style = MaterialTheme.typography.bodyMedium, color = Zen.secondary)
-                        }
-                    }
-                    if (showArchived || all.any { it.archived }) {
-                        TextButton(onClick = { showArchived = !showArchived }) { Text(if (showArchived) "Active" else "Archived") }
-                    }
-                    SyncButton(app)
-                    IconButton(onClick = openSearch) { Icon(Icons.Filled.Search, "Search") }
-                }
-            }
-            if (rows.isEmpty()) item { Text(if (showArchived) "No archived habits" else "No habits yet. Tap + to add one; habits from TickTick and the Mac app show up here too.", color = Zen.secondary, modifier = Modifier.padding(vertical = 24.dp)) }
-            val groups = if (showArchived) listOf("" to rows) else listOf(
-                "Every day" to rows.filter { "FREQ=DAILY" in it.habit.repeatRule.orEmpty() },
-                "Each week" to rows.filter { "FREQ=WEEKLY" in it.habit.repeatRule.orEmpty() },
-                "Each month" to rows.filter { "FREQ=MONTHLY" in it.habit.repeatRule.orEmpty() },
-                "Other" to rows.filter { r -> listOf("FREQ=DAILY", "FREQ=WEEKLY", "FREQ=MONTHLY").none { it in r.habit.repeatRule.orEmpty() } },
-            ).filter { it.second.isNotEmpty() }
-            for ((title, group) in groups) {
-                item(key = "h:$title") {
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { Caption(title.ifEmpty { "Habits" }) }
-                        for (d in days) {
-                            Text(if (d == todayDate) "Today" else d.format(DateTimeFormatter.ofPattern("EEEEE")), style = MaterialTheme.typography.labelSmall,
-                                color = if (d == todayDate) MaterialTheme.colorScheme.primary else Zen.secondary, maxLines = 1,
-                                modifier = Modifier.width(if (d == todayDate) 36.dp else 26.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                    }
-                }
-                item(key = "g:$title") {
-                    CardBox {
-                        for (row in group) HabitLine(app, row, days, todayDate) { openId = row.habit.id }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** A habit: today's ring, name and its line, then the last seven days (done green, missed red ring, today accent). */
-@Composable
-private fun HabitLine(app: ZenApp, row: HabitRow, days: List<LocalDate>, today: LocalDate, open: () -> Unit) {
-    val daily = "FREQ=DAILY" in row.habit.repeatRule.orEmpty()
-    val created = Instant.ofEpochMilli(row.habit.createdAt).atZone(zone).toLocalDate()
-    Row(Modifier.fillMaxWidth().clickable(onClick = open).padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        HabitRing(row.doneToday, 30.dp, Modifier.clickable { app.core.habitCheckIn(row.habit.id, app.core.todayStamp()) })
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(row.habit.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            val line = if (row.doneToday) "Done today" + (if (row.stats.currentStreak > 1) " · ${row.stats.currentStreak} ${row.stats.unit} in a row" else "")
-                else row.schedule + (if (row.habit.type == Habit.TYPE_REAL) " · ${fmt(row.todayValue)}/${fmt(row.habit.goal)} ${row.habit.unit}" else "")
-            Text(line, style = MaterialTheme.typography.bodySmall, color = if (row.doneToday) Zen.done else Zen.secondary, maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        }
-        for (d in days) {
-            val stamp = d.year * 10_000 + d.monthValue * 100 + d.dayOfMonth
-            val done = stamp in row.doneStamps
-            val missed = !done && d != today && daily && !d.isBefore(created)
-            Box(Modifier.width(if (d == today) 36.dp else 26.dp), contentAlignment = Alignment.Center) {
-                Box(
-                    Modifier.size(18.dp).clip(CircleShape)
-                        .then(
-                            when {
-                                done -> Modifier.background(Zen.done)
-                                d == today -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                                missed -> Modifier.border(1.5.dp, Zen.missedRing, CircleShape)
-                                else -> Modifier.border(1.5.dp, Zen.border, CircleShape)
-                            },
-                        )
-                        .clickable { app.core.habitCheckIn(row.habit.id, stamp) },
-                )
-            }
-        }
-    }
-}
-
-private fun fmt(v: Double) = if (v % 1.0 == 0.0) v.toLong().toString() else "%.1f".format(v)
 
 @Composable
 private fun Ring(progress: Float, modifier: Modifier, color: Color = MaterialTheme.colorScheme.primary) {

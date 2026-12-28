@@ -55,8 +55,7 @@ class Reminders(private val context: Context) {
     }
 
     private fun pending(id: String, r: PlannedReminder?): PendingIntent {
-        val intent = Intent(context, ReminderReceiver::class.java).setAction(ACTION_FIRE).setData(android.net.Uri.parse("zentask-reminder:$id"))
-        if (r != null) putReminder(intent, r)
+        val intent = if (r != null) fireIntent(context, r) else Intent(context, ReminderReceiver::class.java).setAction(ACTION_FIRE).setData(uri(id))
         return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
@@ -96,10 +95,17 @@ class Reminders(private val context: Context) {
         /** Task notifications use the task id's hash; this one is fixed. */
         const val FOCUS_NOTIFICATION_ID = 0x5A3E
         const val CHANNEL = "reminders"
+        /** "Like an alarm": the phone's alarm sound, which Do Not Disturb lets through by default. */
+        const val CHANNEL_LOUD = "reminders.loud"
         const val ACTION_FIRE = "com.vuhpquang.zentask.REMINDER"
         const val ACTION_DONE = "com.vuhpquang.zentask.REMINDER_DONE"
         const val ACTION_CHECK_IN = "com.vuhpquang.zentask.REMINDER_CHECK_IN"
         const val ACTION_SNOOZE = "com.vuhpquang.zentask.REMINDER_SNOOZE"
+        /** An answer to "Clean today?" / "How long today?" ([EXTRA_ANSWER]: [ANSWER_CLEAN], [ANSWER_SLIP] or the amount). */
+        const val ACTION_ANSWER = "com.vuhpquang.zentask.REMINDER_ANSWER"
+        const val EXTRA_ANSWER = "answer"
+        const val ANSWER_CLEAN = "clean"
+        const val ANSWER_SLIP = "slip"
         const val EXTRA_TASK = "taskId"
         const val EXTRA_TITLE = "title"
         const val EXTRA_KIND = "kind"
@@ -109,19 +115,31 @@ class Reminders(private val context: Context) {
         const val EXTRA_COUNTDOWN = "countdownId"
         const val EXTRA_PLACE = "placeId"
         const val EXTRA_SNOOZE = "snooze"
+        const val EXTRA_LOUD = "loud"
         /** The notification's own id (`zt.…`), carried to the snooze so it can be shown again. */
         const val EXTRA_ID = "id"
 
         fun createChannel(context: Context) {
             val channel = NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH)
             channel.description = "Task and habit reminders, countdowns and the daily summary"
-            context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            val loud = NotificationChannel(CHANNEL_LOUD, "Like an alarm", NotificationManager.IMPORTANCE_HIGH)
+            loud.description = "Reminders set to sound like an alarm"
+            loud.setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM),
+                android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            loud.enableVibration(true)
+            context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, loud))
         }
+
+        private fun uri(id: String) = android.net.Uri.parse("zentask-reminder:$id")
+
+        /** What [r]'s alarm sends, also to show it right away. */
+        fun fireIntent(context: Context, r: PlannedReminder): Intent =
+            putReminder(Intent(context, ReminderReceiver::class.java).setAction(ACTION_FIRE).setData(uri(r.id)), r)
 
         fun putReminder(intent: Intent, r: PlannedReminder): Intent = intent
             .putExtra(EXTRA_ID, r.id).putExtra(EXTRA_KIND, r.kind).putExtra(EXTRA_TASK, r.taskId).putExtra(EXTRA_TITLE, r.title)
             .putExtra(EXTRA_BODY, r.body).putExtra(EXTRA_HABIT, r.habitId).putExtra(EXTRA_STAMP, r.stamp).putExtra(EXTRA_COUNTDOWN, r.countdownId)
-            .putExtra(EXTRA_PLACE, r.placeId)
+            .putExtra(EXTRA_PLACE, r.placeId).putExtra(EXTRA_LOUD, r.loud)
 
         /** Stable per task, so a second reminder for the same task replaces the first notification. */
         fun notificationId(taskId: String): Int = taskId.hashCode()
@@ -129,6 +147,7 @@ class Reminders(private val context: Context) {
         /** Stable per item: a habit's reminders replace each other, as do a countdown's and the summary. */
         fun notificationId(intent: Intent): Int = when (intent.getStringExtra(EXTRA_KIND) ?: PlannedReminder.KIND_TASK) {
             PlannedReminder.KIND_HABIT -> ("habit:" + intent.getStringExtra(EXTRA_HABIT)).hashCode()
+            PlannedReminder.KIND_ASK -> ("ask:" + intent.getStringExtra(EXTRA_HABIT)).hashCode()
             PlannedReminder.KIND_COUNTDOWN -> ("countdown:" + intent.getStringExtra(EXTRA_COUNTDOWN)).hashCode()
             PlannedReminder.KIND_SUMMARY -> SUMMARY_NOTIFICATION_ID
             else -> notificationId(intent.getStringExtra(EXTRA_TASK).orEmpty())
@@ -161,7 +180,12 @@ class ReminderReceiver : BroadcastReceiver() {
             }
             Reminders.ACTION_CHECK_IN -> {
                 val habitId = intent.getStringExtra(Reminders.EXTRA_HABIT) ?: return
-                zen.core.habitMarkDone(habitId, intent.getIntExtra(Reminders.EXTRA_STAMP, 0))
+                zen.markDone(habitId, intent.getIntExtra(Reminders.EXTRA_STAMP, 0))
+                NotificationManagerCompat.from(context).cancel(Reminders.notificationId(intent))
+            }
+            Reminders.ACTION_ANSWER -> {
+                val habitId = intent.getStringExtra(Reminders.EXTRA_HABIT) ?: return
+                HabitNotices.answer(zen, habitId, intent.getIntExtra(Reminders.EXTRA_STAMP, 0), intent.getStringExtra(Reminders.EXTRA_ANSWER).orEmpty())
                 NotificationManagerCompat.from(context).cancel(Reminders.notificationId(intent))
             }
             Reminders.ACTION_SNOOZE -> {
@@ -170,38 +194,6 @@ class ReminderReceiver : BroadcastReceiver() {
                 NotificationManagerCompat.from(context).cancel(Reminders.notificationId(intent))
             }
             Reminders.ACTION_FIRE -> fire(context, zen, intent)
-        }
-    }
-
-    private fun fire(context: Context, zen: ZenApp, intent: Intent) {
-        val prefs = zen.core.notificationPrefs()
-        val title = intent.getStringExtra(Reminders.EXTRA_TITLE).orEmpty()
-        val body = intent.getStringExtra(Reminders.EXTRA_BODY).orEmpty()
-        when (intent.getStringExtra(Reminders.EXTRA_KIND) ?: PlannedReminder.KIND_TASK) {
-            PlannedReminder.KIND_HABIT -> {
-                val habitId = intent.getStringExtra(Reminders.EXTRA_HABIT) ?: return
-                val day = Stamp.date(intent.getIntExtra(Reminders.EXTRA_STAMP, 0)) ?: return
-                // Planned earlier; skip if it has since been done, archived or deleted.
-                val habit = zen.core.habitRows().firstOrNull { it.habit.id == habitId }?.habit
-                if (habit == null || habit.archivedAt != null || zen.core.habitActions.checkins(habitId, day).any { it.status == 2 }) return
-                // The place condition may have changed since this was armed (marker synced from the Mac, AND set).
-                if (com.vuhpquang.zentask.notify.NotificationPlanner.habitMutedByPlace(habit, Stamp.of(day))) return
-                show(context, intent, habit.name.ifBlank { title }, body, prefs.sound, primary = "Check in" to Reminders.ACTION_CHECK_IN)
-            }
-            PlannedReminder.KIND_COUNTDOWN ->
-                show(context, intent, title, body, prefs.sound, primary = null, snooze = true)
-            PlannedReminder.KIND_SUMMARY ->
-                show(context, intent, title, body, prefs.sound, primary = null, snooze = false)
-            // An "at the place, between" window opens: remind only if the phone is already there.
-            PlannedReminder.KIND_PLACE_WINDOW ->
-                LocationReminders.windowOpened(context, intent.getStringExtra(Reminders.EXTRA_PLACE).orEmpty())
-            else -> {
-                val taskId = intent.getStringExtra(Reminders.EXTRA_TASK) ?: return
-                val task = zen.core.task(taskId)
-                if (task == null || !task.isOpen || task.deleted || task.trashedAt != null) return
-                if (com.vuhpquang.zentask.tasks.ReminderPlanner.mutedByPlace(task, zen.core.todayStamp())) return
-                show(context, intent, task.title.ifBlank { title }, "Task reminder", prefs.sound, primary = "Done" to Reminders.ACTION_DONE)
-            }
         }
     }
 
@@ -222,34 +214,73 @@ class ReminderReceiver : BroadcastReceiver() {
         try { nm.notify(Reminders.FOCUS_NOTIFICATION_ID, n) } catch (_: SecurityException) {}
     }
 
-    /** Posts a reminder: tapping opens the task (or the app); [primary] is Done / Check in; snoozes 15 min and 1 hour. */
-    private fun show(context: Context, fire: Intent, title: String, text: String, sound: Boolean, primary: Pair<String, String>?, snooze: Boolean = true) {
+    companion object {
+        /** Shows what [intent] ([Reminders.fireIntent]) is about, unless it is settled by now. */
+        fun fire(context: Context, zen: ZenApp, intent: Intent) {
+            val prefs = zen.core.notificationPrefs()
+            val title = intent.getStringExtra(Reminders.EXTRA_TITLE).orEmpty()
+            val body = intent.getStringExtra(Reminders.EXTRA_BODY).orEmpty()
+            when (intent.getStringExtra(Reminders.EXTRA_KIND) ?: PlannedReminder.KIND_TASK) {
+                PlannedReminder.KIND_HABIT -> HabitNotices.fire(context, zen, intent, ask = false)
+                PlannedReminder.KIND_ASK -> HabitNotices.fire(context, zen, intent, ask = true)
+                HabitNotices.KIND_LIVE -> HabitNotices.liveTime(context, zen, intent.getStringExtra(Reminders.EXTRA_ID).orEmpty())
+                PlannedReminder.KIND_COUNTDOWN -> Notices.post(context, intent, title, body, prefs.sound, Notices.SNOOZES)
+                PlannedReminder.KIND_SUMMARY -> Notices.post(context, intent, title, body, prefs.sound)
+                // An "at the place, between" window opens: remind only if the phone is already there.
+                PlannedReminder.KIND_PLACE_WINDOW ->
+                    LocationReminders.windowOpened(context, intent.getStringExtra(Reminders.EXTRA_PLACE).orEmpty())
+                else -> {
+                    val taskId = intent.getStringExtra(Reminders.EXTRA_TASK) ?: return
+                    val task = zen.core.task(taskId)
+                    if (task == null || !task.isOpen || task.deleted || task.trashedAt != null) return
+                    // A rule says itself when a place silences a time.
+                    if (task.remindWhen == null && com.vuhpquang.zentask.tasks.ReminderPlanner.mutedByPlace(task, zen.core.todayStamp())) return
+                    Notices.post(context, intent, task.title.ifBlank { title }, "Task reminder", prefs.sound, listOf(Notices.Button("Done", Reminders.ACTION_DONE)) + Notices.SNOOZES,
+                        loud = intent.getBooleanExtra(Reminders.EXTRA_LOUD, false))
+                }
+            }
+        }
+    }
+}
+
+/** Posting a reminder: tapping opens the task, the page or the app; up to three buttons. */
+object Notices {
+    /** [action] goes back to [ReminderReceiver] with everything the notification carried, plus [extras]. */
+    class Button(val label: String, val action: String, val extras: Intent.() -> Unit = {})
+
+    private fun snooze(label: String, option: String) = Button(label, Reminders.ACTION_SNOOZE) { putExtra(Reminders.EXTRA_SNOOZE, option) }
+    val SNOOZES = listOf(snooze("15 min", Snooze.FIFTEEN_MINUTES), snooze("1 hour", Snooze.ONE_HOUR))
+    val IN_AN_HOUR = snooze("In 1 hour", Snooze.ONE_HOUR)
+
+    /** [page] = a page behind Habits to open; [loud] = like an alarm, even when notifications are quiet. */
+    fun post(
+        context: Context, fire: Intent, title: String, text: String, sound: Boolean, buttons: List<Button> = emptyList(),
+        page: String? = null, icon: android.graphics.Bitmap? = null, loud: Boolean = false,
+    ) {
         val nm = NotificationManagerCompat.from(context)
         if (!nm.areNotificationsEnabled()) return
         val nid = Reminders.notificationId(fire)
         val taskId = fire.getStringExtra(Reminders.EXTRA_TASK).orEmpty()
         val launch = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         if (taskId.isNotEmpty()) launch.setData(android.net.Uri.parse("zentask-task:$taskId")).putExtra(MainActivity.EXTRA_OPEN_TASK, taskId)
+        else if (page != null) launch.setData(android.net.Uri.parse("zentask-habit:$page")).putExtra(MainActivity.EXTRA_OPEN_AREA, HABIT_PAGE + page)
         val open = PendingIntent.getActivity(context, nid, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        fun action(action: String, request: Int, extra: Intent.() -> Unit = {}): PendingIntent = PendingIntent.getBroadcast(
-            context, request,
-            Intent(fire).setClass(context, ReminderReceiver::class.java).setAction(action).also(extra),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val n = NotificationCompat.Builder(context, Reminders.CHANNEL)
+        val n = NotificationCompat.Builder(context, if (loud) Reminders.CHANNEL_LOUD else Reminders.CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setCategory(if (loud) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setSilent(!sound)
+            .setSilent(!sound && !loud)
             .setAutoCancel(true)
             .setContentIntent(open)
-        primary?.let { (label, act) -> n.addAction(0, label, action(act, nid)) }
-        if (snooze) {
-            n.addAction(0, "15 min", action(Reminders.ACTION_SNOOZE, nid + 1) { putExtra(Reminders.EXTRA_SNOOZE, Snooze.FIFTEEN_MINUTES) })
-            n.addAction(0, "1 hour", action(Reminders.ACTION_SNOOZE, nid + 2) { putExtra(Reminders.EXTRA_SNOOZE, Snooze.ONE_HOUR) })
+        icon?.let(n::setLargeIcon)
+        buttons.forEachIndexed { i, b ->
+            n.addAction(0, b.label, PendingIntent.getBroadcast(
+                context, nid + i, Intent(fire).setClass(context, ReminderReceiver::class.java).setAction(b.action).also(b.extras),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            ))
         }
         try {
             nm.notify(nid, n.build())

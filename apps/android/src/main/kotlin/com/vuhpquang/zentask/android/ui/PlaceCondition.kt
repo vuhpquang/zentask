@@ -101,7 +101,7 @@ fun PlaceConditionDialog(initial: PlaceCondition, defaultFrom: Int, close: () ->
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TimeDialog(title: String, minutes: Int, close: () -> Unit, pick: (Int) -> Unit) {
+internal fun TimeDialog(title: String, minutes: Int, close: () -> Unit, pick: (Int) -> Unit) {
     val state = rememberTimePickerState(initialHour = minutes / 60, initialMinute = minutes % 60, is24Hour = true)
     AlertDialog(
         onDismissRequest = close,

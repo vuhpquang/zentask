@@ -4,7 +4,12 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import com.vuhpquang.zentask.ZenTaskCore
+import com.vuhpquang.zentask.android.ui.HabitArt
 import com.vuhpquang.zentask.appearance.ThemePalettes
+import com.vuhpquang.zentask.habits.HabitRow
+import com.vuhpquang.zentask.habits.Stamp
+import com.vuhpquang.zentask.model.Habit
+import com.vuhpquang.zentask.model.HabitCheckin
 import com.vuhpquang.zentask.sync.SyncStatus
 import com.vuhpquang.zentask.tasks.TaskIndex
 import kotlinx.coroutines.CancellationException
@@ -146,8 +151,46 @@ class ZenApp(private val context: Context) {
         }
     }
 
+    // ---- Habits: every check-in on this phone goes through here, so finishing one always calls up the next ----
+
+    /** A tap on the check: done or not, or one step more. */
+    fun checkIn(habitId: String, stamp: Int = core.todayStamp()) = finishing(habitId, stamp) { core.habitCheckIn(habitId, stamp) }
+
+    /** "Check in" on a notification: never undoes it. */
+    fun markDone(habitId: String, stamp: Int) = finishing(habitId, stamp) { core.habitMarkDone(habitId, stamp) }
+
+    /** Makes [stamp]'s amount [value]. */
+    fun setAmount(row: HabitRow, stamp: Int, value: Double) = setAmount(row.habit, stamp, value)
+
+    fun setAmount(h: Habit, stamp: Int, value: Double) = finishing(h.id, stamp) {
+        val now = Stamp.date(stamp)?.let { core.habitActions.checkin(h.id, it)?.value } ?: 0.0
+        // A tracked number replaces the day's; the others add to it.
+        core.habitAdd(h.id, stamp, if (h.kind == Habit.KIND_TRACK) value else value - now)
+    }
+
+    /** Today in the tiny version. */
+    fun tiny(habitId: String) = core.todayStamp().let { s -> finishing(habitId, s) { core.habits.tiny(habitId, s) } }
+
+    /** "I slipped": a quit habit's day; a limit logs one more step. */
+    fun slip(row: HabitRow) {
+        val s = core.todayStamp()
+        if (row.habit.kind == Habit.KIND_QUIT) core.habits.slip(row.habit.id, s) else core.habitCheckIn(row.habit.id, s)
+    }
+
+    private fun isDone(habitId: String, stamp: Int) = Stamp.date(stamp)?.let { d -> core.habitActions.checkins(habitId, d).any { it.status == HabitCheckin.DONE } } == true
+
+    private fun finishing(habitId: String, stamp: Int, change: () -> Unit) {
+        val before = isDone(habitId, stamp)
+        HabitNotices.checkedHere(context, habitId, stamp)
+        change()
+        if (before || stamp != core.todayStamp() || !isDone(habitId, stamp)) return
+        scope.launch(Dispatchers.Default) { HabitNotices.finished(context, this@ZenApp, habitId) }
+    }
+
     @OptIn(FlowPreview::class)
     fun start() {
+        HabitArt.start(context)
+        scope.launch(Dispatchers.Default) { HabitArt.warmUp() }
         finishPomoIfDue()
         watchPomo()
         // The token lives in the app's private preferences (app-only storage on Android).
@@ -171,7 +214,10 @@ class ZenApp(private val context: Context) {
                 _revision.value += 1
                 launch(Dispatchers.Default) {
                     try {
-                        reminders.sync(core.plannedReminders(index) + core.windowOpenings())
+                        // Shields spent on missed days, streak coins (a change here comes round again).
+                        core.habits.settle()
+                        reminders.sync(core.plannedReminders(index) + core.windowOpenings() + HabitNotices.liveTimes(core, index))
+                        HabitNotices.scriptsDone(context, this@ZenApp)
                         TodayWidget.refresh(context)
                         Shortcuts.refresh(context, index.projects)
                         files.syncSoon()
@@ -213,7 +259,7 @@ class ZenApp(private val context: Context) {
     /** Reschedules every reminder now (after a reboot, when the app may be stopped again soon). */
     suspend fun rescheduleReminders(force: Boolean) {
         val index = core.loadIndex()
-        reminders.sync(core.plannedReminders(index) + core.windowOpenings(), force)
+        reminders.sync(core.plannedReminders(index) + core.windowOpenings() + HabitNotices.liveTimes(core, index), force)
     }
 
     /** Bottom-bar tabs turned off on this phone ([Area] names; Tasks is always on). Settings → Tabs. */

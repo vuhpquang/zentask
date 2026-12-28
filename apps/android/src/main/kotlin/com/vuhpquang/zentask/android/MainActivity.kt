@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.HourglassBottom
@@ -36,7 +37,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.vuhpquang.zentask.android.ui.CalendarScreen
 import com.vuhpquang.zentask.android.ui.CountdownScreen
 import com.vuhpquang.zentask.android.ui.FocusScreen
+import com.vuhpquang.zentask.android.ui.HabitPages
 import com.vuhpquang.zentask.android.ui.HabitsScreen
+import com.vuhpquang.zentask.android.ui.RewardsScreen
 import com.vuhpquang.zentask.android.ui.SearchScreen
 import com.vuhpquang.zentask.android.ui.SettingsScreen
 import com.vuhpquang.zentask.android.ui.TaskDetailScreen
@@ -114,6 +117,7 @@ internal enum class Area(val title: String, val icon: ImageVector) {
     Today("Today", Icons.Outlined.WbSunny),
     Calendar("Calendar", Icons.Outlined.CalendarMonth),
     Habits("Habits", Icons.Outlined.CheckCircle),
+    Rewards("Rewards", Icons.Outlined.CardGiftcard),
     Lists("Lists", Icons.AutoMirrored.Outlined.List),
 }
 
@@ -124,6 +128,9 @@ enum class Tool(val title: String, val icon: ImageVector) {
     Matrix("Matrix", Icons.Outlined.GridView),
 }
 
+/** A page behind the Habits tab ("habit:one:<id>", …): what notifications and widgets open. */
+internal const val HABIT_PAGE = "habit:"
+
 @Composable
 private fun ZenTaskRoot(zen: ZenApp) {
     val hiddenTabs by zen.hiddenTabs.collectAsState()
@@ -131,7 +138,9 @@ private fun ZenTaskRoot(zen: ZenApp) {
     // Opens on the tab used last, like the Mac app.
     var area by rememberSaveable { mutableStateOf(shown.firstOrNull { it.name == zen.view.area } ?: Area.Today) }
     androidx.compose.runtime.LaunchedEffect(area) { zen.view.area = area.name }
-    var page by rememberSaveable { mutableStateOf<String?>(null) } // "settings", "search", "task:<id>", "tool:<Tool>"
+    var page by rememberSaveable { mutableStateOf<String?>(null) } // "settings", "search", "task:<id>", "tool:<Tool>", "habit:<HabitPage>"
+    // Habits and Rewards scroll back to where they were after one of their pages.
+    val kept = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val openTask by zen.openTask.collectAsState()
     androidx.compose.runtime.LaunchedEffect(openTask) {
         openTask?.let { page = "task:$it"; zen.openTask.value = null }
@@ -149,7 +158,7 @@ private fun ZenTaskRoot(zen: ZenApp) {
     val openArea by zen.openArea.collectAsState()
     androidx.compose.runtime.LaunchedEffect(openArea) {
         val asked = openArea ?: return@LaunchedEffect
-        if (asked.startsWith("tool:")) page = asked
+        if (asked.startsWith("tool:") || asked.startsWith(HABIT_PAGE)) page = asked
         else { page = null; area = shown.firstOrNull { it.name == asked } ?: Area.Today }
         zen.openArea.value = null
     }
@@ -174,6 +183,10 @@ private fun ZenTaskRoot(zen: ZenApp) {
         page?.startsWith("task:") == true -> { TaskDetailScreen(zen, page!!.removePrefix("task:")) { page = null }; return }
         page == "tool:Countdown" -> { CountdownScreen(zen) { page = null }; return }
         page == "tool:Focus" -> { FocusScreen(zen) { page = null }; return }
+        page?.startsWith(HABIT_PAGE) == true -> {
+            HabitPages(zen, page!!.removePrefix(HABIT_PAGE)) { page = null }
+            return
+        }
         page == "progress" -> { com.vuhpquang.zentask.android.ui.ProgressScreen(zen) { page = null }; return }
     }
     // Turning off the tab being shown goes back to Today.
@@ -195,7 +208,10 @@ private fun ZenTaskRoot(zen: ZenApp) {
                 when (shown) {
                     Area.Today -> TodayScreen(zen, openTask = { page = "task:$it" }, openSearch = { page = "search" }, openProgress = { page = "progress" })
                     Area.Calendar -> CalendarScreen(zen, openSearch = { page = "search" })
-                    Area.Habits -> HabitsScreen(zen, openSearch = { page = "search" })
+                    Area.Habits -> kept.SaveableStateProvider("habits") {
+                        HabitsScreen(zen, openSearch = { page = "search" }, openRewards = if (Area.Rewards.name in hiddenTabs) null else ({ area = Area.Rewards }), openPage = { page = HABIT_PAGE + it })
+                    }
+                    Area.Rewards -> kept.SaveableStateProvider("rewards") { RewardsScreen(zen, openPage = { page = HABIT_PAGE + it }) }
                     Area.Lists -> TasksScreen(zen, openSettings = { page = "settings" }, openSearch = { page = "search" }, openStats = { page = "stats" },
                         openTool = { page = "tool:${it.name}" })
                 }

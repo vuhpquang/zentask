@@ -24,6 +24,11 @@ class ViewState(private val prefs: SharedPreferences) {
     /** The list Today's Suggestions show ("" = all). */
     var suggestionList: String by text("today.suggestionList", "")
 
+    /** How the Habits tab shows them: a `HabitsView` key. */
+    var habitsView: String by text("habits.view", "list")
+    /** The habit review's span: "week" or "month". */
+    var habitsReview: String by text("habits.review", "week")
+
     /**
      * The calendar's day, only while the app runs (opening a task or another tab comes back to it): a new start, or a
      * new day, is on today again.

@@ -126,9 +126,12 @@ object LocationReminders {
         if (!notify) return
         val zen = (c.applicationContext as ZenTaskApplication).zen
         for ((placeId, trigger) in LocationPlanner.changes(before, after)) {
+            val marked = HabitNotices.placeMarked(zen)
             val (tasks, text) = zen.core.locationReminder(placeId, trigger) ?: continue
+            if (tasks.isEmpty() && HabitNotices.atPlace(c, zen, HabitNotices.placeMarked(zen) - marked, placeId, trigger)) continue
             notify(c, placeId + trigger, text.first, text.second, tasks.singleOrNull()?.id)
         }
+        if ((after - before).isNotEmpty()) HabitNotices.arrived(c, zen)
     }
 
     /** Places the phone is at now (geofences + Wi‑Fi). */
@@ -141,7 +144,9 @@ object LocationReminders {
     fun windowOpened(c: Context, placeId: String) {
         if (placeId.isEmpty() || placeId !in insidePlaces(c)) return
         val zen = (c.applicationContext as ZenTaskApplication).zen
+        val marked = HabitNotices.placeMarked(zen)
         val (tasks, text) = zen.core.windowReminder(placeId) ?: return
+        if (tasks.isEmpty() && HabitNotices.atPlace(c, zen, HabitNotices.placeMarked(zen) - marked, placeId, Place.ARRIVE)) return
         notify(c, placeId + Place.ARRIVE, text.first, text.second, tasks.singleOrNull()?.id)
     }
 
