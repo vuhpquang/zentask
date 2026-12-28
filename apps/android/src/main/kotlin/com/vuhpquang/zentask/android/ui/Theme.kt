@@ -91,6 +91,22 @@ object Zen {
     val missedDay: Color @Composable get() = if (dark) ZenColors.missedDayDark else ZenColors.missedDayLight
     val missedDayInk: Color @Composable get() = if (dark) ZenColors.missedDayInkDark else ZenColors.missedDayInkLight
     val missedRing: Color @Composable get() = if (dark) ZenColors.missedRingDark else ZenColors.missedRingLight
+    /** Habits (spec 2026-12-28): good words, a clean day on dots and maps, its stronger steps on heat maps. */
+    val good: Color @Composable get() = if (dark) Color(0xFF8FDDB9) else Color(0xFF1D5B3F)
+    val goodSoft: Color @Composable get() = if (dark) Color(0xFF24453A) else Color(0xFFD3E7DC)
+    val goodPale: Color @Composable get() = if (dark) Color(0xFF24332D) else Color(0xFFE9F1ED)
+    val heatMid: Color @Composable get() = if (dark) Color(0xFF326650) else Color(0xFFB4D9C6)
+    val heatHigh: Color @Composable get() = if (dark) Color(0xFF3F7F62) else Color(0xFF8CC4A8)
+    /** A slip, going over a limit, and "Missed yesterday". */
+    val slip: Color @Composable get() = if (dark) Color(0xFFE0924A) else Color(0xFFC06A20)
+    val slipInk: Color @Composable get() = if (dark) Color(0xFFF2C08F) else Color(0xFF7A3F0C)
+    val onSlip: Color @Composable get() = if (dark) Color(0xFF17181D) else Color.White
+    /** The edge of a missed day's dot. */
+    val missedDot: Color @Composable get() = if (dark) Color(0xFF7E5555) else Color(0xFFCFA3A3)
+    /** The streak flame: numbers on its wash, and the wash. */
+    val flame: Color @Composable get() = Color(0xFFE08A3C)
+    val flameInk: Color @Composable get() = if (dark) Color(0xFFF0B27A) else Color(0xFFA85716)
+    val flameWash: Color @Composable get() = if (dark) Color(0xFF4A3522) else Color(0xFFFBE9D6)
 
     @Composable
     fun priority(priority: Int, fallback: Color): Color = when (priority) {

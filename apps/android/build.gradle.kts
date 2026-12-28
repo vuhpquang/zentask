@@ -1,6 +1,30 @@
+import javax.inject.Inject
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+}
+
+/**
+ * Copies the drawn habit, reward and badge art (`art/habits`, one set of files for the Mac and Android) into the app's
+ * assets, in the folder "habits". Never copied by hand.
+ */
+abstract class HabitArtTask @Inject constructor(private val files: FileSystemOperations) : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val art: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun copyArt() {
+        files.sync { from(art); into(output.dir("habits")) }
+    }
+}
+
+val habitArt = tasks.register<HabitArtTask>("habitArt") {
+    art.from(listOf("habit-icons", "reward-icons", "art").map { rootProject.layout.projectDirectory.file("art/habits/$it.json") })
 }
 
 val appVersion = rootProject.layout.projectDirectory.file("VERSION").asFile.readText().trim()
@@ -36,6 +60,10 @@ android {
 }
 
 kotlin { jvmToolchain(17) }
+
+androidComponents {
+    onVariants { it.sources.assets?.addGeneratedSourceDirectory(habitArt, HabitArtTask::output) }
+}
 
 dependencies {
     implementation(project(":shared"))
