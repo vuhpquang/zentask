@@ -166,10 +166,10 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   exists). `applicationId com.vuhpquang.zentask` (`.dev` for debug), minSdk 34 (SQLite with `json_extract`),
   compileSdk 37, versionCode from `VERSION`. `ZenTaskApplication` sets `AndroidPlatform.context`; `ZenApp` owns
   `ZenTaskCore` (DB `zentask.db`), the server token (SharedPreferences), `index`/`revision` StateFlows and sync.
-  UI: `MainActivity` (bottom tabs `Area` Today/Calendar/Habits/Lists; `Tool` Countdown/Focus/Matrix as tiles in Lists, opened as
+  UI: `MainActivity` (bottom tabs `Area` Today/Calendar/Habits/Rewards/Lists; `Tool` Countdown/Focus/Matrix as tiles in Lists, opened as
   pages `tool:<name>`), `ui/TodayScreen.kt` (shared `TodayBoard`; prefs `zentask` `today.showHabits`; `ProgressStrip` → `ui/ProgressScreen.kt`), `ui/TasksScreen.kt` (Lists
   home = `ListsHome`: tools, smart lists, lists, tags; a list with back; quick add; detail with icon rows), `ui/OtherScreens.kt`
-  (Habits rows with day dots, Settings = rows with values → pages), `ui/Components.kt` (captions, cards, rings), `ui/Theme.kt`
+  (Settings = rows with values → pages; habits: "Habits on Android" below), `ui/Components.kt` (captions, cards, rings), `ui/Theme.kt`
   (`ZenColors`, `Zen` = the chosen palette's colours via `LocalPalette`, `colorScheme(palette)`, `blockTone`; Settings → Look picks
   light/dark colours, prefs `zentask` `theme.light` / `theme.dark`, widgets follow via `widgetColors`). Debug builds have `DebugSeedReceiver` (sample data). Detail text fields keep drafts with the value they
   were loaded from and write only changed fields (debounced, on stop, on leave), so synced edits aren't reverted.
@@ -177,8 +177,8 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   a 12 h re-plan alarm, `BootReceiver` re-arms after reboot/update), notification with a Done action; also the
   pomo end alarm. The Focus timer lives in `ZenApp` (prefs `focus.*`), not in the screen. `TodayWidget.kt`: Glance
   home-screen widgets (Today and `UpcomingWidget` = Next 7 days, tick to complete, "+" opens quick add via
-  `MainActivity.EXTRA_QUICK_ADD` → `ZenApp.quickAdd`); `MoreWidgets.kt`: `HabitsWidget` (tick = check in) and
-  `CountdownWidget`. All reload on `ZenApp.revision`; `TodayWidget.refresh` redraws every kind. Screens read data off the main
+  `MainActivity.EXTRA_QUICK_ADD` → `ZenApp.quickAdd`); `MoreWidgets.kt`: `CountdownWidget`;
+  `HabitWidgets.kt`: `HabitsWidget` (list, tick = check in), `HabitRingWidget`, `HabitQuitWidget` (wait timer). All reload on `ZenApp.revision`; `TodayWidget.refresh` redraws every kind. Screens read data off the main
   thread with `loaded(keys) { … }`. Release APK is signed with the Mac's debug key (`~/.android/debug.keystore`:
   in-app updates only install over a copy signed with the same key, so keep that file).
   `AppUpdater.kt`: in-app update (GitHub latest release → `ZenTask-X.Y.Z-android.apk` → PackageInstaller,
@@ -187,8 +187,8 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   validation, queue file `files/pulse-queue.json` ≤ 1000, ≤ 500 a day, batches of 100, 2xx/4xx/backoff 1 min → 6 h) +
   `Telemetry.kt` (source `zentask-android`, prefs `zentask.pulse`: random `installId`, `lastVersion`, `enabled`; one
   background thread; `app_launched`/`app_updated` when a process's first activity opens; sends 10 s later, hourly and when
-  the app goes to the background). `feature_opened` ids: areas `today`/`calendar`/`habits`/`lists`, pages `settings`,
-  `search`, `stats`, `progress`, `places`, `task_detail`, tools `countdown`/`focus`/`matrix`, `quick_add` (card in the app),
+  the app goes to the background). `feature_opened` ids: areas `today`/`calendar`/`habits`/`rewards`/`lists`, pages `settings`,
+  `search`, `stats`, `progress`, `places`, `task_detail`, `habit_wait`, `habit_review`, `reminder_rule`, tools `countdown`/`focus`/`matrix`, `quick_add` (card in the app),
   `quick_add_card` (home-screen card) — ids are dashboard keys, add, never rename. `update_failed` reasons from `AppUpdater`:
   `check_failed`, `download_failed`, `signature_mismatch`, `no_storage`, `install_failed`. Switch: Settings → About & updates
   → Privacy. Debug builds log payloads (logcat `ZenTaskPulse`); `DebugPulseReceiver --es delivery send|log|off`.
@@ -326,9 +326,17 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
 - Tasks (P9a): swipe right = complete / reopen, left = Trash with an Undo snackbar (`ui/TaskExtras.kt`
   `SwipeTaskRow`; the snackbar runs in the list's scope because the row leaves the list); tag chips + tag dialog
   and the "…" menu (pin, duplicate, Won't do / Reopen, Trash; Restore / Delete forever in Trash) on task detail.
-- Habits & countdowns (P9b, `ui/HabitEditors.kt`): one editor for new/edit habit (colour, yes-no/amount, weekdays,
-  reminder times; rules it can't show are kept unless days are picked), a detail sheet (streaks, month grid to
-  check in past days, Edit / Archive / Delete), countdown editor + Edit / Archive / Delete, "Archived" toggles.
+- Countdowns (P9b, `ui/CountdownEditors.kt`): countdown editor + Edit / Archive / Delete, "Archived" toggle.
+- Habits on Android (overhaul 2026-12-28, boards on canvas PUM73HW5HKG7qLRLxRyRLZ; rules, coins, quests and sentences all come
+  from `core.habits` and `RuleText`): `ui/HabitsScreen.kt` (List / Day / Gallery, `zen.view.habitsView`), `ui/HabitPages.kt`
+  (`HabitPage`: page ids `habit:<…>`, also what notifications and widgets open; Wait), `ui/HabitDetail.kt`, `ui/HabitEditor.kt`
+  over the pure `HabitDraft`, `ui/ArrangeScreen.kt` over the pure `ArrangeBoard` (the drag lives on the page, not on a card: a
+  card that changes part of the day is rebuilt and would drop its own drag), `ui/RuleEditor.kt` + `RuleEdit` (habits **and** tasks;
+  saves with `setHabitRule` / `setTaskRule`), `ui/ReviewScreen.kt`, `ui/RewardsScreen.kt`, `ui/IconSheet.kt`. Every short text about
+  a habit is in `HabitWords` (tested). Art: Gradle copies `art/habits/*.json` into the assets, `HabitArt` draws them.
+  `HabitNotices.kt`: check in, "Clean today?" (Clean / I slipped), limit amounts, next in the stack, loud. A phone never runs
+  a script: it shows the Mac icon, and "Done" for any check-in, since runs don't sync.
+  Debug: the seed has one habit of every kind (`DebugHabits.kt`); `… DebugSeedReceiver --es notify all` posts one of each notification.
 - Calendar (P9c, `ui/CalendarScreens.kt`): Day / 3 days / Week time grid (all-day row, now line, opens at the hour in
   Settings → Calendar, tap an empty slot = the add card at that time), Month grid (tap a day = Day view), List (2 weeks),
   long-press a task = handles to change its time, swipe left/right to page, pinch to zoom the hours (prefs `zentask.calendar` / `hourHeight`, 28–160 dp; two-finger
@@ -359,14 +367,14 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   off) + Wi‑Fi (PendingIntent network watch + an in-process callback reading the SSID from `NetworkCapabilities` with
   `FLAG_INCLUDE_LOCATION_INFO`); both update one inside-set in prefs `zentask.location`, only changes notify; a geofence
   exit also clears that place from the Wi‑Fi set. Needs location "Allow all the time". UI: Settings → Places
-  (`ui/Places.kt`, osmdroid map: tap to pin, radius, current Wi‑Fi), task chip "Location". Emulator: geofences fire only
+  (`ui/Places.kt`, osmdroid map: tap to pin, radius, current Wi‑Fi), a line in Remind me. Emulator: geofences fire only
   while something requests location (open a place editor and use "Use where I am"); toggled emulator Wi‑Fi often stays
   "connecting" (no IP), so Wi‑Fi arrivals can't be tested there.
 - Habits remind at places too: `Habit.placeId` + `placeTrigger` (`HabitActions.setPlace`). Their places are watched
   while the habit is live (not archived); on arrive/leave `LocationPlanner.dueHabits` keeps those due today, not done
   and past `remindFrom`, and `core.locationReminder` names them with the tasks in one notification. Deleting a place
   clears it from habits too. Editors: Mac `RemindRuleEditor` (places are added in the task's place chip → Manage places…), Android
-  `HabitPlacePicker` in `ui/HabitEditors.kt`.
+  `ui/RuleEditor.kt` (a place menu → Places…).
 - Mac location reminders are Wi‑Fi only (owner's choice): `Services/WifiPlaces.swift` (CoreWLAN `ssidDidChange`; reading
   the SSID needs Location Services, `NSLocationUsageDescription` in project.yml, and under the hardened runtime the
   entitlement `com.apple.security.personal-information.location` (`ZenTask/ZenTask.entitlements`, re-applied and checked by
@@ -403,9 +411,8 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
 - Tabs: Settings → Bottom tabs (`ui/TabsSettings.kt`), prefs `zentask` key `tabs.hidden` (Area and Tool names; old "Countdown" /
   "Focus" entries now hide those tiles); Today always on; only Today left = no bottom bar. The launcher "Today" shortcut and the
   widgets' "+" open the Today tab.
-- Editors: task Location chip → "Remind when: …" (`ui/PlaceCondition.kt` dialog), habit editor shows the same under its
-  place; task "Start reminding" chip next to Repeat for weekly/monthly rules (`remindFromChoices` / `remindFromLabel`, shared
-  with the habit editor).
+- Editors: a task's times, place and conditions are one row, the bell → Remind me (`ui/RuleEditor.kt`); task "Start
+  reminding" chip next to Repeat for weekly/monthly rules (`remindFromChoices` / `remindFromLabel`).
 - Compose gotcha: `Modifier.border(0.dp, …)` still draws a hairline; add the border conditionally.
 
 ## Gotchas

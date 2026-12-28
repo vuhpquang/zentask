@@ -5,7 +5,7 @@ appearance: light+dark      # a light look (Graphite default, Slate, Warm paper,
 tokens: apps/macos/ZenTask/DesignSystem/Theme.swift; apps/macos/ZenTask/DesignSystem/Appearance.swift; apps/android/src/main/kotlin/com/vuhpquang/zentask/android/ui/Theme.kt
 design_doc: docs/superpowers/specs/2026-11-08-zentask-design.md
 dials:
-  variance: 3              # Today first: a labelled rail (Mac) / four tabs (Android), captioned cards
+  variance: 3              # Today first: a labelled rail (Mac) / five tabs (Android), captioned cards
   motion: 4                # snappy row moves, check "pop", fades between areas; all through Motion
   density: 5               # comfortable rows (min 40 pt), roomy cards in Habits and Countdown
 fonts: system
@@ -27,8 +27,9 @@ things the owner uses every day — calendar, adding/editing a task, reminders, 
   on the left | Day/Week/Month grid. Habits = List (cards per kind, seven day dots | detail), Day (three toned columns to
   drag in) or Gallery (level rings, heatmaps), the selected habit's details on the right in all three (owner), and Review (week or month). Rewards = quests, Habit Store, badges. Lists = the old
   three-pane task manager (sidebar | list | detail).
-- **Android**: four bottom tabs Today, Calendar, Habits, Lists; Countdown, Focus, Matrix are tiles at the top of
-  Lists; one icon-only "+" FAB.
+- **Android**: five bottom tabs Today, Calendar, Habits, Rewards, Lists; Countdown, Focus, Matrix are tiles at the top of
+  Lists; one icon-only "+" FAB. Habits has the Mac's three views as stacked cards; a habit, its editor, Arrange, Remind me,
+  Wait, Review and Badges are full pages, the icon picker and New reward are sheets.
 
 Accent **#5357D6** light / **#8F92EE** dark; captions over white cards with a 1 pt edge; icons instead of text
 where an icon is clear. Colours come from the shared `ThemePalettes` (2026-12-19 palettes: less white, darker text and lines,
@@ -124,6 +125,10 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
 - Editing a habit: kind tiles, six examples (icon, title, one data line), icon button + name, then rows of icon + title + value
   token (`TokenMenu`, `TokenPopover`, `TokenButton` in `DesignSystem/ValueToken.swift`). Nothing is explained in text; `InfoButton`
   is the one (i).
+- Android habits (boards on the same canvas): `HabitIcon`, `RewardIcon`, `BadgeArt` (`ui/HabitArt.kt`, `ui/HabitArtData.kt`);
+  `Segments`, `ProgressRing`, `HabitCheck`, `LevelRing`, `RowPill` (`ui/HabitParts.kt`), `HabitCard` (`ui/HabitsScreen.kt`); checks 30 dp in a 48 dp
+  target. `Zen.track` is the fill of switches, rings, bars and heat maps: on a dark card `Zen.chip` can't be told from the card.
+  Widgets use day and night colour pairs and tinted shapes, never a finished picture of one mode (`HabitWidgets.kt`).
 - Remind me (`RemindRuleEditor`, habits and tasks): a card = conditions joined by "and", cards joined by "or", and the rule as
   one sentence with the values highlighted (time violet, place green, state amber, device blue).
 - Rewards: every drawn icon can be a reward's (treats first, search); quest cards with a progress ring, store cards whose price bar fills as the coins come in, badges. Review: big ring,
