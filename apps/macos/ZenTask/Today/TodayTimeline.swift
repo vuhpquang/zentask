@@ -69,12 +69,18 @@ struct TodayTimeline: View {
                                 }
                         }
                         if let r = newRange {
-                            SpanOutline()
-                                .frame(width: blockWidth, height: max(CGFloat(r.end - r.start) / 60 * hour, Theme.Calendar.minBlock))
-                                .offset(x: Theme.Timeline.gutter, y: y(minute: r.start, first: first))
-                                .popover(isPresented: $composing, arrowEdge: .trailing) {
-                                    TaskComposer(start: .span(timeOf(r.start), timeOf(r.end))) { composing = false }
-                                }
+                            // Laid out by a spacer, not padding or offset: the popover anchors to where the block really sits.
+                            VStack(alignment: .leading, spacing: 0) {
+                                Color.clear.frame(height: y(minute: r.start, first: first) + 1)
+                                GhostBlock(start: r.start, end: r.end, dayStart: Calendar.current.startOfDay(for: .now), hourHeight: hour)
+                                    .popover(isPresented: $composing, arrowEdge: .trailing) {
+                                        TaskComposer(start: .span(timeOf(r.start), timeOf(r.end))) { composing = false }
+                                    }
+                                Spacer(minLength: 0)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                            .padding(.leading, Theme.Timeline.gutter)
+                            .allowsHitTesting(false)
                         }
                         nowLine(first)
                     }

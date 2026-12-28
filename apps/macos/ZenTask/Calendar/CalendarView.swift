@@ -429,7 +429,7 @@ private struct DayColumn: View {
 }
 
 /// A dashed placeholder showing where a task will go, with its time ("13:15 – 13:45").
-private struct GhostBlock: View {
+struct GhostBlock: View {
     let start: Int
     let end: Int
     let dayStart: Date
