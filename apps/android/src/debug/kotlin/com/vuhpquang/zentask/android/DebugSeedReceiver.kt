@@ -13,7 +13,10 @@ import java.time.ZoneId
  */
 class DebugSeedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val core = (context.applicationContext as ZenTaskApplication).zen.core
+        val zen = (context.applicationContext as ZenTaskApplication).zen
+        val core = zen.core
+        // `--es notify all`: shows one notification of each habit kind, from what is already there.
+        if (intent.hasExtra("notify")) { DebugHabits.notify(context, zen); return }
         val zone = ZoneId.systemDefault()
         val midnight = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
         fun at(days: Int, hours: Double = 0.0) = midnight + days * 86_400_000L + (hours * 3_600_000).toLong()
@@ -31,12 +34,6 @@ class DebugSeedReceiver : BroadcastReceiver() {
         // Without a date: Today's Suggestions.
         for (title in listOf("Widget for ZenTask", "Update GoodReads", "Learn to drive")) core.actions.create(title, null, projectId = personal.id)
         for (title in listOf("Weekly report", "Review the portfolio template", "Clean up old branches")) core.actions.create(title, null, projectId = works.id)
-        val read = core.habitActions.create("Read 20 pages", null, "#5357D6", "BOOLEAN", 1.0, 1.0, "", "RRULE:FREQ=DAILY;INTERVAL=1")
-        core.habitActions.create("Drink water", null, "#5F8FE0", "REAL", 8.0, 1.0, "cups", "RRULE:FREQ=DAILY;INTERVAL=1")
-        core.habitActions.create("Gym", null, "#DD78A8", "BOOLEAN", 1.0, 1.0, "", "RRULE:FREQ=WEEKLY;TT_TIMES=3")
-        for (back in listOf(0, 1, 2, 4, 5, 8, 9)) {
-            val d = LocalDate.now(zone).minusDays(back.toLong())
-            core.habitCheckIn(read.id, d.year * 10_000 + d.monthValue * 100 + d.dayOfMonth)
-        }
+        DebugHabits.seed(core)
     }
 }
