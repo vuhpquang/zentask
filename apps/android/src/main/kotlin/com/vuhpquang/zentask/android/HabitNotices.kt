@@ -176,7 +176,7 @@ object HabitNotices {
         val script = HabitScript.parse(h.script)
         // The Mac runs it by itself; there is nothing to do here.
         if (script?.isAutomatic == true) return
-        val body = if (script?.asks == true) "Not run yet" else intent.getStringExtra(Reminders.EXTRA_BODY).orEmpty()
+        val body = if (script?.asks == true) "Not done yet" else intent.getStringExtra(Reminders.EXTRA_BODY).orEmpty()
         // A number to type opens the habit; the rest can be done from here.
         val done = if (HabitWords.asksAmount(h)) emptyList() else listOf(Notices.Button("Check in", Reminders.ACTION_CHECK_IN))
         Notices.post(c, intent, h.name.ifBlank { intent.getStringExtra(Reminders.EXTRA_TITLE).orEmpty() }, body, prefs.sound, page = page, icon = icon(c, zen, h),

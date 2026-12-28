@@ -140,7 +140,7 @@ fun HabitDetailScreen(app: ZenApp, id: String, go: (String) -> Unit, close: () -
                     MacMark(23.dp)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(if (s.lastRun == null) "Not run yet" else "Worked", style = HabitText.name)
+                        Text(if (s.lastRun == null) "Not done yet" else "Done", style = HabitText.name)
                         if (s.lastRun != null) Text(Instant.ofEpochMilli(s.lastRun).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEE d MMM, HH:mm")), style = HabitText.line, color = Zen.secondary)
                     }
                     if (s.lastRun != null) CheckMark(CheckLook.Done, 1f)
