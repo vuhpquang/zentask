@@ -282,11 +282,19 @@ class HabitCenter(
      * place ids). Call every minute with the minutes since the last call; the ids are the same all day, so the caller
      * drops the ones it already showed.
      */
-    fun liveReminders(inside: List<String>, fromMinute: Int): List<PlannedReminder> = remind { rule, c ->
+    fun liveReminders(inside: List<String>, fromMinute: Int): List<PlannedReminder> = remind(early = true) { rule, c, task ->
         val here = c.copy(inside = inside.toSet())
         rule.cards.indices.firstNotNullOfOrNull { i ->
             val card = rule.cards[i]
             if (rule.event(i) != null || rule.isPlannable(i) || !rule.holds(i, here)) return@firstNotNullOfOrNull null
+            // "30 min before it starts" may be the day before; anything else waits for the task's day.
+            if (task != null && RulePlanner.countsFromStart(card)) {
+                val base = RulePlanner.startFire(task, card, zone()) ?: return@firstNotNullOfOrNull null
+                val again = if (rule.then == ReminderRule.NAG) ReminderRule.NAG_TIMES else 0
+                return@firstNotNullOfOrNull (0..again).map { Instant.fromEpochMilliseconds(base + it * ReminderRule.NAG_MINUTES * 60_000L).toLocalDateTime(zone()) }
+                    .filter { it.date == here.day }.map { it.hour * 60 + it.minute }.lastOrNull { it in fromMinute..here.minute }
+            }
+            if (task != null && !begun(task, here.day, zone())) return@firstNotNullOfOrNull null
             // With a clock time it has to be there at that time; otherwise the moment it gets there counts too.
             if (card.none { it.k == RuleKind.TIME || it.k == RuleKind.EVERY }) i * 10_000
             else rule.minutes(i, here.day).lastOrNull { it.minute in fromMinute..here.minute }?.minute
@@ -294,13 +302,13 @@ class HabitCenter(
     }
 
     /** The Mac was opened or woken; [first] = for the first time today. */
-    fun macReminders(first: Boolean): List<PlannedReminder> = remind { rule, c -> if (rule.onMac(first, c)) MAC_ID else null }
+    fun macReminders(first: Boolean): List<PlannedReminder> = remind { rule, c, _ -> if (rule.onMac(first, c)) MAC_ID else null }
 
     /** [habitId] was just done: whoever waits for it by rule. */
-    fun doneReminders(habitId: String): List<PlannedReminder> = remind { rule, c -> if (rule.onDone(habitId, c)) DONE_ID else null }
+    fun doneReminders(habitId: String): List<PlannedReminder> = remind { rule, c, _ -> if (rule.onDone(habitId, c)) DONE_ID else null }
 
     /** This Mac arrived at or left a place: reminders of habits with a script (the others are named together). */
-    fun placeScripts(placeId: String, trigger: String): List<PlannedReminder> = remind { rule, c ->
+    fun placeScripts(placeId: String, trigger: String): List<PlannedReminder> = remind { rule, c, _ ->
         if (rule.onPlace(placeId, trigger, c.copy(inside = if (trigger == Place.ARRIVE) setOf(placeId) else emptySet()))) PLACE_ID else null
     }.filter { it.script == HabitScript.ASK || it.script == HabitScript.AUTO }
 
@@ -322,19 +330,19 @@ class HabitCenter(
         .filter { !it.deleted && (it.status == HabitCheckin.DONE || it.status == HabitCheckin.SKIPPED) }
         .groupBy({ it.habitId }, { it.stamp }).mapValues { it.value.toSet() }
 
-    /** Every open habit and task whose rule [pick]s a moment now (the number makes the id). */
-    private fun remind(pick: (ReminderRule, RuleContext) -> Int?): List<PlannedReminder> {
+    /** Every open habit and task whose rule [pick]s a moment now (the number makes the id); [early] = also tasks of later days. */
+    private fun remind(early: Boolean = false, pick: (ReminderRule, RuleContext, Task?) -> Int?): List<PlannedReminder> {
         val day = today(); val stamp = Stamp.of(day); val z = zone()
         val context = RuleContext(day, minute(), emptySet())
         val settled = settled()
         val fromHabits = habits().filter { it.archivedAt == null && !it.isAvoid }.mapNotNull { h ->
             val rule = ReminderRule.parse(h.remindWhen) ?: return@mapNotNull null
             if (!NotificationPlanner.reminds(h, day, stamp, settled[h.id].orEmpty(), z)) return@mapNotNull null
-            pick(rule, context)?.let { NotificationPlanner.habitReminder(h, stamp, it, wall(), HabitScript.parse(h.script), rule.loud) }
+            pick(rule, context, null)?.let { NotificationPlanner.habitReminder(h, stamp, it, wall(), HabitScript.parse(h.script), rule.loud) }
         }
-        val fromTasks = store.list(EntityTypes.task).filter { it.remindWhen != null && !it.deleted && it.trashedAt == null && it.isOpen && begun(it, day, z) }.mapNotNull { t ->
+        val fromTasks = store.list(EntityTypes.task).filter { it.remindWhen != null && !it.deleted && it.trashedAt == null && it.isOpen && (early || begun(it, day, z)) }.mapNotNull { t ->
             val rule = ReminderRule.parse(t.remindWhen) ?: return@mapNotNull null
-            pick(rule, context)?.let { PlannedReminder("zt.r.${t.id}.$stamp.$it", t.id, t.title, wall(), loud = rule.loud) }
+            pick(rule, context, t)?.let { PlannedReminder("zt.r.${t.id}.$stamp.$it", t.id, t.title, wall(), loud = rule.loud) }
         }
         return fromHabits + fromTasks
     }

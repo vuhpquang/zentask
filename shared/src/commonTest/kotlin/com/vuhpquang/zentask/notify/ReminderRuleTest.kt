@@ -152,6 +152,34 @@ class ReminderRuleTest {
     }
 
     @Test
+    fun beforeATaskStartsWhileAtAPlace() {
+        val store = ZenStore(createSqlDriver(null))
+        var now = at(13 * 60)
+        val center = HabitCenter(store, { now }, { z })
+        store.put(EntityTypes.task, Task(id = "t", title = "Review the slides", startDate = at(14 * 60).toEpochMilliseconds()))
+        center.setTaskRule("t", rule(listOf(l("at", "home"), l("before", "30"))))
+        fun live(from: Int, vararg inside: String) = center.liveReminders(inside.toList(), from).size
+        assertEquals(0, live(0, "home"), "home, but an hour early")
+        now = at(13 * 60 + 30)
+        assertEquals(1, live(13 * 60 + 30, "home")); assertEquals(0, live(13 * 60 + 30), "somewhere else")
+        now = at(13 * 60 + 45)
+        assertEquals(0, live(13 * 60 + 31, "home"), "its minute has passed")
+        center.setTaskRule("t", rule(listOf(l("at", "home"), l("before", "30")), then = ReminderRule.NAG))
+        now = at(14 * 60)
+        assertEquals(1, live(14 * 60, "home"), "again every half hour")
+
+        // The evening before: the task's own day hasn't begun.
+        store.put(EntityTypes.task, Task(id = "t", title = "Flight", isAllDay = true, startDate = (at(0) + 1.days).toEpochMilliseconds()))
+        center.setTaskRule("t", rule(listOf(l("at", "home"), l("lead", "1", "20:00"))))
+        now = at(20 * 60)
+        assertEquals(1, live(20 * 60, "home"))
+        // A plain "while at home" still waits for the task's day.
+        center.setTaskRule("t", rule(listOf(l("at", "home"))))
+        assertEquals(0, live(0, "home"))
+        store.close()
+    }
+
+    @Test
     fun placesAndTheMac() {
         val store = ZenStore(createSqlDriver(null))
         var now = at(17 * 60)

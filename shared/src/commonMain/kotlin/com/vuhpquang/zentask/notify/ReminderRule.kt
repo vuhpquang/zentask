@@ -382,6 +382,19 @@ object RulePlanner {
         rule.cards.indices.filter { rule.event(it) == null && rule.isPlannable(it) != live }
             .flatMap { rule.minutes(it, day) }.distinctBy { it.minute }.map { it to at(day, it.minute, zone) }
 
+    /** Whether a card has a line about the task's own start. */
+    fun countsFromStart(c: List<RuleLine>): Boolean = c.any { it.k == RuleKind.BEFORE || it.k == RuleKind.LEAD }
+
+    /** When the lines of [c] about the start of [t] fire; null without such a line or a day. */
+    fun startFire(t: Task, c: List<RuleLine>, zone: TimeZone): Long? {
+        val anchor = t.startDate ?: t.dueDate ?: return null
+        val day = Instant.fromEpochMilliseconds(anchor).toLocalDateTime(zone).date
+        return c.filter { it.k == RuleKind.BEFORE || it.k == RuleKind.LEAD }.maxOfOrNull { l ->
+            if (l.k == RuleKind.BEFORE) anchor - l.v[0].toInt() * 60_000L
+            else at(day.minus(l.v[0].toInt(), DateTimeUnit.DAY), PlaceWindow.minutes(l.v[1])!!, zone)
+        }
+    }
+
     /**
      * A task's planned times in [from]..[until]. Lines about its start count from it; plain times fire on its day, or
      * with "still not done" every day from then on. A task without a day reminds every day until it is done.
@@ -396,13 +409,8 @@ object RulePlanner {
         for (i in rule.cards.indices) {
             if (rule.event(i) != null || rule.isPlannable(i) == live) continue
             val c = rule.cards[i]
-            val own = c.filter { it.k == RuleKind.BEFORE || it.k == RuleKind.LEAD }
-            if (own.isNotEmpty()) {
-                if (anchor == null || anchorDay == null) continue
-                val base = own.maxOf { l ->
-                    if (l.k == RuleKind.BEFORE) anchor - l.v[0].toInt() * 60_000L
-                    else at(anchorDay.minus(l.v[0].toInt(), DateTimeUnit.DAY), PlaceWindow.minutes(l.v[1])!!, zone)
-                }
+            if (countsFromStart(c)) {
+                val base = startFire(t, c, zone) ?: continue
                 val nags = if (rule.then == ReminderRule.NAG) ReminderRule.NAG_TIMES else 0
                 for (n in 0..nags) out.getOrPut(base + n * ReminderRule.NAG_MINUTES * 60_000L) { "zt.r.${t.id}.${base / 60_000L}.$n" }
                 continue
