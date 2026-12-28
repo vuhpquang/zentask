@@ -135,9 +135,14 @@ class HabitRewardsTest {
         assertEquals(5, r.perfect, "the slip and the missed day aren't perfect"); assertEquals(6, r.bestRun); assertEquals(6, r.clean)
         assertEquals(listOf("r", "q"), r.rows.map { it.habitId }); assertTrue(r.rows[0].best); assertEquals(6, r.rows[0].good); assertEquals(7, r.rows[0].count)
         assertTrue(r.hasNext)
+        assertEquals(ago(7), HabitReview.opening(DAY, month = false), "Monday: last week")
+        assertEquals(DAY, HabitReview.opening(ago(-2), month = false)); assertEquals(ago(27), HabitReview.opening(DAY, month = true))
         val now = HabitReview.of(x, DAY, month = false)
+        assertEquals("A strong week so far", now.headline, "never the best one while it runs")
         assertEquals(6, now.days.count { it.future }); assertFalse(now.hasNext)
         assertEquals(100, now.percent, "today isn't lost yet")
+        val today = now.days.first { it.stamp == stamp(0) }
+        assertFalse(today.full, "a clean day so far, but reading is still open"); assertEquals(0.5, today.share)
         assertEquals(31, HabitReview.of(x, DAY, month = true).days.size)
         assertEquals(20261214, center.reviewStep(stamp(0), month = false, by = -2)); assertEquals(20270101, center.reviewStep(stamp(0), month = true, by = 1))
     }

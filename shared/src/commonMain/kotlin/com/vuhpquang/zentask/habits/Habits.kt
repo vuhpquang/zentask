@@ -95,6 +95,9 @@ object HabitSchedule {
     fun firstDay(h: Habit): Int? =
         h.remindFrom ?: if (weekTarget(h) != null) com.vuhpquang.zentask.notify.ReminderRule.parse(h.remindWhen)?.weekdays()?.minOrNull() else null
 
+    /** Once a week on a fixed weekday. */
+    fun isOneWeekday(h: Habit): Boolean = parts(h)["FREQ"] == "WEEKLY" && weekTarget(h) == null && weekdays(h).size == 1
+
     /** Every-N-days habits count from their start date, or the day they were created ([zone]). */
     fun isDue(h: Habit, date: LocalDate, zone: TimeZone = TimeZone.currentSystemDefault()): Boolean {
         val p = parts(h)
@@ -135,8 +138,8 @@ object HabitSchedule {
     }
 
     fun describe(h: Habit): String {
-        weekTarget(h)?.let { return "$it times a week" }
-        monthTarget(h)?.let { return "$it times a month" }
+        weekTarget(h)?.let { return if (it == 1) "Once a week" else "$it times a week" }
+        monthTarget(h)?.let { return if (it == 1) "Once a month" else "$it times a month" }
         val days = weekdays(h)
         if (parts(h)["FREQ"] == "WEEKLY" && days.isNotEmpty() && days.size < 7) {
             return days.sortedBy { it.isoDayNumber }.joinToString(", ") { SHORT[it.isoDayNumber - 1] }
@@ -151,7 +154,7 @@ object HabitSchedule {
     }
 }
 
-/** Streaks and totals; [unit] is "days", "weeks" for N-times-a-week habits or "months" for N-times-a-month ones. */
+/** Streaks and totals; [unit] is "days", "weeks" for N-times-a-week and one-weekday habits or "months" for N-times-a-month ones. */
 data class HabitStats(val currentStreak: Int, val longestStreak: Int, val totalDays: Int, val unit: String) {
     companion object {
         /** Days walked back at most (bounds the work for a stray ancient check-in). */
@@ -187,7 +190,9 @@ data class HabitStats(val currentStreak: Int, val longestStreak: Int, val totalD
                 }
                 d = d.plus(1, DateTimeUnit.DAY)
             }
-            return HabitStats(current, maxOf(longest, current), done.count { it <= today }, "days")
+            // Every Thursday: nine in a row are nine weeks.
+            val weekly = HabitSchedule.isOneWeekday(h)
+            return HabitStats(current, maxOf(longest, current), done.count { it <= today }, if (weekly) "weeks" else "days")
         }
 
         /** Streaks counted in periods (weeks or months) that met [target]; [start] maps a day to its period. */

@@ -38,7 +38,7 @@ class HabitCenter(
     private fun wall(): Long = clock().toEpochMilliseconds()
 
     private fun habits(): List<Habit> = store.list(EntityTypes.habit).filter { !it.deleted }
-    private fun habit(id: String): Habit? = store.get(EntityTypes.habit, id)?.takeIf { !it.deleted }
+    fun habit(id: String): Habit? = store.get(EntityTypes.habit, id)?.takeIf { !it.deleted }
 
     // ---- Boards ----
 
@@ -55,6 +55,9 @@ class HabitCenter(
 
     /** The week or month holding [stamp]. */
     fun review(stamp: Int, month: Boolean): HabitReview = HabitReview.of(history(), Stamp.date(stamp) ?: today(), month)
+
+    /** The day whose week or month Review opens on ([HabitReview.opening]). */
+    fun reviewStart(month: Boolean): Int = Stamp.of(HabitReview.opening(today(), month))
 
     /** First day of the week or month [by] steps from the one holding [stamp]. */
     fun reviewStep(stamp: Int, month: Boolean, by: Int): Int {

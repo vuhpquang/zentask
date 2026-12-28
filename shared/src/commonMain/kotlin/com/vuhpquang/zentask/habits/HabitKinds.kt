@@ -127,8 +127,8 @@ object HabitKinds {
      */
     fun strength(h: Habit, done: Set<LocalDate>, slips: Set<LocalDate>, excused: Set<LocalDate>, today: LocalDate, zone: TimeZone): Double {
         val start = maxOf(today.minus(STRENGTH_DAYS, DateTimeUnit.DAY), HabitSchedule.startDay(h, zone) ?: done.minOrNull() ?: today)
-        // A habit imported with check-ins from before it was created begins at the first of them.
-        val from = done.minOrNull()?.let { maxOf(today.minus(STRENGTH_DAYS, DateTimeUnit.DAY), minOf(it, start)) } ?: start
+        // A habit with check-ins or slips from before it was created begins at the first of them.
+        val from = (done + slips).minOrNull()?.let { maxOf(today.minus(STRENGTH_DAYS, DateTimeUnit.DAY), minOf(it, start)) } ?: start
         var s = 0.0
         fun add(good: Double, weight: Double) { s += (good - s) * weight }
         val target = HabitSchedule.weekTarget(h) ?: HabitSchedule.monthTarget(h)

@@ -4,14 +4,19 @@ import com.vuhpquang.zentask.model.Habit
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.daysUntil
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 
 /** One day of a review: how many of the habits that counted went well. */
-data class ReviewDay(val stamp: Int, val done: Int, val due: Int, val future: Boolean) {
-    val full: Boolean get() = due > 0 && done >= due
-    val share: Double get() = if (due == 0) 0.0 else done.toDouble() / due
+data class ReviewDay(
+    val stamp: Int, val done: Int, val due: Int, val future: Boolean,
+    /** Today's habits still to do: not counted against the percentage, but the day isn't full yet. */
+    val open: Int = 0,
+) {
+    val full: Boolean get() = due > 0 && done >= due && open == 0
+    val share: Double get() = if (due + open == 0) 0.0 else done.toDouble() / (due + open)
 }
 
 /** One habit in a review. [days] = a [DayState] per day of the period; [good] of [count] went well. */
@@ -48,22 +53,22 @@ data class HabitReview(
             val percent = percent(days)
             val before = percent(span(start(first.minus(1, DateTimeUnit.DAY), month), first.minus(1, DateTimeUnit.DAY)).map { day(x, it) })
             val end = minOf(last, x.today)
-            val rows = x.active.filter { it.kind != Habit.KIND_GOAL && !it.treat && x.first(it) <= end }.map { row(it, x, first, last) }
+            val rows = x.active.filter { it.kind != Habit.KIND_GOAL && it.kind != Habit.KIND_TRACK && !it.treat && x.first(it) <= end }.map { row(it, x, first, last) }
                 .filter { it.count > 0 }.sortedWith(compareBy<ReviewRow> { it.avoid }.thenByDescending { if (it.avoid) 0.0 else it.share })
-            // Best = the top share among the habits to build, only when it stands out from nothing.
-            val top = rows.filter { !it.avoid && it.good > 0 }.maxOfOrNull { it.share }
+            // Best = one habit to build: the top share, then the most days.
+            val top = rows.filter { !it.avoid && it.good > 0 }.maxWithOrNull(compareBy({ it.share }, { it.good }))?.habitId
             val had = HabitBadges.on(x, first.minus(1, DateTimeUnit.DAY)).filter { it.earned }.mapTo(HashSet()) { it.id }
             return HabitReview(
                 month = month, firstStamp = Stamp.of(first), lastStamp = Stamp.of(last), percent = percent ?: 0,
                 change = if (percent == null || before == null) null else percent - before,
-                headline = headline(x, first, month, percent, before), days = days,
+                headline = headline(x, first, last, month, percent, before), days = days,
                 perfect = span(first, end).count { x.isPerfect(it) },
                 bestRun = x.active.filter { !it.isAvoid && HabitCoins.isDayBased(it) }.maxOfOrNull { run(it, x, first, end) } ?: 0,
                 coins = HabitCoins.earned(x, first, end),
                 clean = x.active.filter { it.isAvoid }.let { avoid ->
                     if (avoid.isEmpty()) 0 else span(first, end).count { d -> avoid.any { d >= x.first(it) } && avoid.none { d in x.slips(it) } }
                 },
-                rows = rows.map { it.copy(best = !it.avoid && it.good > 0 && it.share == top) },
+                rows = rows.map { it.copy(best = it.habitId == top) },
                 badges = if (first > x.today) emptyList() else HabitBadges.on(x, end).filter { it.earned && it.id !in had },
                 hasNext = last < x.today,
             )
@@ -78,15 +83,15 @@ data class HabitReview(
         /** Habits due on a certain day, plus the quit and limit ones that had begun. */
         private fun day(x: HabitHistory, d: LocalDate): ReviewDay {
             if (d > x.today) return ReviewDay(Stamp.of(d), 0, 0, true)
-            var due = 0; var good = 0
+            var due = 0; var good = 0; var open = 0
             for (h in x.active) {
                 if (h.isAvoid) { if (d >= x.first(h)) { due++; if (d !in x.slips(h)) good++ } }
                 else if (x.isDue(h, d)) {
                     // Today isn't lost yet: it only counts once it is done.
-                    if (d in x.done(h)) { due++; good++ } else if (d < x.today) due++
+                    if (d in x.done(h)) { due++; good++ } else if (d < x.today) due++ else open++
                 } else if (d in x.done(h) && !h.treat) { due++; good++ }
             }
-            return ReviewDay(Stamp.of(d), good, due, false)
+            return ReviewDay(Stamp.of(d), good, due, false, open)
         }
 
         private fun percent(days: List<ReviewDay>): Int? {
@@ -127,8 +132,18 @@ data class HabitReview(
             return best
         }
 
-        private fun headline(x: HabitHistory, first: LocalDate, month: Boolean, percent: Int?, before: Int?): String {
+        /** What Review opens on: this week or month, or the one before while this one has only begun. */
+        fun opening(today: LocalDate, month: Boolean): LocalDate {
+            val first = start(today, month)
+            return if (first.daysUntil(today) >= BEGUN) first else start(first.minus(1, DateTimeUnit.DAY), month)
+        }
+
+        private const val BEGUN = 2
+
+        private fun headline(x: HabitHistory, first: LocalDate, last: LocalDate, month: Boolean, percent: Int?, before: Int?): String {
             if (percent == null) return if (first > x.today) "Still to come" else "Nothing yet"
+            // Not over yet: too early to call it the best one.
+            if (last >= x.today) return (if (percent >= 80) "A strong" else if (percent >= 50) "A steady" else "A quiet") + (if (month) " month so far" else " week so far")
             // The periods before this one: a year of months, or the weeks of the last month.
             var p = first
             val earlier = (1..(if (month) 12 else 4)).mapNotNull {
@@ -138,7 +153,7 @@ data class HabitReview(
             return when {
                 earlier.isEmpty() -> if (month) "Your first month" else "Your first week"
                 percent > earlier.max() -> if (month) "Best month so far" else "Best week in a month"
-                before != null && percent > before -> if (month) "Better than last month" else "Better than last week"
+                before != null && percent > before -> if (month) "Better than the month before" else "Better than the week before"
                 percent >= 80 -> if (month) "A strong month" else "A strong week"
                 percent >= 50 -> if (month) "A steady month" else "A steady week"
                 else -> if (month) "A quiet month" else "A quiet week"

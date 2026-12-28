@@ -38,6 +38,8 @@ data class HabitRow(
     val total: Double = 0.0,
     /** The due day before today was missed, so coming back today pays double. */
     val missedBefore: Boolean = false,
+    /** When today's check-in was made, epoch milliseconds. */
+    val doneAt: Long? = null,
     /** First and last day it can have ([day] is [DayState.NONE] outside). */
     val firstStamp: Int = 0,
     val todayStamp: Int = 0,
@@ -124,6 +126,7 @@ object HabitBoard {
                         else -> 0.0
                     },
                     missedBefore = todayStamp !in done && HabitCoins.missedBefore(h, today, days, excusedDays, zone),
+                    doneAt = mine.filter { it.stamp == todayStamp && it.status == HabitCheckin.DONE }.mapNotNull { it.checkinAt }.maxOrNull(),
                     firstStamp = Stamp.of(first),
                     todayStamp = todayStamp,
                     zone = zone,

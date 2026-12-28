@@ -99,6 +99,14 @@ class HabitKindsTest {
     }
 
     @Test
+    fun oneWeekdayCountsInWeeks() {
+        val h = Habit(id = "c", kind = Habit.KIND_CHORE, repeatRule = "RRULE:FREQ=WEEKLY;BYDAY=TH", targetStartDate = stamp(40))
+        val r = rowOf(h, check("c", 4), check("c", 11))
+        assertEquals("weeks", r.stats.unit); assertEquals(2, r.stats.currentStreak)
+        assertEquals("days", rowOf(h.copy(repeatRule = "RRULE:FREQ=WEEKLY;BYDAY=MO,TH"), check("c", 4)).stats.unit)
+    }
+
+    @Test
     fun aWeeklyChoreIsDueOnItsReminderDay() {
         val h = Habit(id = "c", kind = Habit.KIND_CHORE, repeatRule = "RRULE:FREQ=WEEKLY;TT_TIMES=1", remindFrom = 5, targetStartDate = stamp(20))
         assertEquals(4, rowOf(h).due!!.daysLeft, "Friday")
@@ -123,6 +131,9 @@ class HabitKindsTest {
         val missed = rowOf(h, *all.drop(1).toTypedArray()).strength
         assertTrue(missed < full && full - missed < 0.11)
         assertEquals(0.0, rowOf(h).strength)
+        // A quit habit without a start date begins at its first slip.
+        val quit = Habit(id = "q", kind = Habit.KIND_QUIT)
+        assertTrue(rowOf(quit, check("q", 17, HabitCheckin.SLIPPED, 0.0)).strength > 0.7, "16 clean days since")
     }
 
     @Test
