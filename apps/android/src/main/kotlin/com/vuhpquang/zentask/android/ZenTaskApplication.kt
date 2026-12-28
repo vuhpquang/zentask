@@ -20,7 +20,7 @@ class ZenTaskApplication : Application() {
     private var night = 0
     private fun nightOf(c: Configuration) = c.uiMode and Configuration.UI_MODE_NIGHT_MASK
 
-    /** Light or dark changed: the habit widgets' drawings are pictures of one mode. */
+    /** Light or dark changed: the icons in the habit widgets are pictures of one mode. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (nightOf(newConfig) == night) return

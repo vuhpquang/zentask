@@ -5,12 +5,15 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -36,6 +39,7 @@ import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.color.ColorProvider as DayNight
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -76,12 +80,17 @@ abstract class HabitWidgetBase : GlanceAppWidget() {
             // The session stays alive between updates: reload on every data change, not just once.
             val revision by zen.revision.collectAsState()
             val rows by produceState(first, revision) { value = load(zen) }
-            // The drawings are bitmaps, so they take the system's mode of the moment (text follows by itself).
+            // Colours come in pairs, so the launcher switches them with the system even while the app sleeps. Only the
+            // icons' own drawings are of one mode, until the next update.
             val dark = LocalContext.current.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
             val lightId by zen.themeLight.collectAsState()
             val darkId by zen.themeDark.collectAsState()
-            CompositionLocalProvider(LocalPalette provides if (dark) ThemePalettes.dark(darkId) else ThemePalettes.light(lightId)) {
-                GlanceTheme(colors = widgetColors(zen)) { Content(rows) }
+            CompositionLocalProvider(LocalPalette provides ThemePalettes.dark(darkId)) {
+                val night = shades()
+                CompositionLocalProvider(LocalPalette provides ThemePalettes.light(lightId)) {
+                    val inks = WidgetInks(shades(), night, dark)
+                    CompositionLocalProvider(LocalInks provides inks) { GlanceTheme(colors = widgetColors(zen)) { Content(rows) } }
+                }
             }
         }
     }
@@ -92,12 +101,31 @@ abstract class HabitWidgetBase : GlanceAppWidget() {
     protected abstract fun Content(rows: List<HabitRow>)
 }
 
+/** The colours of one look that Glance's theme has no name for. */
+private class Shades(val card: Color, val good: Color, val done: Color, val onDone: Color, val track: Color, val open: Color, val missed: Color, val slip: Color)
+
+@Composable
+private fun shades() = Shades(Zen.card, Zen.good, Zen.done, Zen.onAccent, Zen.track, Zen.accent, Zen.slip, Zen.slipInk)
+
+private class WidgetInks(day: Shades, night: Shades, val dark: Boolean) {
+    val card = DayNight(day.card, night.card)
+    val good = DayNight(day.good, night.good)
+    val done = DayNight(day.done, night.done)
+    val onDone = DayNight(day.onDone, night.onDone)
+    val track = DayNight(day.track, night.track)
+    val open = DayNight(day.open, night.open)
+    val missed = DayNight(day.missed, night.missed)
+    val slip = DayNight(day.slip, night.slip)
+}
+
+private val LocalInks = staticCompositionLocalOf<WidgetInks> { error("Habit widgets only") }
+
 private fun today(rows: List<HabitRow>) = rows.filter { !it.habit.isAvoid && (it.dueToday || it.doneToday) }
 
 private fun open(page: String) = actionStartActivity<MainActivity>(actionParametersOf(TodayWidget.AREA_KEY to HABIT_PAGE + page))
 private val openHabits get() = actionStartActivity<MainActivity>(actionParametersOf(TodayWidget.AREA_KEY to Area.Habits.name))
 
-private val card: GlanceModifier @Composable get() = GlanceModifier.fillMaxSize().background(GlanceTheme.colors.surface).cornerRadius(24.dp)
+private val card: GlanceModifier @Composable get() = GlanceModifier.fillMaxSize().background(LocalInks.current.card).cornerRadius(24.dp)
 
 @Composable
 private fun text(size: Int, color: ColorProvider = GlanceTheme.colors.onSurface, bold: Boolean = false, medium: Boolean = false) =
@@ -107,12 +135,55 @@ private fun text(size: Int, color: ColorProvider = GlanceTheme.colors.onSurface,
 private fun px(dp: Dp): Int = (dp.value * LocalContext.current.resources.displayMetrics.density).toInt()
 
 @Composable
-private fun Tile(row: HabitRow, size: Dp) =
-    Image(ImageProvider(HabitArt.tileBitmap(row.iconId, row.habit.icon, row.tone, px(size), Zen.dark)), null, GlanceModifier.size(size))
+private fun Tile(row: HabitRow, size: Dp) {
+    val tile = HabitArt.data.let { DayNight(Color(it.tone(row.tone, false).tile), Color(it.tone(row.tone, true).tile)) }
+    Box(GlanceModifier.size(size).background(tile).cornerRadius(size * HabitArt.TILE_RADIUS)) {
+        Image(ImageProvider(HabitArt.tileBitmap(row.iconId, row.habit.icon, row.tone, px(size), LocalInks.current.dark, tile = false)), null, GlanceModifier.size(size))
+    }
+}
 
-/** A ring of [share] with [size] and [stroke] in dp. */
+/** One shape in one colour: a widget can't draw, and a tinted picture follows light and dark by itself. */
 @Composable
-private fun ring(share: Float, size: Dp, stroke: Dp): Bitmap = HabitArt.ringBitmap(px(size), px(stroke).toFloat(), share, Zen.done.toArgb(), Zen.track.toArgb())
+private fun Shape(size: Dp, color: ColorProvider, draw: Canvas.(Paint, Float) -> Unit) {
+    val side = px(size)
+    val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = android.graphics.Color.WHITE; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    Canvas(bitmap).run { val s = side / size.value; scale(s, s); draw(paint, size.value) }
+    Image(ImageProvider(bitmap), null, GlanceModifier.size(size), colorFilter = ColorFilter.tint(color))
+}
+
+/** [share] of a circle, clockwise from the top. */
+@Composable
+private fun Arc(size: Dp, stroke: Float, share: Float, color: ColorProvider) {
+    if (share > 0) Shape(size, color) { p, side ->
+        p.strokeWidth = stroke
+        drawArc(RectF(stroke / 2, stroke / 2, side - stroke / 2, side - stroke / 2), -90f, 360f * share.coerceAtMost(1f), false, p)
+    }
+}
+
+@Composable
+private fun Plus(color: ColorProvider) = Shape(CHECK, color) { p, _ -> p.strokeWidth = 2.2f; drawLine(15f, 10f, 15f, 20f, p); drawLine(10f, 15f, 20f, 15f, p) }
+
+private val CHECK = 30.dp
+
+@Composable
+private fun Check(look: CheckLook, share: Float, plus: Boolean) {
+    val inks = LocalInks.current
+    Box(GlanceModifier.size(CHECK), contentAlignment = Alignment.Center) {
+        when (look) {
+            CheckLook.Partial -> { Arc(CHECK, 3f, 1f, inks.track); Arc(CHECK, 3f, share, inks.done); Plus(inks.good) }
+            CheckLook.Done -> {
+                Shape(CHECK, inks.done) { p, side -> p.style = Paint.Style.FILL; drawCircle(side / 2, side / 2, side / 2, p) }
+                Shape(CHECK, inks.onDone) { p, _ -> p.strokeWidth = 2.4f; drawPath(Path().apply { moveTo(9.5f, 15.5f); lineTo(13.3f, 19.2f); lineTo(20.5f, 11.5f) }, p) }
+            }
+            else -> {
+                val color = if (look == CheckLook.Missed) inks.missed else inks.open
+                Arc(CHECK, if (look == CheckLook.Missed) 2.5f else 2f, 1f, color)
+                if (plus) Plus(color)
+            }
+        }
+    }
+}
 
 /** Today's habits: tap the check to check in, the name to open it. */
 class HabitsWidget : HabitWidgetBase() {
@@ -122,7 +193,7 @@ class HabitsWidget : HabitWidgetBase() {
         Column(card.clickable(openHabits).padding(horizontal = 14.dp, vertical = 8.dp)) {
             Row(GlanceModifier.fillMaxWidth().height(42.dp).clickable(openHabits), verticalAlignment = Alignment.CenterVertically) {
                 Text("Habits", GlanceModifier.defaultWeight().padding(start = 2.dp), style = text(16, bold = true))
-                if (today.isNotEmpty()) Text("${today.count { it.doneToday }}/${today.size}", style = text(14, ColorProvider(Zen.good), bold = true))
+                if (today.isNotEmpty()) Text("${today.count { it.doneToday }}/${today.size}", style = text(14, LocalInks.current.good, bold = true))
                 Box(GlanceModifier.size(48.dp).clickable(open(HabitPage.NEW)).semantics { contentDescription = "New habit" }, contentAlignment = Alignment.Center) {
                     Image(ImageProvider(R.drawable.ic_widget_add), null, GlanceModifier.size(24.dp), colorFilter = ColorFilter.tint(GlanceTheme.colors.primary))
                 }
@@ -144,16 +215,13 @@ class HabitsWidget : HabitWidgetBase() {
                 Spacer(GlanceModifier.width(12.dp))
                 Column {
                     Text(row.habit.name.ifBlank { "Habit" }, maxLines = 1, style = text(15, medium = true))
-                    Text(line.text, maxLines = 1, style = text(13, if (line.tone == HabitLine.Mood.Slip) ColorProvider(Zen.slipInk) else GlanceTheme.colors.onSurfaceVariant))
+                    Text(line.text, maxLines = 1, style = text(13, if (line.tone == HabitLine.Mood.Slip) LocalInks.current.slip else GlanceTheme.colors.onSurfaceVariant))
                 }
             }
             // A number to type needs the app.
             val check = if (HabitWords.asksAmount(row.habit)) page else actionRunCallback<CheckInHabitAction>(actionParametersOf(HABIT_KEY to row.habit.id))
             Box(GlanceModifier.size(48.dp).clickable(check).semantics { contentDescription = "Check in ${row.habit.name}" + if (row.doneToday) ", done" else "" }, contentAlignment = Alignment.CenterEnd) {
-                val look = HabitWords.look(row)
-                val open = if (look == CheckLook.Missed) Zen.slip else Zen.accent
-                Image(ImageProvider(WidgetArt.check(look, if (row.habit.goal > 0) (row.todayValue / row.habit.goal).toFloat() else 0f, HabitWords.asksAmount(row.habit), px(30.dp),
-                    open.toArgb(), Zen.done.toArgb(), Zen.onAccent.toArgb(), Zen.track.toArgb(), Zen.good.toArgb())), null, GlanceModifier.size(30.dp))
+                Check(HabitWords.look(row), if (row.habit.goal > 0) (row.todayValue / row.habit.goal).toFloat() else 0f, HabitWords.asksAmount(row.habit))
             }
         }
     }
@@ -177,7 +245,8 @@ class HabitRingWidget : HabitWidgetBase() {
         val side = minOf(size.width.value - 28, size.height.value - 28 - if (icons) 48 else 0).coerceIn(48f, 120f).dp
         Column(card.clickable(openHabits).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
             Box(GlanceModifier.size(side).semantics { contentDescription = "$done of ${today.size} habits done" }, contentAlignment = Alignment.Center) {
-                Image(ImageProvider(ring(if (today.isEmpty()) 0f else done.toFloat() / today.size, side, 10.dp)), null, GlanceModifier.size(side))
+                Arc(side, 10f, 1f, LocalInks.current.track)
+                Arc(side, 10f, if (today.isEmpty()) 0f else done.toFloat() / today.size, LocalInks.current.done)
                 Text("$done/${today.size}", style = text((side.value * 0.27f).toInt().coerceIn(14, 28), bold = true))
             }
             if (icons) Row(GlanceModifier.padding(top = 14.dp)) {
@@ -237,31 +306,4 @@ class HabitRingWidgetReceiver : GlanceAppWidgetReceiver() {
 
 class HabitQuitWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = HabitQuitWidget()
-}
-
-/** The checks as pictures: a widget can't draw. */
-private object WidgetArt {
-    private fun stroke(width: Float, color: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = width; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; this.color = color }
-
-    fun check(look: CheckLook, share: Float, plus: Boolean, size: Int, open: Int, done: Int, onDone: Int, track: Int, good: Int): Bitmap {
-        val s = size / 30f
-        if (look == CheckLook.Partial) return HabitArt.ringBitmap(size, 3 * s, share, done, track).also { plus(it, s, good) }
-        val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val c = Canvas(b)
-        val mid = size / 2f
-        if (look == CheckLook.Done) {
-            c.drawCircle(mid, mid, mid, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = done })
-            c.drawPath(android.graphics.Path().apply { moveTo(9.5f * s, 15.5f * s); lineTo(13.3f * s, 19.2f * s); lineTo(20.5f * s, 11.5f * s) }, stroke(2.4f * s, onDone))
-        } else {
-            val w = (if (look == CheckLook.Missed) 2.5f else 2f) * s
-            c.drawCircle(mid, mid, mid - w / 2, stroke(w, open))
-            if (plus) plus(b, s, open)
-        }
-        return b
-    }
-
-    private fun plus(b: Bitmap, s: Float, color: Int) {
-        val c = Canvas(b); val p = stroke(2.2f * s, color)
-        c.drawLine(15 * s, 10 * s, 15 * s, 20 * s, p); c.drawLine(10 * s, 15 * s, 20 * s, 15 * s, p)
-    }
 }

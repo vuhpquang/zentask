@@ -98,15 +98,17 @@ object HabitArt {
         canvas.restore()
     }
 
-    /** A habit's tile as a picture for notifications and widgets, where Compose can't draw. */
-    fun tileBitmap(iconId: String?, emoji: String?, tone: String, size: Int, dark: Boolean): Bitmap {
+    /** A habit's tile as a picture for notifications and widgets, where Compose can't draw; without its pale [tile] on request. */
+    fun tileBitmap(iconId: String?, emoji: String?, tone: String, size: Int, dark: Boolean, tile: Boolean = true): Bitmap {
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = newPaint()
         val t = data.tone(tone, dark)
-        paint.color = t.tile
-        val r = size * TILE_RADIUS
-        canvas.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), r, r, paint)
+        if (tile) {
+            paint.color = t.tile
+            val r = size * TILE_RADIUS
+            canvas.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), r, r, paint)
+        }
         val icon = iconId?.let { data.icons[it] }
         if (icon != null) {
             val g = size * GLYPH
@@ -115,18 +117,6 @@ object HabitArt {
             paint.style = Paint.Style.FILL; paint.textSize = size * EMOJI; paint.textAlign = Paint.Align.CENTER; paint.color = t.ink
             canvas.drawText(emoji, size / 2f, size / 2f - (paint.ascent() + paint.descent()) / 2, paint)
         }
-        return bitmap
-    }
-
-    /** A progress ring as a picture (widgets): [share] of the circle in [color] over [track]. */
-    fun ringBitmap(size: Int, stroke: Float, share: Float, color: Int, track: Int): Bitmap {
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val paint = newPaint().apply { style = Paint.Style.STROKE; strokeWidth = stroke }
-        val box = RectF(stroke / 2, stroke / 2, size - stroke / 2, size - stroke / 2)
-        paint.color = track
-        canvas.drawArc(box, 0f, 360f, false, paint)
-        if (share > 0) { paint.color = color; canvas.drawArc(box, -90f, 360f * share.coerceIn(0f, 1f), false, paint) }
         return bitmap
     }
 
