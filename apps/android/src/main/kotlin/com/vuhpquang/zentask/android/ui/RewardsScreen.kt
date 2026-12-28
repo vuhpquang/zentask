@@ -119,7 +119,7 @@ fun RewardsScreen(app: ZenApp, openPage: (String) -> Unit) {
                 Text("Rewards", style = HabitText.title, modifier = Modifier.weight(1f))
                 val teal = artTone("teal")
                 CountPill(Modifier.padding(end = 8.dp), teal, "${board?.shields ?: 0} streak shields") {
-                    HabitArt.data.shield?.let { ArtGlyph(it, "teal", 21.dp) }
+                    ArtGlyph(HabitArt.data.shield, "teal", 21.dp)
                     Text("${board?.shields ?: 0}", style = HabitText.label.copy(fontWeight = FontWeight.Bold), color = teal.ink)
                 }
                 CoinPill(board?.coins ?: 0)
@@ -144,7 +144,7 @@ private fun RewardsBody(b: RewardsBoard, claim: (HabitQuest) -> Unit, buy: (Stor
                 IconCaption("Badges", Icons.Outlined.EmojiEvents)
                 HabitCard {
                     Row(Modifier.fillMaxWidth().heightIn(min = 82.dp).clickable(onClickLabel = "All badges", onClick = badges).padding(start = 8.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) { for (x in b.shelf.take(5)) BadgeArt(x.id, 54.dp, locked = !x.earned) }
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) { for (x in HabitWords.shelf(b, 5)) BadgeArt(x.id, 54.dp, locked = !x.earned) }
                         Text("${b.earnedBadges}/${b.badges.size}", style = HabitText.label, color = Zen.secondary, modifier = Modifier.padding(start = 10.dp))
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = Zen.secondary)
                     }
@@ -183,10 +183,10 @@ private fun QuestRow(q: HabitQuest, claim: () -> Unit) {
 private fun StoreCard(item: StoreItem, buy: () -> Unit, edit: (() -> Unit)?) {
     val gold = artTone("gold")
     HabitCard {
-        Column(Modifier.then(if (edit != null) Modifier.clickable(onClickLabel = "Edit", onClick = edit) else Modifier).padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.then(if (edit != null) Modifier.clickable(onClickLabel = "Edit", onClick = edit) else Modifier).padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             RewardIcon(item.icon, item.tone, 60.dp)
             Text(item.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-            Box(Modifier.fillMaxWidth().height(48.dp).clickable(enabled = item.affordable && !item.owned, onClickLabel = "Buy", role = Role.Button, onClick = buy), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(48.dp).clickable(enabled = item.affordable && !item.owned, onClickLabel = "Buy", role = Role.Button, onClick = buy), contentAlignment = Alignment.Center) {
                 if (item.owned) Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Check, null, Modifier.size(17.dp), tint = Zen.good); Spacer(Modifier.width(5.dp)); Text("Enjoy", style = HabitText.label, color = Zen.good)
                 } else Box(Modifier.fillMaxWidth().height(32.dp).clip(CircleShape).background(if (item.affordable) gold.tile else Zen.chip)) {
@@ -242,7 +242,7 @@ private fun RewardSheet(app: ZenApp, editing: Reward?, days: (Int) -> Int, close
                 RewardIcon(icon, tone, 68.dp)
                 Spacer(Modifier.width(14.dp))
                 OutlinedTextField(name, { name = it }, Modifier.weight(1f).semantics { contentDescription = "Name" }, singleLine = true, shape = RoundedCornerShape(14.dp), placeholder = { Text("Name") },
-                    textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+                    textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
             }
             ToneDots(tone, Modifier.padding(bottom = 8.dp)) { tone = it }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

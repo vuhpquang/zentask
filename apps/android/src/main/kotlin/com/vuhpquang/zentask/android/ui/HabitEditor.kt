@@ -172,7 +172,7 @@ fun HabitEditorScreen(app: ZenApp, id: String?, close: () -> Unit) {
                 Spacer(Modifier.width(14.dp))
                 OutlinedTextField(
                     draft.name, { draft = draft.copy(name = it) }, singleLine = true, modifier = Modifier.weight(1f).semantics { contentDescription = "Name" },
-                    textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), shape = RoundedCornerShape(14.dp), placeholder = { Text("Name") },
+                    textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), shape = RoundedCornerShape(14.dp), placeholder = { Text("Name") },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer, focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer),
                 )

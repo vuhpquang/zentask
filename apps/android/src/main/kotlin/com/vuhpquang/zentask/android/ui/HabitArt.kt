@@ -75,7 +75,7 @@ object HabitArt {
     }
 
     /** Draws [picture] [width] pixels wide. [tagEdge] = the colour behind a badge, which its number tag is cut out with. */
-    fun drawPicture(canvas: Canvas, picture: Picture, dark: Boolean, left: Float, top: Float, width: Float, paint: Paint, tagEdge: Int? = null, number: String = "") {
+    fun drawPicture(canvas: Canvas, picture: Picture, dark: Boolean, left: Float, top: Float, width: Float, paint: Paint, tagEdge: Int? = null, number: String = "", tag: Boolean = true) {
         canvas.save()
         canvas.translate(left, top)
         canvas.scale(width / picture.width, width / picture.width)
@@ -83,13 +83,14 @@ object HabitArt {
         val layers = picture.layers(dark)
         layers.forEachIndexed { i, l ->
             val isTag = number.isNotEmpty() && i == layers.lastIndex
+            if (isTag && !tag) return@forEachIndexed
             l.fill?.let { paint.style = Paint.Style.FILL; paint.color = it; canvas.drawPath(l.drawn, paint) }
             l.stroke?.let {
                 paint.style = Paint.Style.STROKE; paint.strokeWidth = l.width; paint.color = if (isTag) tagEdge ?: it else it
                 canvas.drawPath(l.drawn, paint)
             }
         }
-        if (number.isNotEmpty()) {
+        if (number.isNotEmpty() && tag) {
             paint.style = Paint.Style.FILL; paint.color = android.graphics.Color.WHITE
             paint.textSize = BADGE_NUMBER; paint.typeface = heavy; paint.textAlign = Paint.Align.CENTER
             canvas.drawText(number, 48f, BADGE_NUMBER_Y - (paint.ascent() + paint.descent()) / 2, paint)
@@ -181,11 +182,11 @@ fun ArtGlyph(icon: ArtIcon, tone: String, size: Dp, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun ArtPicture(picture: Picture, width: Dp, modifier: Modifier = Modifier, edge: Color? = null, number: String = "") {
+private fun ArtPicture(picture: Picture, width: Dp, modifier: Modifier = Modifier, edge: Color? = null, number: String = "", tag: Boolean = true) {
     val dark = Zen.dark
     val paint = remember { HabitArt.newPaint() }
     Box(modifier.size(width, width * (picture.height / picture.width)).drawBehind {
-        drawIntoCanvas { HabitArt.drawPicture(it.nativeCanvas, picture, dark, 0f, 0f, this.size.width, paint, edge?.toArgb(), number) }
+        drawIntoCanvas { HabitArt.drawPicture(it.nativeCanvas, picture, dark, 0f, 0f, this.size.width, paint, edge?.toArgb(), number, tag) }
     })
 }
 
@@ -196,9 +197,9 @@ fun Coin(size: Dp, modifier: Modifier = Modifier) = ArtPicture(HabitArt.data.coi
 @Composable
 fun Flame(height: Dp, modifier: Modifier = Modifier) = HabitArt.data.flame.let { ArtPicture(it, height * (it.width / it.height), modifier) }
 
-/** A badge by its id; [edge] is the colour it lies on. */
+/** A badge by its id; [edge] is the colour it lies on. Without its [tag] it stands for its family, not for a number. */
 @Composable
-fun BadgeArt(id: String, width: Dp, modifier: Modifier = Modifier, locked: Boolean = false, edge: Color = MaterialTheme.colorScheme.surfaceContainer) {
+fun BadgeArt(id: String, width: Dp, modifier: Modifier = Modifier, locked: Boolean = false, edge: Color = MaterialTheme.colorScheme.surfaceContainer, tag: Boolean = true) {
     val b = HabitArt.data.badges[id] ?: return
-    ArtPicture(if (locked) b.locked else b.earned, width, modifier, edge, b.number)
+    ArtPicture(if (locked) b.locked else b.earned, width, modifier, edge, b.number, tag)
 }

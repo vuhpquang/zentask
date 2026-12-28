@@ -122,12 +122,10 @@ fun habitsState(app: ZenApp): HabitsState {
     val live = all.filter { !it.archived }
     val day = app.core.habits.day(live)
     val names = app.core.habits.ruleNames()
-    val today = Stamp.date(app.core.todayStamp())!!
     val lines = day.columns.flatMap { it.items }.filter { it.row != null }.associate { item ->
         val h = item.row!!.habit
-        val at = if (item.row!!.doneToday) HabitWords.checkedAt(app.core.habitActions.checkin(h.id, today)) else null
         val reminds = ReminderRule.of(h).takeIf { it.cards.isNotEmpty() }?.let { RuleText.short(it, names) }
-        item.id to HabitWords.dayLine(item, at?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalTime().format(HM) }, h.after?.let { id -> names[id] }, reminds)
+        item.id to HabitWords.dayLine(item, item.row!!.doneAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalTime().format(HM) }, h.after?.let { id -> names[id] }, reminds)
     }
     return HabitsState(live, all.size - live.size, day, app.core.habits.coins(), lines)
 }

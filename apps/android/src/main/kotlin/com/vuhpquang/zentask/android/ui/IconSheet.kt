@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -47,6 +48,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.vuhpquang.zentask.habits.HabitIcons
+
+private const val COLUMNS = 6
 
 /** The seven tones as dots. */
 @Composable
@@ -79,13 +82,14 @@ fun IconSheet(iconId: String?, tone: String, close: () -> Unit, pickTone: (Strin
                 ),
             )
             ToneDots(tone, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), pickTone)
-            LazyVerticalGrid(GridCells.Fixed(6), Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // The ring around the picked one takes 3 dp, so the icons themselves start at the 16 dp margin.
+            LazyVerticalGrid(GridCells.Fixed(COLUMNS), Modifier.weight(1f), contentPadding = PaddingValues(start = 13.dp, end = 13.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (group in HabitIcons.GROUPS) {
                     val icons = found[group] ?: continue
-                    item(key = "g:$group", span = { GridItemSpan(maxLineSpan) }) { Text(group, style = HabitText.label, color = Zen.secondary, modifier = Modifier.padding(top = 6.dp)) }
-                    items(icons, key = { it.id }) { i ->
+                    item(key = "g:$group", span = { GridItemSpan(maxLineSpan) }) { Text(group, style = HabitText.label, color = Zen.secondary, modifier = Modifier.padding(start = 3.dp, top = 6.dp)) }
+                    itemsIndexed(icons, key = { _, i -> i.id }) { n, i ->
                         val on = i.id == iconId
-                        Box(Modifier.semantics { contentDescription = i.name }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().semantics { contentDescription = i.name }, contentAlignment = BiasAlignment(n % COLUMNS * 2f / (COLUMNS - 1) - 1, 0f)) {
                             Box(
                                 Modifier.size(54.dp).then(if (on) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else Modifier)
                                     .clip(RoundedCornerShape(16.dp)).selectable(on, role = Role.RadioButton) { pick(i.id) },

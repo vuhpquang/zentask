@@ -5,7 +5,6 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RectF
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -113,7 +112,7 @@ private fun Tile(row: HabitRow, size: Dp) =
 
 /** A ring of [share] with [size] and [stroke] in dp. */
 @Composable
-private fun ring(share: Float, size: Dp, stroke: Dp): Bitmap = WidgetArt.ring(share, px(size), px(stroke).toFloat(), Zen.chip.toArgb(), Zen.done.toArgb())
+private fun ring(share: Float, size: Dp, stroke: Dp): Bitmap = HabitArt.ringBitmap(px(size), px(stroke).toFloat(), share, Zen.done.toArgb(), Zen.chip.toArgb())
 
 /** Today's habits: tap the check to check in, the name to open it. */
 class HabitsWidget : HabitWidgetBase() {
@@ -240,22 +239,13 @@ class HabitQuitWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = HabitQuitWidget()
 }
 
-/** Rings and checks as pictures: a widget can't draw. */
+/** The checks as pictures: a widget can't draw. */
 private object WidgetArt {
     private fun stroke(width: Float, color: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = width; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; this.color = color }
 
-    fun ring(share: Float, size: Int, width: Float, track: Int, color: Int): Bitmap {
-        val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val c = Canvas(b)
-        val box = RectF(width / 2, width / 2, size - width / 2, size - width / 2)
-        c.drawOval(box, stroke(width, track))
-        if (share > 0) c.drawArc(box, -90f, 360 * share.coerceAtMost(1f), false, stroke(width, color))
-        return b
-    }
-
     fun check(look: CheckLook, share: Float, plus: Boolean, size: Int, open: Int, done: Int, onDone: Int, track: Int, good: Int): Bitmap {
         val s = size / 30f
-        if (look == CheckLook.Partial) return ring(share, size, 3 * s, track, done).also { plus(it, s, good) }
+        if (look == CheckLook.Partial) return HabitArt.ringBitmap(size, 3 * s, share, done, track).also { plus(it, s, good) }
         val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         val mid = size / 2f

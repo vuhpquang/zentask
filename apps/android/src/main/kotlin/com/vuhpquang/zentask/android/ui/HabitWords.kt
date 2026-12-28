@@ -3,7 +3,10 @@ package com.vuhpquang.zentask.android.ui
 import com.vuhpquang.zentask.habits.DayItem
 import com.vuhpquang.zentask.habits.DayState
 import com.vuhpquang.zentask.habits.HabitKinds
+import com.vuhpquang.zentask.habits.HabitBadge
+import com.vuhpquang.zentask.habits.HabitBadges
 import com.vuhpquang.zentask.habits.HabitRow
+import com.vuhpquang.zentask.habits.RewardsBoard
 import com.vuhpquang.zentask.habits.HabitSchedule
 import com.vuhpquang.zentask.habits.HabitScript
 import com.vuhpquang.zentask.habits.Stamp
@@ -166,6 +169,14 @@ object HabitWords {
     /** Why a place reminds: "You are home", "You are at Gym", "You left Office". */
     fun place(name: String, leaving: Boolean): String = if (leaving) "You left $name" else if (name.equals("home", ignoreCase = true)) "You are home" else "You are at $name"
 
+    /** The badges a narrow row shows: the best one of each family, the special ones, then what is closest. */
+    fun shelf(b: RewardsBoard, n: Int): List<HabitBadge> {
+        val earned = b.badges.filter { it.earned }
+        val best = earned.filter { it.family != HabitBadges.SPECIAL }.groupBy { it.family }.values.map { it.last() }
+        val first = best + earned.filter { it.family == HabitBadges.SPECIAL }
+        return (first + b.shelf.filter { it !in first }).take(n)
+    }
+
     /** The Mac ran the habit's script: "Done on the Mac, 35 weeks in a row". */
     fun doneOnMac(row: HabitRow): String = "Done on the Mac" + if (row.stats.currentStreak > 0) ", " + inARow(row.stats.currentStreak, row.stats.unit) else ""
 
@@ -176,12 +187,8 @@ object HabitWords {
 
     private val LONG_DAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
-    /** The shared wording of how often, with "Once a week" for one and "Every Thursday" for a single day. */
-    fun schedule(h: Habit): String = when {
-        HabitSchedule.weekTarget(h) == 1 -> "Once a week"
-        HabitSchedule.monthTarget(h) == 1 -> "Once a month"
-        else -> HabitSchedule.describe(h).let { t -> WEEKDAYS.indexOf(t).let { if (it < 0) t else "Every ${LONG_DAYS[it]}" } }
-    }
+    /** The shared wording of how often, with "Every Thursday" for a single day. */
+    fun schedule(h: Habit): String = HabitSchedule.describe(h).let { t -> WEEKDAYS.indexOf(t).let { if (it < 0) t else "Every ${LONG_DAYS[it]}" } }
 
     /** The rule under a habit's name on its page: what it asks for and how often. */
     fun rule(h: Habit): String = when (h.kind) {

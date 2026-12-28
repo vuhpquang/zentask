@@ -70,11 +70,11 @@ private fun date(stamp: Int): LocalDate = LocalDate.of(stamp / 10_000, stamp / 1
 fun ReviewScreen(app: ZenApp, back: () -> Unit) {
     val revision by app.revision.collectAsState()
     var month by remember { mutableStateOf(app.view.habitsReview == "month") }
-    var stamp by rememberSaveable { mutableIntStateOf(app.core.todayStamp()) }
+    var stamp by rememberSaveable { mutableIntStateOf(app.core.habits.reviewStart(month)) }
     val review = loaded(revision, stamp, month) { app.core.habits.review(stamp, month) }
     Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = { PageBar("Review", back) }) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Segments(listOf(Triple(false, "Week", null), Triple(true, "Month", null)), month) { m -> month = m; app.view.habitsReview = if (m) "month" else "week"; stamp = app.core.todayStamp() }
+            Segments(listOf(Triple(false, "Week", null), Triple(true, "Month", null)), month) { m -> month = m; app.view.habitsReview = if (m) "month" else "week"; stamp = app.core.habits.reviewStart(m) }
             if (review == null) return@Column
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 val unit = if (month) "month" else "week"
@@ -87,12 +87,12 @@ fun ReviewScreen(app: ZenApp, back: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Stat("${review.perfect}", HabitWords.unit(review.perfect.toDouble(), "perfect days"), Zen.flameWash, Zen.flameInk) { Flame(40.dp) }
                 val amber = artTone("amber")
-                Stat("${review.bestRun}", "best run", amber.tile, amber.ink) { BadgeArt("row_7", 42.dp, edge = amber.tile) }
+                Stat("${review.bestRun}", "best run", amber.tile, amber.ink) { BadgeArt("row_7", 42.dp, tag = false) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val gold = artTone("gold"); val blue = artTone("blue")
                 Stat("+${grouped(review.coins)}", "coins", gold.tile, gold.ink) { Coin(38.dp) }
-                Stat("${review.clean}", HabitWords.unit(review.clean.toDouble(), "clean days"), blue.tile, blue.ink) { BadgeArt("clean_7", 36.dp, edge = blue.tile) }
+                Stat("${review.clean}", HabitWords.unit(review.clean.toDouble(), "clean days"), blue.tile, blue.ink) { BadgeArt("clean_7", 36.dp, tag = false) }
             }
             if (month) HabitCard { MonthHeat(review) }
             HabitCard { Column(Modifier.padding(vertical = 4.dp)) { for (r in review.rows) if (month) MonthRow(r) else WeekRow(r) } }
@@ -130,7 +130,7 @@ private fun Hero(r: HabitReview) = HabitCard {
             Column(Modifier.padding(start = 20.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(r.headline, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 r.change?.takeIf { it != 0 }?.let { c ->
-                    val before = if (r.month) date(r.firstStamp).minusDays(1).month.getDisplayName(TextStyle.FULL, Locale.ENGLISH) else "last week"
+                    val before = if (r.month) date(r.firstStamp).minusDays(1).month.getDisplayName(TextStyle.FULL, Locale.ENGLISH) else "the week before"
                     val up = c > 0
                     val ink = if (up) Zen.good else Zen.secondary
                     Row(Modifier.height(28.dp).clip(CircleShape).background(if (up) Zen.goodSoft else Zen.chip).padding(start = 10.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -144,7 +144,7 @@ private fun Hero(r: HabitReview) = HabitCard {
     }
 }
 
-private fun says(d: ReviewDay): String = "${date(d.stamp).dayOfMonth}: " + if (d.future) "to come" else if (d.full) "all done" else "${d.done} of ${d.due}"
+private fun says(d: ReviewDay): String = "${date(d.stamp).dayOfMonth}: " + if (d.future) "to come" else if (d.full) "all done" else "${d.done} of ${d.due + d.open}"
 
 @Composable
 private fun WeekDays(days: List<ReviewDay>) {
@@ -231,7 +231,7 @@ private fun MonthHeat(r: HabitReview) {
                 val fill = when {
                     d.future -> Color.Transparent
                     d.full -> Zen.flameWash
-                    d.due == 0 -> Zen.chip
+                    d.due + d.open == 0 -> Zen.chip
                     d.share >= 0.8 -> Zen.heatHigh
                     d.share >= 0.6 -> Zen.heatMid
                     d.share >= 0.35 -> Zen.goodSoft
