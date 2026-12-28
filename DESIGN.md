@@ -169,6 +169,8 @@ Every animation goes through `Motion` (`DesignSystem/Motion.swift`): `Motion.row
 - Do read tokens from `Theme`; a new value is a new token in the area's enum.
 - Do use `.tint`, `themeColors.accent` or `Color.themeAccent` — never `Color.accentColor` (the asset).
 - Do give coloured menu icons both `Symbols.tinted(…)` and `.tint(sameColour)`.
+- Do give rounded rectangles outlines of whole points (`Theme.Card.border` 1, `Theme.Card.selected` 2): 1.5 pt gets steps at the
+  corners on a 1x screen. Circles and dashes may use `Theme.Habits.ring`.
 - Do use `.remeasuresRows` on any new task `List`; don't add window toolbar items (they float over
   content); keep the rail ≥ 78 pt (traffic lights).
 - Do prefer an icon button with a tooltip over a text link when the icon is clear (add, add a step, move overdue to
@@ -195,6 +197,9 @@ scripts/build-mac.sh Debug       # xcodegen + xcodebuild (several minutes the fi
 ZENTASK_SNAPSHOT=<dir> build/DerivedData/Build/Products/Debug/ZenTask.app/Contents/MacOS/ZenTask
 ZENTASK_SNAPSHOT_ONLY=today,calendar-week,habits,lists,settings-pane ZENTASK_SNAPSHOT=<dir> …   # only these shots
 ```
+
+`ZENTASK_SNAPSHOT_LAYERS=1` draws through Core Animation, like a real window on a 1x screen (the owner's main display): use it to
+check outlines and edges.
 
 Renders every screen, light and dark, offscreen (in-memory DB, no Keychain), through `Themed()`, then exits.
 The snapshot set seeds its own sample calendar, habits, lists and tasks (`todayShots`): `today`, `today-detail`,

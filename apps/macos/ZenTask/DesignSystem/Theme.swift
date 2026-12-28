@@ -33,6 +33,8 @@ enum Theme {
     enum Card {
         static let radius: CGFloat = 12
         static let border: CGFloat = 1
+        /// The accent outline of a selected card, tile or field. Whole points, see `Habits.ring`.
+        static let selected: CGFloat = 2
         static let rowHeight: CGFloat = 34
         static let rowPadding: CGFloat = 14
         /** Caption above a card ("SCHEDULE"). */
@@ -564,6 +566,7 @@ enum Theme {
         static let bar: CGFloat = 120
         static let barHeight: CGFloat = 6
         static let dueWidth: CGFloat = 64
+        /// Circles and dashes only: on a 1x screen a rounded rectangle's straight edges drop the half point and its corners don't.
         static let ring: CGFloat = 1.5
         static let ringStrong: CGFloat = 2
         static let ringMissed: CGFloat = 2.5

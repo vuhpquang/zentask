@@ -46,7 +46,7 @@ struct RewardEditor: View {
                         .padding(.horizontal, Theme.Card.rowPadding)
                         .frame(height: Theme.Habits.nameHeight)
                         .background(.background, in: RoundedRectangle(cornerRadius: Theme.Card.radius, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: Theme.Card.radius, style: .continuous).strokeBorder(naming ? AnyShapeStyle(.tint) : AnyShapeStyle(Palette.border), lineWidth: naming ? Theme.Habits.ring : Theme.Card.border))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.Card.radius, style: .continuous).strokeBorder(naming ? AnyShapeStyle(.tint) : AnyShapeStyle(Palette.border), lineWidth: naming ? Theme.Card.selected : Theme.Card.border))
                     TonePicker(tone: $tone)
                     RewardIconGrid(icon: $icon, tone: tone)
                     VStack(spacing: 0) {

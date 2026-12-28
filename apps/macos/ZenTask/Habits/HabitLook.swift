@@ -344,6 +344,7 @@ struct DayMark: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: square ? Theme.Habits.dotRadius : size / 2, style: square ? .continuous : .circular)
+        let ring = square ? Theme.Habits.ringStrong : Theme.Habits.ring
         ZStack {
             switch state {
             case DayState.shared.DONE: shape.fill(Palette.doneFill)
@@ -351,12 +352,12 @@ struct DayMark: View {
             case DayState.shared.SLIPPED: shape.fill(Palette.slip)
             case DayState.shared.PARTIAL:
                 shape.fill(Palette.goodSoft)
-                shape.strokeBorder(Palette.doneFill, lineWidth: Theme.Habits.ring)
-            case DayState.shared.MISSED: shape.strokeBorder(Palette.missedRing, lineWidth: Theme.Habits.ring)
+                shape.strokeBorder(Palette.doneFill, lineWidth: ring)
+            case DayState.shared.MISSED: shape.strokeBorder(Palette.missedRing, lineWidth: ring)
             case DayState.shared.EXCUSED:
-                shape.strokeBorder(Palette.border, lineWidth: Theme.Habits.ring)
+                shape.strokeBorder(Palette.border, lineWidth: ring)
                 Capsule().fill(Palette.secondaryText).frame(width: size * Theme.Habits.dashShare, height: Theme.Habits.ringStrong)
-            case DayState.shared.OFF, DayState.shared.OPEN: shape.strokeBorder(Palette.border, lineWidth: Theme.Habits.ring)
+            case DayState.shared.OFF, DayState.shared.OPEN: shape.strokeBorder(Palette.border, lineWidth: ring)
             default: Color.clear
             }
             if today && state != DayState.shared.DONE { shape.strokeBorder(.tint, lineWidth: Theme.Habits.ringStrong) }

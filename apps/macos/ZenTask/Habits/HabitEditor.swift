@@ -55,7 +55,7 @@ struct HabitEditor: View {
                     .padding(.horizontal, Theme.Card.rowPadding)
                     .frame(height: Theme.Habits.nameHeight)
                     .background(.background, in: RoundedRectangle(cornerRadius: Theme.Card.radius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.Card.radius, style: .continuous).strokeBorder(naming ? AnyShapeStyle(.tint) : AnyShapeStyle(Palette.border), lineWidth: naming ? Theme.Habits.ring : Theme.Card.border))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.Card.radius, style: .continuous).strokeBorder(naming ? AnyShapeStyle(.tint) : AnyShapeStyle(Palette.border), lineWidth: naming ? Theme.Card.selected : Theme.Card.border))
             }
             settings
             Spacer(minLength: 0)
@@ -319,7 +319,7 @@ struct ChoiceTile<Content: View>: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
                 .background(selected ? AnyShapeStyle(Palette.railSelected) : AnyShapeStyle(.background), in: shape)
-                .overlay(shape.strokeBorder(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(Palette.border), lineWidth: selected ? Theme.Habits.ring : Theme.Card.border))
+                .overlay(shape.strokeBorder(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(Palette.border), lineWidth: selected ? Theme.Card.selected : Theme.Card.border))
                 .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -534,7 +534,7 @@ private struct PickChip<Icon: View>: View {
             .padding(.trailing, Theme.Space.s + Theme.Space.xxs)
             .frame(height: Theme.Habits.chipHeight)
             .background(selected ? AnyShapeStyle(Palette.railSelected) : AnyShapeStyle(.background), in: shape)
-            .overlay(shape.strokeBorder(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(Palette.border), lineWidth: selected ? Theme.Habits.ring : Theme.Card.border))
+            .overlay(shape.strokeBorder(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(Palette.border), lineWidth: selected ? Theme.Card.selected : Theme.Card.border))
             .contentShape(shape)
         }
         .buttonStyle(.plain)

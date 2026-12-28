@@ -1,4 +1,6 @@
 import AppKit
+import Metal
+import QuartzCore
 import SwiftUI
 @preconcurrency import ZenTaskShared
 
@@ -414,9 +416,44 @@ enum Snapshots {
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        if layers {
+            try? layerImage(host, size: size)?.representation(using: .png, properties: [:])?.write(to: url)
+            return
+        }
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
         host.cacheDisplay(in: host.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    /// `ZENTASK_SNAPSHOT_LAYERS=1`: drawn by Core Animation at 1x, as a window on a 1x screen is. Edges and thin outlines
+    /// look different there (a 1.5 pt outline had steps at its corners, 2026-12-28); the usual way draws them evenly.
+    private static let layers = ProcessInfo.processInfo.environment["ZENTASK_SNAPSHOT_LAYERS"] == "1"
+
+    private static func layerImage(_ host: NSView, size: CGSize) -> NSBitmapImageRep? {
+        let width = Int(size.width.rounded(.up)), height = Int(size.height.rounded(.up))
+        let format = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+        format.usage = [.renderTarget, .shaderRead]
+        format.storageMode = .shared
+        guard let device = MTLCreateSystemDefaultDevice(), let texture = device.makeTexture(descriptor: format), let queue = device.makeCommandQueue() else { return nil }
+        let renderer = CARenderer(mtlTexture: texture, options: [kCARendererMetalCommandQueue: queue])
+        renderer.layer = host.layer
+        renderer.bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        CATransaction.flush()
+        renderer.beginFrame(atTime: CACurrentMediaTime(), timeStamp: nil)
+        renderer.addUpdate(renderer.bounds)
+        renderer.render()
+        renderer.endFrame()
+        // The frame is done once the queue has run what came after it.
+        let last = queue.makeCommandBuffer()
+        last?.commit()
+        last?.waitUntilCompleted()
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                         isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: width * 4, bitsPerPixel: 32), let data = rep.bitmapData else { return nil }
+        // The view's rows run downwards, Core Animation's upwards.
+        for y in 0..<height { texture.getBytes(data + y * width * 4, bytesPerRow: width * 4, from: MTLRegionMake2D(0, height - 1 - y, width, 1), mipmapLevel: 0) }
+        // BGRA to RGBA.
+        for i in stride(from: 0, to: width * height * 4, by: 4) { (data[i], data[i + 2]) = (data[i + 2], data[i]) }
+        return rep
     }
 }
 

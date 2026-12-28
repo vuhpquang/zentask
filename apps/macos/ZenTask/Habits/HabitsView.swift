@@ -74,7 +74,7 @@ extension View {
     /// The outline of the habit shown on the right.
     func habitCardEdge(selected: Bool) -> some View {
         overlay(RoundedRectangle(cornerRadius: Theme.Card.radius, style: .continuous)
-            .strokeBorder(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(Palette.border), lineWidth: selected ? Theme.Habits.ring : Theme.Card.border))
+            .strokeBorder(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(Palette.border), lineWidth: selected ? Theme.Card.selected : Theme.Card.border))
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
