@@ -16,7 +16,10 @@ struct ZenTaskApp: App {
 
     init() {
         // Usage analytics first, so Settings → Updates (incl. the snapshots of it) has the Privacy switch.
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil { Telemetry.startZenTask() }
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            Telemetry.startZenTask()
+            TitleBarZone.install() // double-click on the top strip zooms the main window (see TitleBarZone)
+        }
         if let dir = ProcessInfo.processInfo.environment["ZENTASK_SNAPSHOT"] {
             Snapshots.render(to: URL(fileURLWithPath: dir))
             exit(0)
