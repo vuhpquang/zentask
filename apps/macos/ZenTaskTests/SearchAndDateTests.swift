@@ -70,7 +70,11 @@ final class SearchAndDateTests: XCTestCase {
         let frame = try XCTUnwrap(popover.contentViewController?.view.window?.frame)
         let click = w.convertPoint(toScreen: NSPoint(x: 300, y: 600))
         XCTAssertEqual(frame.midX, click.x, accuracy: 4)
-        XCTAssertEqual(frame.maxY, click.y, accuracy: 24)
+        // It opens on the side of the click with more room, so which side depends on the screen's height.
+        let visible = try XCTUnwrap((w.screen ?? NSScreen.main)?.visibleFrame)
+        let downward = click.y - visible.minY >= visible.maxY - click.y
+        XCTAssertEqual(downward ? frame.maxY : frame.minY, click.y, accuracy: 24)
+        XCTAssertTrue(visible.contains(frame), "\(frame) runs off \(visible)")
         XCTAssertNil(tasks.selection)
         popover.close()
     }
