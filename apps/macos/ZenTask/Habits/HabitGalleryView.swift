@@ -11,18 +11,18 @@ struct HabitGalleryView: View {
             VStack(alignment: .leading, spacing: Theme.Habits.boardGap) {
                 HabitsHeader(view: $view)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.Habits.galleryMin), spacing: Theme.Space.m)], spacing: Theme.Space.m) {
-                    ForEach(habits.groups.flatMap(\.rows), id: \.habit.id) { GalleryCard(row: $0, view: $view) }
+                    ForEach(habits.groups.flatMap(\.rows), id: \.habit.id) { GalleryCard(row: $0) }
                 }
             }
             .padding(Theme.Habits.edge)
         }
+        .habitKeys(habits, back: .leftArrow, on: .rightArrow) { habits.groups.flatMap(\.rows).map(\.habit.id) }
     }
 }
 
 private struct GalleryCard: View {
     @Environment(HabitsModel.self) private var habits
     let row: HabitRow
-    @Binding var view: HabitView
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
@@ -44,7 +44,7 @@ private struct GalleryCard: View {
         .padding(.horizontal, Theme.Card.rowPadding)
         .padding(.vertical, Theme.Card.rowPadding)
         .background(.background, in: RoundedRectangle(cornerRadius: Theme.Card.radius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Card.radius, style: .continuous).strokeBorder(Palette.border, lineWidth: Theme.Card.border))
+        .habitCardEdge(selected: habits.selection == row.habit.id)
         .contentShape(RoundedRectangle(cornerRadius: Theme.Card.radius, style: .continuous))
         .onTapGesture { open() }
         .contextMenu { HabitMenu(row: row) }
@@ -53,10 +53,7 @@ private struct GalleryCard: View {
         .accessibilityAction(named: "Open", open)
     }
 
-    private func open() {
-        habits.selection = row.habit.id
-        withMotion { view = .list }
-    }
+    private func open() { habits.selection = row.habit.id }
 
     private var number: (String, String) {
         switch row.kind {

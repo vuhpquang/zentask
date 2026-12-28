@@ -1,12 +1,13 @@
 import SwiftUI
 @preconcurrency import ZenTaskShared
 
-/// The Habits area (rail ⌘3): the same habits as a List with the details beside it, a Day board in three columns, or a
-/// Gallery of cards; and the week or month in Review.
+/// The Habits area (rail ⌘3): the same habits as a List, a Day board in three columns or a Gallery of cards, always with
+/// the selected habit's details on the right; and the week or month in Review.
 struct HabitsView: View {
     @Environment(HabitsModel.self) private var habits
     @Environment(TasksModel.self) private var tasks
     @AppStorage(HabitView.storageKey) private var view = HabitView.list
+    @State private var width: CGFloat = 0
 
     var body: some View {
         Group {
@@ -22,17 +23,59 @@ struct HabitsView: View {
                     }
                 }
             } else {
-                switch view {
-                case .list: HabitListView(view: $view)
-                case .day: HabitDayView(view: $view)
-                case .gallery: HabitGalleryView(view: $view)
+                HStack(spacing: 0) {
+                    Group {
+                        switch view {
+                        case .list: HabitListView(view: $view)
+                        case .day: HabitDayView(view: $view)
+                        case .gallery: HabitGalleryView(view: $view)
+                        }
+                    }
+                    .frame(minWidth: Theme.Habits.listMin, maxWidth: .infinity)
+                    Divider().ignoresSafeArea(.container, edges: .top)
+                    Group {
+                        if let row = habits.selected {
+                            HabitDetailPane(row: row).id(row.habit.id)
+                        } else {
+                            ContentUnavailableView("No habit selected", systemImage: "checkmark.circle")
+                        }
+                    }
+                    .frame(width: detailWidth)
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { habits.start(); habits.setVisible(true) }
         .onDisappear { habits.setVisible(false) }
         .modifier(HabitSheets(tasks: tasks))
+    }
+
+    /// The same in all three views; a small window gives the board its room first.
+    private var detailWidth: CGFloat {
+        width == 0 ? Theme.Habits.detailWidth : min(Theme.Habits.detailWidth, max(Theme.Habits.detailMin, width - Theme.Habits.boardWidth))
+    }
+}
+
+extension View {
+    /// ↑/↓ (or ←/→) pick a habit in the order it is shown, Space checks it in.
+    func habitKeys(_ habits: HabitsModel, back: KeyEquivalent = .upArrow, on: KeyEquivalent = .downArrow, order: @escaping () -> [String]) -> some View {
+        focusable()
+            .focusEffectDisabled()
+            .onKeyPress(on) { habits.moveSelection(1, in: order()); return .handled }
+            .onKeyPress(back) { habits.moveSelection(-1, in: order()); return .handled }
+            .onKeyPress(.space) {
+                guard let row = habits.selected, !row.archived, !row.asksAmount, !row.kind.isAvoid else { return .ignored }
+                habits.tap(row, stamp: habits.today)
+                return .handled
+            }
+    }
+
+    /// The outline of the habit shown on the right.
+    func habitCardEdge(selected: Bool) -> some View {
+        overlay(RoundedRectangle(cornerRadius: Theme.Card.radius, style: .continuous)
+            .strokeBorder(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(Palette.border), lineWidth: selected ? Theme.Habits.ring : Theme.Card.border))
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

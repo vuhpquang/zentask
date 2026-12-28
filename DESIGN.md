@@ -25,7 +25,7 @@ things the owner uses every day — calendar, adding/editing a task, reminders, 
   Countdown, Focus, Matrix as icons at the bottom (⌘5–7, hideable in Settings → Look), a divider and Settings. Today =
   habits strip, Schedule, Any time + Overdue | task detail. Calendar = mini month, the day's habits and Not scheduled
   on the left | Day/Week/Month grid. Habits = List (cards per kind, seven day dots | detail), Day (three toned columns to
-  drag in) or Gallery (level rings, heatmaps), and Review (week or month). Rewards = quests, Habit Store, badges. Lists = the old
+  drag in) or Gallery (level rings, heatmaps), the selected habit's details on the right in all three (owner), and Review (week or month). Rewards = quests, Habit Store, badges. Lists = the old
   three-pane task manager (sidebar | list | detail).
 - **Android**: four bottom tabs Today, Calendar, Habits, Lists; Countdown, Focus, Matrix are tiles at the top of
   Lists; one icon-only "+" FAB.
@@ -126,7 +126,7 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
   is the one (i).
 - Remind me (`RemindRuleEditor`, habits and tasks): a card = conditions joined by "and", cards joined by "or", and the rule as
   one sentence with the values highlighted (time violet, place green, state amber, device blue).
-- Rewards: quest cards with a progress ring, store cards whose price bar fills as the coins come in, badges. Review: big ring,
+- Rewards: every drawn icon can be a reward's (treats first, search); quest cards with a progress ring, store cards whose price bar fills as the coins come in, badges. Review: big ring,
   days (a flame for a perfect one), four numbers, a row per habit, new badges.
 - Countdown: toned gradient card. Matrix, Focus dial, `SearchOverlay` (⌘K), `PlanDayView`, `MenuBarPanel`, widgets.
 - Settings (Mac): General, Reminders, Calendar, Habits, Lists & smart lists, Look, Keyboard shortcuts, Account & sync,

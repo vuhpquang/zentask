@@ -47,16 +47,8 @@ struct RewardEditor: View {
                         .frame(height: Theme.Habits.nameHeight)
                         .background(.background, in: RoundedRectangle(cornerRadius: Theme.Card.radius, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: Theme.Card.radius, style: .continuous).strokeBorder(naming ? AnyShapeStyle(.tint) : AnyShapeStyle(Palette.border), lineWidth: naming ? Theme.Habits.ring : Theme.Card.border))
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.Space.s), count: 6), spacing: Theme.Space.s) {
-                        ForEach(DrawnArt.rewardIcons) { r in
-                            ChoiceTile(selected: icon == r.id, height: Theme.Rewards.iconCell) {
-                                if let glyph = DrawnArt.reward(r.id) { DrawnGlyph(glyph: glyph, tone: tone, size: Theme.Rewards.iconSize) }
-                            } action: { icon = r.id }
-                            .help(r.name)
-                            .accessibilityLabel(r.name)
-                        }
-                    }
                     TonePicker(tone: $tone)
+                    RewardIconGrid(icon: $icon, tone: tone)
                     VStack(spacing: 0) {
                         SettingRow(glyph: .symbol("circle.circle"), title: "Price") {
                             ForEach(Self.prices, id: \.self) { p in
@@ -135,5 +127,67 @@ struct RewardEditor: View {
         guard isValid else { return }
         habits.core.habits.saveReward(id: id, name: name, icon: icon, tone: tone, price: Int32(clamping: price), again: again)
         dismiss()
+    }
+}
+
+/// Every drawing: the ones made for treats first, then the habits' by group; or what a search finds.
+private struct RewardIconGrid: View {
+    @Binding var icon: String
+    let tone: String
+    @State private var search = ""
+
+    private struct Item: Identifiable { let id: String; let name: String }
+
+    private static let treats = DrawnArt.rewardIcons.map { Item(id: $0.id, name: $0.name) }
+    private static let groups: [(title: String, items: [Item])] = {
+        let taken = Set(treats.map(\.id))
+        return [("Treats", treats)] + HabitIcons.shared.GROUPS.map { group in
+            (group, HabitIcons.shared.ALL.filter { $0.group == group && !taken.contains($0.id) }.map { Item(id: $0.id, name: $0.name) })
+        }.filter { !$0.1.isEmpty }
+    }()
+
+    private var found: [Item] {
+        let treats = Self.treats.filter { $0.name.localizedCaseInsensitiveContains(search.trimmingCharacters(in: .whitespaces)) }
+        return treats + HabitIcons.shared.search(text: search).filter { i in !treats.contains { $0.id == i.id } }.map { Item(id: $0.id, name: $0.name) }
+    }
+
+    var body: some View {
+        VStack(spacing: Theme.Space.s) {
+            TextField("Search \(Self.groups.reduce(0) { $0 + $1.items.count }) icons", text: $search).textFieldStyle(.roundedBorder)
+            ScrollViewReader { scroll in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: Theme.Space.m) {
+                        if search.trimmingCharacters(in: .whitespaces).isEmpty {
+                            ForEach(Self.groups, id: \.title) { group in
+                                VStack(alignment: .leading, spacing: Theme.Space.s) {
+                                    Text(group.title).font(.callout.weight(.semibold)).foregroundStyle(Palette.secondaryText)
+                                    grid(group.items)
+                                }
+                                .id(group.title)
+                            }
+                        } else if found.isEmpty {
+                            Text("No icons found").foregroundStyle(Palette.secondaryText).frame(maxWidth: .infinity).padding(.vertical, Theme.Space.xl)
+                        } else { grid(found) }
+                    }
+                    .padding(Theme.Space.xxs)
+                    .padding(.trailing, Theme.Space.s)
+                }
+                .frame(height: Theme.Rewards.iconsHeight)
+                // Editing: start where the reward's own icon is.
+                .onAppear { if let group = Self.groups.first(where: { $0.items.contains { $0.id == icon } }), group.title != "Treats" { scroll.scrollTo(group.title, anchor: .top) } }
+            }
+        }
+    }
+
+    private func grid(_ items: [Item]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.Space.s), count: 6), spacing: Theme.Space.s) {
+            ForEach(items) { item in
+                ChoiceTile(selected: icon == item.id, height: Theme.Rewards.iconCell) {
+                    if let glyph = DrawnArt.reward(item.id) { DrawnGlyph(glyph: glyph, tone: tone, size: Theme.Rewards.iconSize) }
+                } action: { icon = item.id }
+                .help(item.name)
+                .accessibilityLabel(item.name)
+            }
+        }
     }
 }

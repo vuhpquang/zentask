@@ -210,6 +210,7 @@ enum Snapshots {
             defaults.set(view, forKey: "habits.view")
             habits.selection = ids["read"]
             both(env(AnyView(HabitsView())), size: windowSize, name: name, dir: dir)
+            both(env(AnyView(HabitsView())), size: CGSize(width: 1022, height: 720), name: name + "-small", dir: dir)
         }
         defaults.set("list", forKey: "habits.view")
         for (key, name) in [("news", "quit"), ("games", "limit"), ("epic", "chore"), ("water", "number")] {

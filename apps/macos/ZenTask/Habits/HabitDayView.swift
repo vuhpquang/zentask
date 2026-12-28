@@ -23,12 +23,15 @@ struct HabitDayView: View {
                 .padding(Theme.Habits.edge)
                 .frame(minHeight: geo.size.height)
             }
+            .habitKeys(habits) { order }
         }
     }
 
-    private func open(_ row: HabitRow) {
-        habits.selection = row.habit.id
-        withMotion { view = .list }
+    private func open(_ row: HabitRow) { habits.selection = row.habit.id }
+
+    /// Every habit on the board, top to bottom, column by column.
+    private var order: [String] {
+        (habits.board?.strip.map(\.habit.id) ?? []) + HabitStacks.shared.PARTS.flatMap { habits.slots($0).map(\.id) }.filter { habits.row($0) != nil } + (habits.board?.week.map(\.habit.id) ?? [])
     }
 
     // MARK: Quit and limit
@@ -79,6 +82,7 @@ struct HabitDayView: View {
         .overlay(alignment: .topLeading) {
             if let drag, let row = habits.row(drag.id) {
                 DayCard(row: row, open: {})
+                    .environment(\.narrowHabitCards, (drag.frames[Self.column(drag.home)]?.width ?? Theme.Habits.columnMin) < Theme.Habits.columnMin)
                     .frame(width: drag.start.width, height: drag.start.height)
                     .shadow(color: .black.opacity(Theme.Opacity.chip), radius: Theme.Space.s, y: Theme.Space.xs)
                     .scaleEffect(Motion.reduced ? 1 : Theme.Habits.dragScale)
@@ -182,6 +186,7 @@ private struct DayColumnView: View {
     let open: (HabitRow) -> Void
     let frame: (String, CGRect) -> Void
     @State private var hovering = false
+    @State private var narrow = false
 
     private var tone: String { part == HabitStacks.shared.MORNING ? "amber" : part == HabitStacks.shared.AFTERNOON ? "blue" : "violet" }
 
@@ -209,7 +214,7 @@ private struct DayColumnView: View {
                 .help("New habit for the \(part)")
                 .padding(.top, Theme.Space.s)
             }
-            .padding(.horizontal, Theme.Space.m)
+            .padding(.horizontal, narrow ? Theme.Space.s : Theme.Space.m)
             .padding(.top, Theme.Space.xs)
             .padding(.bottom, Theme.Card.rowPadding)
             Spacer(minLength: 0)
@@ -217,6 +222,8 @@ private struct DayColumnView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(t.tile, in: shape)
         .overlay(shape.strokeBorder(isNow ? AnyShapeStyle(.tint) : AnyShapeStyle(Palette.border), lineWidth: isNow ? Theme.Habits.ringStrong : Theme.Card.border))
+        .environment(\.narrowHabitCards, narrow)
+        .onGeometryChange(for: Bool.self) { $0.size.width < Theme.Habits.columnMin } action: { narrow = $0 }
         .onHover { hovering = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
@@ -227,17 +234,17 @@ private struct DayColumnView: View {
 
     private var header: some View {
         let mine = slots.compactMap { habits.row($0.id) }.filter { !$0.habit.treat }
-        return HStack(spacing: Theme.Space.m) {
+        return HStack(spacing: narrow ? Theme.Space.s : Theme.Space.m) {
             Image(systemName: symbol).font(.system(size: Theme.Habits.columnIcon)).frame(width: Theme.Habits.columnIcon + Theme.Space.xs)
             VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(.title2.weight(.bold))
-                Text(isNow ? "now " + now.formatted(date: .omitted, time: .shortened) : hours).font(.callout)
+                Text(title).font((narrow ? Font.title3 : .title2).weight(.bold)).lineLimit(1)
+                Text(isNow ? "now " + now.formatted(date: .omitted, time: .shortened) : hours).font(narrow ? .caption : .callout).lineLimit(1)
             }
             Spacer(minLength: 0)
             Text("\(mine.filter(\.doneToday).count)/\(mine.count)").font(.title3.weight(.bold).monospacedDigit()).contentTransition(.numericText())
         }
         .foregroundStyle(DrawnArt.tone(tone).ink)
-        .padding(.horizontal, Theme.Habits.boardGap)
+        .padding(.horizontal, narrow ? Theme.Space.m : Theme.Habits.boardGap)
         .frame(height: Theme.Habits.columnHeader)
     }
 
@@ -259,7 +266,7 @@ private struct DayColumnView: View {
                 Spacer(minLength: 0)
             }
             .foregroundStyle(DrawnArt.tone(tone).ink)
-            .padding(.horizontal, Theme.Card.rowPadding)
+            .padding(.horizontal, narrow ? Theme.Space.s : Theme.Card.rowPadding)
             .frame(height: Theme.Habits.momentHeight)
         }
     }
@@ -274,6 +281,9 @@ private struct DayColumnView: View {
         }
     }
 
+    /// The middle of the cards' icons.
+    private var linkX: CGFloat { narrow ? Theme.Space.s + Theme.Habits.narrowIcon / 2 : Theme.Habits.linkX }
+
     /// The space above a card: a bar when it follows the one above, and the button that ties or unties them.
     private func gap(_ slot: StackSlot) -> some View {
         let t = DrawnArt.tone(tone)
@@ -281,7 +291,7 @@ private struct DayColumnView: View {
         return ZStack(alignment: .leading) {
             Color.clear
             if slot.linked {
-                Rectangle().fill(t.ink.opacity(Theme.Habits.linkOpacity)).frame(width: Theme.Habits.linkWidth).padding(.leading, Theme.Habits.linkX - Theme.Habits.linkWidth / 2)
+                Rectangle().fill(t.ink.opacity(Theme.Habits.linkOpacity)).frame(width: Theme.Habits.linkWidth).padding(.leading, linkX - Theme.Habits.linkWidth / 2)
             }
         }
         .frame(height: slot.linked ? Theme.Habits.linkHeight : Theme.Space.s)
@@ -298,7 +308,7 @@ private struct DayColumnView: View {
                 }
                 .buttonStyle(.plain)
                 .help(slot.linked ? "Unlink" : "Do one after the other")
-                .padding(.leading, Theme.Habits.linkX - Theme.Habits.linkButton / 2)
+                .padding(.leading, linkX - Theme.Habits.linkButton / 2)
                 .transition(.opacity)
             }
         }
@@ -324,32 +334,39 @@ private struct DayCard: View {
 
 /// Icon, name and one line on a white card, with a control on the right.
 private struct WideCard<Trailing: View>: View {
+    @Environment(HabitsModel.self) private var habits
     let row: HabitRow
     let height: CGFloat
     var icon = Theme.Habits.stripIcon
     let line: HabitText.Line
     let open: () -> Void
     @ViewBuilder let trailing: Trailing
+    @Environment(\.narrowHabitCards) private var narrow
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Card.radius, style: .continuous)
-        HStack(spacing: Theme.Space.m) {
-            HabitIcon(habit: row.habit, size: icon)
+        HStack(spacing: narrow ? Theme.Space.s : Theme.Space.m) {
+            HabitIcon(habit: row.habit, size: narrow ? Theme.Habits.narrowIcon : icon)
             VStack(alignment: .leading, spacing: 0) {
-                Text(row.habit.name).font(.body.weight(.semibold)).lineLimit(1)
-                Text(line.text).font(.callout).mood(line.mood).lineLimit(1)
+                Text(row.habit.name).font((narrow ? Font.callout : .body).weight(.semibold)).lineLimit(narrow ? 2 : 1)
+                Text(line.text).font(narrow ? .caption : .callout).mood(line.mood).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             trailing
         }
-        .padding(.leading, Theme.Card.rowPadding)
-        .padding(.trailing, Theme.Space.m)
+        .padding(.leading, narrow ? Theme.Space.s : Theme.Card.rowPadding)
+        .padding(.trailing, narrow ? Theme.Space.s : Theme.Space.m)
         .frame(height: height)
         .background(.background, in: shape)
-        .overlay(shape.strokeBorder(Palette.border, lineWidth: Theme.Card.border))
+        .habitCardEdge(selected: habits.selection == row.habit.id)
         .contentShape(shape)
         .onTapGesture(perform: open)
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Open", open)
     }
+}
+
+private extension EnvironmentValues {
+    /// A Day column in a small window: smaller icon, the name on two lines.
+    @Entry var narrowHabitCards = false
 }

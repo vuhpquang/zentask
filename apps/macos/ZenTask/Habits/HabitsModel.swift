@@ -173,9 +173,8 @@ final class HabitsModel {
         UserDefaults.standard.set(Array(folded).sorted(), forKey: "habits.folded")
     }
 
-    /// ↑/↓ in the list: the next or previous visible habit.
-    func moveSelection(_ by: Int) {
-        let ids = (groups.filter { !isFolded($0.key) }.flatMap(\.rows) + (showArchived ? archived : [])).map(\.habit.id)
+    /// The next or previous habit of the ones shown.
+    func moveSelection(_ by: Int, in ids: [String]) {
         guard !ids.isEmpty else { return }
         let i = selection.flatMap { ids.firstIndex(of: $0) } ?? -by
         selection = ids[max(0, min(ids.count - 1, i + by))]

@@ -1,27 +1,12 @@
 import SwiftUI
 @preconcurrency import ZenTaskShared
 
-/// List: one card per kind, and the selected habit on the right.
+/// List: one card per kind.
 struct HabitListView: View {
     @Environment(HabitsModel.self) private var habits
     @Binding var view: HabitView
 
     var body: some View {
-        HStack(spacing: 0) {
-            list.frame(minWidth: Theme.Habits.listMin, maxWidth: .infinity)
-            Divider().ignoresSafeArea(.container, edges: .top)
-            Group {
-                if let row = habits.selected {
-                    HabitDetailPane(row: row).id(row.habit.id)
-                } else {
-                    ContentUnavailableView("No habit selected", systemImage: "checkmark.circle")
-                }
-            }
-            .frame(width: Theme.Habits.detailWidth)
-        }
-    }
-
-    private var list: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Theme.Space.l) {
                 HabitsHeader(view: $view)
@@ -45,14 +30,8 @@ struct HabitListView: View {
             }
             .padding(Theme.Habits.edge)
         }
-        .focusable()
-        .focusEffectDisabled()
-        .onKeyPress(.downArrow) { habits.moveSelection(1); return .handled }
-        .onKeyPress(.upArrow) { habits.moveSelection(-1); return .handled }
-        .onKeyPress(.space) {
-            guard let row = habits.selected, !row.archived, !row.asksAmount, !row.kind.isAvoid else { return .ignored }
-            habits.tap(row, stamp: habits.today)
-            return .handled
+        .habitKeys(habits) {
+            (habits.groups.filter { !habits.isFolded($0.key) }.flatMap(\.rows) + (habits.showArchived ? habits.archived : [])).map(\.habit.id)
         }
     }
 

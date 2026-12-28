@@ -483,6 +483,8 @@ enum Theme {
         static let previewTile: CGFloat = 112
         static let iconCell: CGFloat = 50
         static let iconSize: CGFloat = 34
+        /// Two rows and a half: the cut row says there is more below.
+        static let iconsHeight: CGFloat = 172
         static let priceField: CGFloat = 72
     }
 
@@ -540,6 +542,9 @@ enum Theme {
         // List
         static let listMin: CGFloat = 480
         static let detailWidth: CGFloat = 410
+        static let detailMin: CGFloat = 350
+        /// What the views want before the details get wider than their minimum.
+        static let boardWidth: CGFloat = 820
         static let rowHeight: CGFloat = 50
         static let check: CGFloat = 28
         static let checkBig: CGFloat = 30
@@ -591,7 +596,9 @@ enum Theme {
         static let columnRadius: CGFloat = 14
         static let columnHeader: CGFloat = 68
         static let columnIcon: CGFloat = 24
+        /// Narrower columns get compact cards.
         static let columnMin: CGFloat = 240
+        static let narrowIcon: CGFloat = 28
         static let cardHeight: CGFloat = 62
         static let cardIcon: CGFloat = 36
         static let momentHeight: CGFloat = 34
