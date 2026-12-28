@@ -165,7 +165,6 @@ object LocationReminders {
         runCatching { NotificationManagerCompat.from(c).notify(("place:$key").hashCode(), n) }
     }
 
-    fun triggerTitle(trigger: String?) = if (trigger == Place.LEAVE) "Leaving" else "At"
 }
 
 class GeofenceReceiver : BroadcastReceiver() {

@@ -67,6 +67,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vuhpquang.zentask.android.ZenApp
 import com.vuhpquang.zentask.habits.HabitRow
+import com.vuhpquang.zentask.habits.isAvoid
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import com.vuhpquang.zentask.tasks.ScheduleItem
 import com.vuhpquang.zentask.tasks.TaskRow
 import com.vuhpquang.zentask.tasks.TodayBoard
@@ -151,7 +154,7 @@ fun TodayScreen(app: ZenApp, openTask: (String) -> Unit, openSearch: () -> Unit,
                 }
             }
             if (board != null) {
-                if (showHabits && board.habits.isNotEmpty()) item(key = "habits") { HabitsStrip(app, board) }
+                if (showHabits && board.habits.any { !it.habit.isAvoid }) item(key = "habits") { HabitsStrip(app, board) }
                 item(key = "schedule") { Schedule(app, board, slots, openTask, pickTime = { timing = it.row }, accept = ::accept) }
                 item(key = "rest") {
                     AnyTimeAndOverdue(app, board, openTask, pickTime = { timing = it }, suggest = if (slots.isNotEmpty() || board.anyTime.isEmpty()) null else ({
@@ -212,25 +215,27 @@ fun plural(n: Int, noun: String) = "$n $noun${if (n == 1) "" else "s"}"
 
 @Composable
 private fun HabitsStrip(app: ZenApp, board: TodayBoard) {
+    var typing by remember { mutableStateOf<HabitRow?>(null) }
+    typing?.let { HabitAmountDialog(app, it, it.todayStamp) { typing = null } }
     Column {
         Caption(if (board.habitsLeft > 0) "Habits · ${board.habitsLeft} left" else "Habits · all done")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-            items(board.habits, key = { it.habit.id }) { row -> HabitTile(app, row) }
+            items(board.habits.filter { !it.habit.isAvoid }, key = { it.habit.id }) { row -> HabitTile(row) { if (HabitWords.asksAmount(row.habit)) typing = row else app.checkIn(row.habit.id) } }
         }
         Spacer(Modifier.size(8.dp))
     }
 }
 
 @Composable
-private fun HabitTile(app: ZenApp, row: HabitRow) {
+private fun HabitTile(row: HabitRow, check: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Column(
         Modifier.width(112.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Zen.border, shape)
-            .clickable { app.core.habitCheckIn(row.habit.id, app.core.todayStamp()) }
+            .clickable(onClickLabel = if (row.doneToday) "Undo" else "Check in", onClick = check).semantics(mergeDescendants = true) { if (row.doneToday) stateDescription = "Done" }
             .padding(vertical = 14.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        HabitRing(row.doneToday, 36.dp)
+        HabitDayIcon(row, 42.dp)
         Spacer(Modifier.size(10.dp))
         Text(row.habit.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

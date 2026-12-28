@@ -16,22 +16,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
@@ -44,7 +40,6 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material.icons.filled.Tag
@@ -55,11 +50,9 @@ import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.EventRepeat
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material3.DatePicker
@@ -67,14 +60,9 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -86,8 +74,6 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberDrawerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -113,6 +99,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vuhpquang.zentask.android.ViewState
 import com.vuhpquang.zentask.android.ZenApp
+import com.vuhpquang.zentask.notify.ReminderRule
+import com.vuhpquang.zentask.notify.RuleText
 import com.vuhpquang.zentask.model.Project
 import com.vuhpquang.zentask.model.Task
 import com.vuhpquang.zentask.model.TaskStatus
@@ -752,6 +740,11 @@ fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer); commit() }
     }
+    val scroll = rememberScrollState()
+    if (picking == "reminder") {
+        RuleEditorScreen(app, RuleSubject.of(task), ReminderRule.of(task), { picking = null }) { app.core.habits.setTaskRule(taskId, it); picking = null }
+        return
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -761,7 +754,7 @@ fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
             )
         },
     ) { padding ->
-        Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        Column(Modifier.padding(padding).verticalScroll(scroll).padding(horizontal = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CheckCircleButton(task) { toggleComplete(app, task) }
                 Spacer(Modifier.width(12.dp))
@@ -777,7 +770,7 @@ fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
                 val day = index?.let { app.core.taskDayMillis(it, task) }
                 DetailRow(Icons.Outlined.CalendarMonth, day?.let { dateText(it, task) } ?: "Add a date", onClick = { picking = "date" },
                     placeholder = day == null, tint = if (day != null && !task.isDone && day < LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()) Zen.overdue else null)
-                if (day != null) ReminderChip(app, task, expanded = picking == "reminder", open = { picking = "reminder" }, close = { picking = null })
+                ReminderRow(app, task) { commit(); picking = "reminder" }
                 if (day != null) RepeatChip(app, task, day, expanded = picking == "repeat", open = { picking = "repeat" }, close = { picking = null })
                 if (day != null) StartRemindingChip(app, task, expanded = picking == "remindFrom", open = { picking = "remindFrom" }, close = { picking = null })
                 Box {
@@ -800,7 +793,6 @@ fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
                     }
                 }
                 TagChips(app, index, task)
-                LocationChip(app, task, expanded = picking == "location", open = { picking = "location" }, close = { picking = null }, managePlaces = { app.showPlaces.value = true })
             }
             val items = index?.items(task.id).orEmpty()
             var addingStep by remember(taskId) { mutableStateOf(false) }
@@ -920,31 +912,12 @@ private fun RepeatChip(app: ZenApp, task: Task, dayMillis: Long, expanded: Boole
     }
 }
 
-/** Reminders for a dated task: the shared presets for timed or all-day tasks, toggled on and off. */
+/** When it reminds, in words (time, place, device, habit); opens the rule editor. */
 @Composable
-private fun ReminderChip(app: ZenApp, task: Task, expanded: Boolean, open: () -> Unit, close: () -> Unit) {
-    val presets = if (task.isAllDay) com.vuhpquang.zentask.tasks.ReminderPresets.allDay else com.vuhpquang.zentask.tasks.ReminderPresets.timed
-    val label = when (task.reminders.size) {
-        0 -> "No reminder"
-        1 -> com.vuhpquang.zentask.tasks.ReminderPresets.title(task.reminders[0]) ?: "1 reminder"
-        else -> "${task.reminders.size} reminders"
-    }
-    Box {
-        DetailRow(Icons.Outlined.NotificationsNone, label, onClick = open, placeholder = task.reminders.isEmpty())
-        DropdownMenu(expanded = expanded, onDismissRequest = close) {
-            for ((trigger, title) in presets) {
-                val on = trigger in task.reminders
-                DropdownMenuItem(
-                    text = { Text(title) },
-                    leadingIcon = { Icon(if (on) Icons.Filled.CheckCircle else Icons.Outlined.Circle, null, tint = MaterialTheme.colorScheme.primary) },
-                    onClick = { app.core.actions.setReminders(task.id, if (on) task.reminders - trigger else task.reminders + trigger) },
-                )
-            }
-            if (task.reminders.isNotEmpty()) {
-                DropdownMenuItem(text = { Text("No reminder") }, onClick = { app.core.actions.setReminders(task.id, emptyList()); close() })
-            }
-        }
-    }
+private fun ReminderRow(app: ZenApp, task: Task, open: () -> Unit) {
+    val rule = remember(task) { ReminderRule.of(task) }
+    val names = loaded(task.remindWhen, task.placeId) { app.core.habits.ruleNames() }.orEmpty()
+    DetailRow(Icons.Outlined.NotificationsNone, if (rule.cards.isEmpty()) "No reminder" else RuleText.short(rule, names), onClick = open, placeholder = rule.cards.isEmpty())
 }
 
 fun priorityTitle(p: Int) = when (p) { 5 -> "High"; 3 -> "Medium"; 1 -> "Low"; else -> "Priority" }

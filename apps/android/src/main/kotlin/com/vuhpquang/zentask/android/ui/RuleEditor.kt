@@ -103,11 +103,14 @@ fun RuleEditorScreen(app: ZenApp, subject: RuleSubject, initial: ReminderRule, c
     var rule by rememberSaveable(stateSaver = RuleSaver) { mutableStateOf(initial) }
     /** Where the sheet adds to: a card's index, -1 for a new card, null = closed. */
     var adding by remember { mutableStateOf<Int?>(null) }
-    val world = loaded(Unit) {
+    var managing by rememberSaveable { mutableStateOf(false) }
+    val world = loaded(managing) {
         RuleWorld(app.core.placeActions.list(), app.core.habits.rows().filter { !it.archived && it.habit.id != subject.habitId }.map { it.habit.id to it.habit.name }, app.core.habits.ruleNames())
     } ?: return
     LaunchedEffect(Unit) { Telemetry.feature("reminder_rule") }
+    if (managing) { PlacesScreen(app) { managing = false }; return }
     BackHandler(onBack = close)
+    val managePlaces = { managing = true }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { PageBar("Remind me", close, making = true) { BarButton("Save", enabled = RuleEdit.valid(rule)) { save(rule) } } },
@@ -132,7 +135,7 @@ fun RuleEditorScreen(app: ZenApp, subject: RuleSubject, initial: ReminderRule, c
                 HabitCard {
                     Column(Modifier.padding(start = 14.dp, top = 6.dp, bottom = 4.dp)) {
                         c.forEachIndexed { j, l ->
-                            LineRow(if (j == 0) "when" else "and", l, world, remove = { rule = RuleEdit.remove(rule, i, j) }) { v -> rule = RuleEdit.set(rule, i, j, v) }
+                            LineRow(if (j == 0) "when" else "and", l, world, managePlaces, remove = { rule = RuleEdit.remove(rule, i, j) }) { v -> rule = RuleEdit.set(rule, i, j, v) }
                         }
                         if (RuleEdit.choices(c, subject.kind).isNotEmpty()) Row(
                             Modifier.padding(start = 32.dp).height(48.dp).clip(RoundedCornerShape(12.dp)).clickable { adding = i }.padding(start = 10.dp, end = 14.dp),
@@ -164,7 +167,7 @@ fun RuleEditorScreen(app: ZenApp, subject: RuleSubject, initial: ReminderRule, c
     }
     adding?.let { at ->
         val card = rule.cards.getOrNull(at)
-        AddSheet(if (card == null) (if (rule.cards.isEmpty()) "When" else "Or when") else "And also", RuleEdit.choices(card.orEmpty(), subject.kind), world, { adding = null }) { kind ->
+        AddSheet(if (card == null) (if (rule.cards.isEmpty()) "When" else "Or when") else "And also", RuleEdit.choices(card.orEmpty(), subject.kind), world, { adding = null }, { adding = null; managing = true }) { kind ->
             rule = RuleEdit.add(rule, if (card == null) null else at, RuleEdit.line(kind, world.places.firstOrNull()?.id, world.habits.firstOrNull()?.first))
             adding = null
         }
@@ -245,7 +248,7 @@ private fun TimePill(value: String, title: String, set: (String) -> Unit) {
 private fun RuleWord(text: String) = Text(text, Modifier.padding(vertical = 13.dp), style = HabitText.body)
 
 @Composable
-private fun LineRow(join: String, l: RuleLine, world: RuleWorld, remove: () -> Unit, set: (List<String>) -> Unit) {
+private fun LineRow(join: String, l: RuleLine, world: RuleWorld, managePlaces: () -> Unit, remove: () -> Unit, set: (List<String>) -> Unit) {
     val v = l.v
     fun placeName(id: String?) = world.places.firstOrNull { it.id == id }?.name ?: world.names[id] ?: "a place"
     Row(Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
@@ -272,9 +275,9 @@ private fun LineRow(join: String, l: RuleLine, world: RuleWorld, remove: () -> U
                 RuleKind.PLACE -> {
                     RuleWord("I")
                     MenuPill(if (v.firstOrNull() == Place.LEAVE) "leave" else "arrive at", listOf("arrive at" to { set(listOf(Place.ARRIVE, v.getOrNull(1).orEmpty())) }, "leave" to { set(listOf(Place.LEAVE, v.getOrNull(1).orEmpty())) }))
-                    MenuPill(placeName(v.getOrNull(1)), world.places.map { p -> p.name to { set(listOf(v.firstOrNull() ?: Place.ARRIVE, p.id)) } })
+                    MenuPill(placeName(v.getOrNull(1)), world.places.map { p -> p.name to { set(listOf(v.firstOrNull() ?: Place.ARRIVE, p.id)) } } + ("Places…" to managePlaces))
                 }
-                RuleKind.AT -> { RuleWord("I am at"); MenuPill(placeName(v.firstOrNull()), world.places.map { p -> p.name to { set(listOf(p.id)) } }) }
+                RuleKind.AT -> { RuleWord("I am at"); MenuPill(placeName(v.firstOrNull()), world.places.map { p -> p.name to { set(listOf(p.id)) } } + ("Places…" to managePlaces)) }
                 RuleKind.MAC -> {
                     RuleWord("I open the Mac")
                     MenuPill(if (v.firstOrNull() == RuleKind.MAC_ANY) "any time" else "first today", listOf("first today" to { set(listOf(RuleKind.MAC_FIRST)) }, "any time" to { set(listOf(RuleKind.MAC_ANY)) }))
@@ -338,20 +341,22 @@ private fun DaysPill(v: List<String>, set: (List<String>) -> Unit) {
 
 /** "Or when" and "And also": the conditions to pick from. */
 @Composable
-private fun AddSheet(title: String, groups: List<Pair<String, List<String>>>, world: RuleWorld, close: () -> Unit, pick: (String) -> Unit) {
+private fun AddSheet(title: String, groups: List<Pair<String, List<String>>>, world: RuleWorld, close: () -> Unit, addPlace: () -> Unit, pick: (String) -> Unit) {
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
             for ((group, kinds) in groups) {
                 Text(group, style = HabitText.label, color = Zen.secondary, modifier = Modifier.padding(start = 4.dp, top = 9.dp, bottom = 6.dp))
                 for (k in kinds) {
-                    // Needs something to pick from: greyed with the reason until there is.
-                    val missing = if ((k == RuleKind.PLACE || k == RuleKind.AT) && world.places.isEmpty()) "No places" else if (k == RuleKind.AFTER && world.habits.isEmpty()) "No habits" else null
+                    // Needs something to pick from: a place can be added right here, a habit can't.
+                    val noPlace = (k == RuleKind.PLACE || k == RuleKind.AT) && world.places.isEmpty()
+                    val missing = if (k == RuleKind.AFTER && world.habits.isEmpty()) "No habits" else null
                     val color = if (missing == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
-                    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = missing == null) { pick(k) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = missing == null) { if (noPlace) addPlace() else pick(k) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(ruleIcon(k), null, Modifier.size(21.dp), tint = if (missing == null) Zen.secondary else color)
                         Text(kindTitle(k), style = HabitText.body.copy(fontWeight = FontWeight.Medium), color = color, modifier = Modifier.padding(start = 16.dp).weight(1f))
                         if (missing != null) Text(missing, style = HabitText.line, color = color)
+                        if (noPlace) Text("Add a place", style = HabitText.label, color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }

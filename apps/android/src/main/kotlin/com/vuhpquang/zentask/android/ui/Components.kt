@@ -13,11 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,16 +51,6 @@ fun CardBox(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -
         modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Zen.border, shape).padding(vertical = 4.dp),
         content = content,
     )
-}
-
-/** A habit's ring: accent ring, or a green disc with a check when done. */
-@Composable
-fun HabitRing(done: Boolean, size: Dp, modifier: Modifier = Modifier) {
-    Box(
-        modifier.size(size).clip(CircleShape)
-            .then(if (done) Modifier.background(Zen.done) else Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)),
-        contentAlignment = Alignment.Center,
-    ) { if (done) Icon(Icons.Filled.Check, "Done", tint = Zen.onAccent, modifier = Modifier.size(size * 0.5f)) }
 }
 
 /** One line in a card: [leading], text, [trailing]; at least 48 dp tall. */

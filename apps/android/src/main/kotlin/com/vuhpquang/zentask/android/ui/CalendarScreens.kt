@@ -48,7 +48,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -59,7 +58,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import com.vuhpquang.zentask.android.ZenApp
 import com.vuhpquang.zentask.calendar.CalendarDay
 import com.vuhpquang.zentask.calendar.CalendarEntry
+import com.vuhpquang.zentask.habits.isAvoid
 import com.vuhpquang.zentask.calendar.CalendarViewOptions
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.combinedClickable
@@ -97,7 +96,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sync
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
@@ -127,12 +125,18 @@ fun entryColor(e: CalendarEntry): Color = when (e.kind) {
     else -> ZenColors.hex(e.color) ?: MaterialTheme.colorScheme.primary
 }
 
+/** Checks a habit in on [stamp]; one that logs a number opens instead. */
+private fun checkInOn(app: ZenApp, habitId: String, stamp: Int) {
+    val h = app.core.habitRows().firstOrNull { it.habit.id == habitId }?.habit ?: return
+    if (HabitWords.asksAmount(h)) app.openArea.value = com.vuhpquang.zentask.android.HABIT_PAGE + HabitPage.one(habitId) else app.checkIn(habitId, stamp)
+}
+
 /** What a tap on an entry does: open its task, toggle a habit; events show their details. */
 private fun openEntry(app: ZenApp, e: CalendarEntry, showEvent: (CalendarEntry) -> Unit) {
     when (e.kind) {
         "task" -> app.openTask.value = e.id
         "repeat", "checklist" -> e.taskId?.let { app.openTask.value = it }
-        "habit" -> app.core.toggleHabitEntry(e.id)
+        "habit" -> checkInOn(app, e.id.substringBeforeLast("@"), e.id.substringAfterLast("@").toIntOrNull() ?: return)
         else -> showEvent(e)
     }
 }
@@ -186,7 +190,7 @@ fun CalendarScreen(app: ZenApp, openSearch: () -> Unit) {
     val board = loaded(index, revision) { index?.let { app.core.todayBoard(it) } }
     val unscheduled = board?.let { it.overdue + it.anyTime }.orEmpty()
     val stamp = selected.year * 10_000 + selected.monthValue * 100 + selected.dayOfMonth
-    val dayHabits = loaded(revision, stamp) { app.core.habitRowsOn(stamp).filter { !it.archived && (it.dueToday || it.doneToday) } }.orEmpty()
+    val dayHabits = loaded(revision, stamp) { app.core.habitRowsOn(stamp).filter { !it.archived && !it.habit.isAvoid && (it.dueToday || it.doneToday) } }.orEmpty()
     Scaffold(containerColor = MaterialTheme.colorScheme.background, snackbarHost = { SnackbarHost(snackbar) }, floatingActionButton = {
         if (placing == null) AddFab("New task") { newAt = AddStart(day = selected) }
     }, bottomBar = {
@@ -256,10 +260,10 @@ fun CalendarScreen(app: ZenApp, openSearch: () -> Unit) {
                             Row(
                                 Modifier.clip(RoundedCornerShape(16.dp)).background(if (h.doneToday) Zen.doneDay else MaterialTheme.colorScheme.surfaceContainer)
                                     .border(1.dp, Zen.border, RoundedCornerShape(16.dp))
-                                    .clickable { app.core.habitCheckIn(h.habit.id, stamp) }.padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                                    .clickable { checkInOn(app, h.habit.id, stamp) }.padding(start = 5.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                HabitRing(h.doneToday, 20.dp)
+                                HabitDayIcon(h, 26.dp)
                                 Spacer(Modifier.width(6.dp))
                                 Text(h.habit.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                             }

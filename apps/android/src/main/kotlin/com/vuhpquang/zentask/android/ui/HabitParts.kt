@@ -186,6 +186,16 @@ fun HabitCheck(row: HabitRow, modifier: Modifier = Modifier, onClick: () -> Unit
     ) { CheckMark(look, share = if (row.habit.goal > 0) (row.todayValue / row.habit.goal).toFloat() else 0f, plus = HabitWords.asksAmount(row.habit)) }
 }
 
+/** A habit's icon that also says how today went: a ring for part of the amount, a green check once done. */
+@Composable
+fun HabitDayIcon(row: HabitRow, size: Dp, modifier: Modifier = Modifier) {
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        if (HabitWords.look(row) == CheckLook.Partial) ProgressRing(if (row.habit.goal > 0) (row.todayValue / row.habit.goal).toFloat() else 0f, size, 2.5.dp, Zen.done) { HabitIcon(row, size - 9.dp, round = true) }
+        else HabitIcon(row, size)
+        if (row.doneToday) Box(Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).size(size * 0.5f).background(MaterialTheme.colorScheme.surfaceContainer, CircleShape).padding(2.dp)) { CheckMark(CheckLook.Done, 1f, size = size * 0.5f - 4.dp) }
+    }
+}
+
 /** The 30 dp mark inside [HabitCheck]. [plus] = an amount is typed in, so the open ring says add. */
 @Composable
 fun CheckMark(look: CheckLook, share: Float, plus: Boolean = false, size: Dp = 30.dp) {

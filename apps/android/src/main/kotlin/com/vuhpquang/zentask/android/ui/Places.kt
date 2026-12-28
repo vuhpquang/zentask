@@ -30,10 +30,7 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -68,7 +65,6 @@ import com.google.android.gms.location.Priority
 import com.vuhpquang.zentask.android.LocationReminders
 import com.vuhpquang.zentask.android.ZenApp
 import com.vuhpquang.zentask.model.Place
-import com.vuhpquang.zentask.model.Task
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
@@ -235,43 +231,5 @@ private fun PlaceMap(point: GeoPoint?, radius: Double, pick: (GeoPoint) -> Unit)
             m.overlays.add(Marker(m).apply { position = point; setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM) })
         }
         m.invalidate()
-    }
-}
-
-/** Task detail chip: remind when arriving at / leaving a saved place. */
-@Composable
-fun LocationChip(app: ZenApp, task: Task, expanded: Boolean, open: () -> Unit, close: () -> Unit, managePlaces: () -> Unit) {
-    val places = remember(expanded) { app.core.placeActions.list() }
-    val current = places.firstOrNull { it.id == task.placeId }
-    var trigger by remember(task.placeTrigger) { mutableStateOf(task.placeTrigger ?: Place.ARRIVE) }
-    var editingCondition by remember { mutableStateOf(false) }
-    val condition = PlaceCondition(task.placeMode, task.placeFrom, task.placeTo)
-    val defaultFrom = remember(task) {
-        com.vuhpquang.zentask.tasks.LocationPlanner.defaultFrom(task, kotlinx.datetime.TimeZone.currentSystemDefault(), app.core.notificationPrefs().allDayMinutes)
-    }
-    val window = condition.windowText(defaultFrom)
-    Box {
-        DetailRow(current?.let { kindIcon(it.kind) } ?: Icons.Filled.Place,
-            current?.let { LocationReminders.triggerTitle(task.placeTrigger) + " " + it.name + (window?.let { w -> " · $w" } ?: "") } ?: "No place",
-            onClick = open, placeholder = current == null)
-        DropdownMenu(expanded = expanded, onDismissRequest = close) {
-            Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = trigger == Place.ARRIVE, onClick = { trigger = Place.ARRIVE }, label = { Text("When I arrive") })
-                FilterChip(selected = trigger == Place.LEAVE, onClick = { trigger = Place.LEAVE }, label = { Text("When I leave") })
-            }
-            for (p in places) {
-                DropdownMenuItem(text = { Text(p.name) }, leadingIcon = { Icon(kindIcon(p.kind), null) },
-                    onClick = { app.core.actions.setLocationReminder(task.id, p.id, trigger, task.placeMode, task.placeFrom, task.placeTo); close() })
-            }
-            if (places.isEmpty()) DropdownMenuItem(text = { Text("No places yet") }, onClick = {}, enabled = false)
-            if (current != null) DropdownMenuItem(text = { Text("Remind when: " + (window ?: "time or place")) }, onClick = { close(); editingCondition = true })
-            DropdownMenuItem(text = { Text("Manage places…") }, onClick = { close(); managePlaces() })
-            if (current != null) DropdownMenuItem(text = { Text("No location reminder") }, onClick = { app.core.actions.setLocationReminder(task.id, null, null); close() })
-        }
-    }
-    if (editingCondition && current != null) {
-        PlaceConditionDialog(condition, defaultFrom, close = { editingCondition = false }) { c ->
-            app.core.actions.setLocationReminder(task.id, current.id, task.placeTrigger ?: Place.ARRIVE, c.mode ?: Place.MODE_OR, c.from, c.to)
-        }
     }
 }
