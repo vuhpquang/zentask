@@ -82,7 +82,8 @@ final class HabitKindsUITests: XCTestCase {
         let cmd = "true # \(UUID().uuidString)"
         d.script = HabitScript(cmd: cmd, mode: "auto", checkIn: true, tellFail: true, stopAfter: 10)
         m.save(d, original: row.habit)
-        XCTAssertTrue(ScriptRunner.shared.isApproved(cmd))
+        XCTAssertTrue(ScriptRunner.shared.isApproved(row.habit.id, d.script!, automatic: true))
+        XCTAssertFalse(ScriptRunner.shared.isApproved("another", d.script!), "approved for this habit only")
 
         // Another device changed the command: renaming the habit here doesn't approve it.
         row = try await saved(m, "Bins")
@@ -94,7 +95,40 @@ final class HabitKindsUITests: XCTestCase {
         var renamed = HabitDraft(habit: row.habit)
         renamed.name = "Take the bins out"
         m.save(renamed, original: row.habit)
-        XCTAssertFalse(ScriptRunner.shared.isApproved(other))
+        XCTAssertFalse(ScriptRunner.shared.isApproved(row.habit.id, synced.script!))
+        XCTAssertFalse(ScriptRunner.shared.runsHere(row.habit))
+    }
+
+    func testAScriptChangedElsewhereStillAsks() {
+        let approved = UserDefaults.standard.stringArray(forKey: "script.approved")
+        defer { UserDefaults.standard.set(approved, forKey: "script.approved") }
+        let runner = ScriptRunner.shared, id = UUID().uuidString
+        func script(_ cmd: String, _ mode: String) -> HabitScript { HabitScript(cmd: cmd, mode: mode, checkIn: true, tellFail: true, stopAfter: 10) }
+
+        // Saved here without touching it: the editor only trimmed it.
+        runner.approveEdited(id, script("true", "auto"), was: script("true \n", "auto"))
+        XCTAssertFalse(runner.isApproved(id, script("true", "auto")))
+
+        // Typed here to run on a click; another device makes it automatic.
+        runner.approveEdited(id, script("true", "click"), was: nil)
+        XCTAssertTrue(runner.isApproved(id, script("true", "click")))
+        XCTAssertFalse(runner.isApproved(id, script("true", "auto"), automatic: true))
+        runner.approveEdited(id, script("true", "auto"), was: script("true", "auto"))
+        XCTAssertFalse(runner.isApproved(id, script("true", "auto"), automatic: true), "saving something else doesn't approve it")
+
+        // Switched to automatic in this Mac's editor.
+        runner.approveEdited(id, script("true", "auto"), was: script("true", "click"))
+        XCTAssertTrue(runner.isApproved(id, script("true", "auto"), automatic: true))
+    }
+
+    func testWhatASyncedHabitCanShowAndWrite() {
+        XCTAssertEqual(ScriptRunner.visible("echo a\u{202E}b\u{200B}\r\n\tc\u{A0}d é 🎮"), "echo a\\u{202E}b\\u{200B}\\u{D}\n\tc\\u{A0}d é 🎮")
+        XCTAssertEqual(ScriptRunner.shortName("Epic\n\n\nnpm run safe"), "Epic npm run safe")
+        XCTAssertEqual(ScriptRunner.shortName(String(repeating: "a", count: 200)).count, 60)
+        XCTAssertEqual(ScriptRunner.logName("hb_1-A"), "hb_1-A.log")
+        for id in ["../../x", "a/b", "", ".", "é", String(repeating: "a", count: 300)] {
+            XCTAssertEqual(ScriptRunner.logName(id), ScriptRunner.hash(id) + ".log")
+        }
     }
 
     // MARK: Check-ins

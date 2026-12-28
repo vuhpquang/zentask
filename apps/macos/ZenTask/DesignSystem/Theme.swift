@@ -643,6 +643,9 @@ enum Theme {
         static let dash: [CGFloat] = [4, 4]
         // Script
         static let scriptWidth: CGFloat = 580
+        /// The command in the alert before a script's first run.
+        static let confirmWidth: CGFloat = 400
+        static let confirmHeight: CGFloat = 110
         static let commandHeight: CGFloat = 76
         static let modeHeight: CGFloat = 68
         static let afterWidth: CGFloat = 380

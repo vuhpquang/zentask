@@ -318,7 +318,7 @@ final class HabitsModel {
         if draft.after != habit.after { core.habits.link(id: habit.id, after: draft.after) }
         if draft.ruleChanged { core.habits.setHabitRule(id: habit.id, rule: draft.rule) }
         // A command typed on this Mac is approved by typing it; one that came with sync still asks before its first run.
-        if let script = draft.script, script.cmd != HabitScript.companion.parse(json: original?.script)?.cmd { ScriptRunner.shared.approve(script.cmd) }
+        if let script = draft.script { ScriptRunner.shared.approveEdited(habit.id, script, was: HabitScript.companion.parse(json: original?.script)) }
         if original == nil { selection = habit.id }
         return habit.id
     }

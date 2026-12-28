@@ -291,7 +291,8 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   `zentask://task/<id>`.
 - Mac, live rules: `Services/ReminderRunner.swift` (minute tick, screens waking = "I open the Mac", places from `WifiPlaces`; once a
   day per id, UserDefaults `reminders.shown`). `Services/ScriptRunner.swift` runs a chore's command in the login shell: only
-  commands typed on this Mac or approved once (`script.approved`, SHA-256), one log per habit in Application Support
+  commands typed on this Mac or approved in its alert, per habit + command, with "automatic" approved separately
+  (`script.approved`, SHA-256 of `ScriptRunner.approvalKey`; habits sync, so treat the command, name and id as untrusted), one log per habit in Application Support
   `scripts/<id>.log`, stops exactly the process and its children (`ProcessTree`). MCP can't set scripts. "Loudly" = `.timeSensitive`
   level + `Resources/alarm.caf` (`scripts/make-alarm.py`); **don't add the time-sensitive entitlement**: it is restricted and a
   self-signed app with it doesn't launch.
