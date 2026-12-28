@@ -13,6 +13,9 @@ struct TodayTimeline: View {
     @State private var live: [String: MinuteSpan] = [:]
     /// The block being dragged and where it was.
     @State private var origin: MinuteSpan?
+    /// A range dragged on empty space (like Calendar): outlined while dragging, then the composer hangs on it.
+    @State private var newRange: (start: Int, end: Int)?
+    @State private var composing = false
 
     private let hour = Theme.Timeline.hourHeight
 
@@ -45,6 +48,8 @@ struct TodayTimeline: View {
                 ScrollView {
                     ZStack(alignment: .topLeading) {
                         grid(first)
+                            .contentShape(Rectangle())
+                            .gesture(createRange(first))
                         ForEach(placed(items, first), id: \.item.id) { p in block(p, first: first) }
                         if let origin {
                             SpanOutline()
@@ -61,6 +66,14 @@ struct TodayTimeline: View {
                                 .overlay(alignment: .topLeading) {
                                     Text(String(format: "%02d:%02d", m / 60, m % 60)).font(.caption.weight(.semibold)).foregroundStyle(.tint)
                                         .padding(.leading, Theme.Timeline.gutter + Theme.Space.s).offset(y: y(minute: m, first: first) + Theme.Space.xxs)
+                                }
+                        }
+                        if let r = newRange {
+                            SpanOutline()
+                                .frame(width: blockWidth, height: max(CGFloat(r.end - r.start) / 60 * hour, Theme.Calendar.minBlock))
+                                .offset(x: Theme.Timeline.gutter, y: y(minute: r.start, first: first))
+                                .popover(isPresented: $composing, arrowEdge: .trailing) {
+                                    TaskComposer(start: .span(timeOf(r.start), timeOf(r.end))) { composing = false }
                                 }
                         }
                         nowLine(first)
@@ -90,6 +103,33 @@ struct TodayTimeline: View {
         }
         .background(.background.opacity(Theme.Timeline.wash))
         .onChange(of: tasks.today) { _, _ in if origin == nil { live = [:] } }
+        .onChange(of: composing) { _, open in if !open { newRange = nil } }
+    }
+
+    /// Drag on empty hours to pick a time range (15-min steps), then the composer opens on it.
+    private func createRange(_ first: Int) -> some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { v in
+                guard !composing else { return }
+                newRange = span(v.startLocation.y, v.location.y, first: first)
+            }
+            .onEnded { v in
+                guard !composing else { return }
+                newRange = span(v.startLocation.y, v.location.y, first: first)
+                composing = true
+            }
+    }
+
+    private func span(_ from: CGFloat, _ to: CGFloat, first: Int) -> (start: Int, end: Int) {
+        let a = minute(at: from, first: first), b = minute(at: to, first: first)
+        let snap = Theme.Calendar.snapMinutes
+        let lo = min(a, b)
+        return (lo, min(max(max(a, b), lo + snap), 24 * 60))
+    }
+
+    /// Today's date at a minute of the day (the composer takes Dates).
+    private func timeOf(_ minute: Int) -> Date {
+        Calendar.current.startOfDay(for: .now).addingTimeInterval(Double(minute) * 60)
     }
 
     private var dropMinutes: Int { Int(tasks.core.timelinePrefs().dropMinutes) }
