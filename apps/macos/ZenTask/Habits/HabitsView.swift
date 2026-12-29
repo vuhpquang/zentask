@@ -31,21 +31,26 @@ struct HabitsView: View {
                         case .gallery: HabitGalleryView(view: $view)
                         }
                     }
+                    .animation(Motion.fade, value: view)
                     .frame(minWidth: Theme.Habits.listMin, maxWidth: .infinity)
                     Divider().ignoresSafeArea(.container, edges: .top)
                     Group {
                         if let row = habits.selected {
-                            HabitDetailPane(row: row).id(row.habit.id)
+                            HabitDetailPane(row: row)
+                                .id(row.habit.id)
+                                .transition(.opacity)
                         } else {
                             ContentUnavailableView("No habit selected", systemImage: "checkmark.circle")
                         }
                     }
                     .frame(width: detailWidth)
+                    .animation(Motion.fade, value: habits.selected?.habit.id)
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(Motion.fade, value: habits.reviewing)
         .onAppear { habits.start(); habits.setVisible(true) }
         .onDisappear { habits.setVisible(false) }
         .modifier(HabitSheets(tasks: tasks))

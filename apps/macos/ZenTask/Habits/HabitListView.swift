@@ -18,7 +18,7 @@ struct HabitListView: View {
                 }
                 if !habits.archived.isEmpty {
                     VStack(alignment: .leading, spacing: Theme.Card.captionGap) {
-                        Button { habits.showArchived.toggle() } label: {
+                        Button { withMotion { habits.showArchived.toggle() } } label: {
                             GroupCaption(glyph: .symbol("archivebox"), title: "Archived") {
                                 Image(systemName: habits.showArchived ? "chevron.down" : "chevron.right").font(.caption).foregroundStyle(Palette.secondaryText)
                             }
@@ -38,7 +38,7 @@ struct HabitListView: View {
     private func caption(_ group: HabitsModel.Group) -> some View {
         // The days' initials once, above the first card with dots.
         let first = habits.groups.first { $0.kind != .chore && $0.kind != .goal && !habits.isFolded($0.key) }?.key
-        return Button { habits.toggleFold(group.key) } label: {
+        return Button { withMotion { habits.toggleFold(group.key) } } label: {
             GroupCaption(glyph: group.kind.glyph, title: group.kind.group) {
                 if habits.isFolded(group.key) {
                     Text("\(group.rows.count)").font(.caption).foregroundStyle(Palette.secondaryText)

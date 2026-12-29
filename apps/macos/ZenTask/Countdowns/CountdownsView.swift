@@ -55,6 +55,7 @@ struct CountdownsView: View {
                     }
                     .padding(.horizontal, Theme.Space.xl)
                     .padding(.bottom, Theme.Space.xl)
+                    .animation(Motion.rows, value: countdowns.typeFilter)
                 }
             }
         }

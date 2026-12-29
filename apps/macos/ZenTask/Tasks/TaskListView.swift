@@ -54,67 +54,70 @@ struct TaskListView: View {
                 .padding(.top, Theme.Space.m)
                 .padding(.bottom, Theme.Space.s)
             }
-            if tasks.viewMode == "kanban" && !isReadOnlyList {
-                KanbanBoard()
-            } else if tasks.viewMode == "timeline" && !isReadOnlyList {
-                TimelineBoard()
-            } else {
-            List(selection: $tasks.selection) {
-                if case .smart(.trash) = tasks.sidebar, !tasks.trashedProjects.isEmpty {
-                    Section("Lists") {
-                        ForEach(tasks.trashedProjects, id: \.id) { p in
-                            HStack {
-                                Label(p.name, systemImage: "list.bullet")
-                                Spacer()
-                                Button("Restore") { tasks.core.listActions.restore(id: p.id) }
-                                Button("Delete…", role: .destructive) { tasks.confirmDeleteList = p }
-                            }
-                            .buttonStyle(.borderless)
-                        }
-                    }
-                }
-                ForEach(tasks.sections, id: \.key) { section in
-                    Section {
-                        if section.isCompleted {
-                            GroupHeaderRow(title: section.title, count: section.rows.count, collapsed: !tasks.showCompleted) { tasks.showCompleted.toggle() }
-                            if tasks.showCompleted { rows(section) }
-                        } else if section.title.isEmpty {
-                            rows(section)
-                        } else {
-                            let folded = tasks.isCollapsed(section, in: scope)
-                            GroupHeaderRow(
-                                title: section.title, count: section.rows.count, collapsed: folded,
-                                trailing: section.key == "date:Overdue" && !isReadOnlyList
-                                    ? ("Move all to today", "calendar.badge.clock", { tasks.moveOverdueToToday() }) : nil
-                            ) { tasks.toggleCollapsed(section, in: scope) }
-                                .dropDestination(for: String.self) { ids, _ in tasks.drop(ids, intoColumn: section.columnId) }
-                                .contextMenu {
-                                    if let columnId = section.columnId {
-                                        Button("Rename section…") { tasks.sheet = .renameSection(columnId, section.title) }
-                                        Button("Delete section") { tasks.core.listActions.deleteColumn(id: columnId) }
-                                    }
+            Group {
+                if tasks.viewMode == "kanban" && !isReadOnlyList {
+                    KanbanBoard()
+                } else if tasks.viewMode == "timeline" && !isReadOnlyList {
+                    TimelineBoard()
+                } else {
+                List(selection: $tasks.selection) {
+                    if case .smart(.trash) = tasks.sidebar, !tasks.trashedProjects.isEmpty {
+                        Section("Lists") {
+                            ForEach(tasks.trashedProjects, id: \.id) { p in
+                                HStack {
+                                    Label(p.name, systemImage: "list.bullet")
+                                    Spacer()
+                                    Button("Restore") { tasks.core.listActions.restore(id: p.id) }
+                                    Button("Delete…", role: .destructive) { tasks.confirmDeleteList = p }
                                 }
-                            if !folded { rows(section) }
+                                .buttonStyle(.borderless)
+                            }
+                        }
+                    }
+                    ForEach(tasks.sections, id: \.key) { section in
+                        Section {
+                            if section.isCompleted {
+                                GroupHeaderRow(title: section.title, count: section.rows.count, collapsed: !tasks.showCompleted) { tasks.showCompleted.toggle() }
+                                if tasks.showCompleted { rows(section) }
+                            } else if section.title.isEmpty {
+                                rows(section)
+                            } else {
+                                let folded = tasks.isCollapsed(section, in: scope)
+                                GroupHeaderRow(
+                                    title: section.title, count: section.rows.count, collapsed: folded,
+                                    trailing: section.key == "date:Overdue" && !isReadOnlyList
+                                        ? ("Move all to today", "calendar.badge.clock", { tasks.moveOverdueToToday() }) : nil
+                                ) { tasks.toggleCollapsed(section, in: scope) }
+                                    .dropDestination(for: String.self) { ids, _ in tasks.drop(ids, intoColumn: section.columnId) }
+                                    .contextMenu {
+                                        if let columnId = section.columnId {
+                                            Button("Rename section…") { tasks.sheet = .renameSection(columnId, section.title) }
+                                            Button("Delete section") { tasks.core.listActions.deleteColumn(id: columnId) }
+                                        }
+                                    }
+                                if !folded { rows(section) }
+                            }
                         }
                     }
                 }
+                .listStyle(.inset)
+                .themedSelection()
+                .themedListBackground(themeColors)
+                .environment(\.defaultMinListRowHeight, Theme.Size.minRow)
+                .remeasuresRows(data: tasks.index.map(ObjectIdentifier.init), hasRows: !tasks.sections.isEmpty)
+                .opacity(tasks.listShown ? 1 : 0) // another list fades in (TasksModel.recompute)
+                .overlay {
+                    if tasks.sections.isEmpty { emptyState }
+                }
+                .onKeyPress(.space) {
+                    guard let task = tasks.selectedTask else { return .ignored }
+                    tasks.toggleComplete(task)
+                    return .handled
+                }
+                .onDeleteCommand { tasks.trashSelected() }
+                }
             }
-            .listStyle(.inset)
-            .themedSelection()
-            .themedListBackground(themeColors)
-            .environment(\.defaultMinListRowHeight, Theme.Size.minRow)
-            .remeasuresRows(data: tasks.index.map(ObjectIdentifier.init), hasRows: !tasks.sections.isEmpty)
-            .opacity(tasks.listShown ? 1 : 0) // another list fades in (TasksModel.recompute)
-            .overlay {
-                if tasks.sections.isEmpty { emptyState }
-            }
-            .onKeyPress(.space) {
-                guard let task = tasks.selectedTask else { return .ignored }
-                tasks.toggleComplete(task)
-                return .handled
-            }
-            .onDeleteCommand { tasks.trashSelected() }
-            }
+            .animation(Motion.fade, value: tasks.viewMode)
         }
         .navigationTitle(tasks.title)
         .toolbar(removing: .title)

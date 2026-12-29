@@ -28,6 +28,7 @@ struct HabitReviewView: View {
                     if !review.badges.isEmpty { badges(review) }
                 }
             }
+            .animation(Motion.fade, value: review?.month)
             .padding(Theme.Habits.edge)
             .frame(maxWidth: Theme.Review.maxWidth)
             .frame(maxWidth: .infinity)

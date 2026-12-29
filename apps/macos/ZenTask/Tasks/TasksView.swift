@@ -14,6 +14,8 @@ struct TasksView: View {
             Group {
                 if tasks.showingSummary { SummaryView() } else if tasks.showingStats { StatsView() } else { TaskListView() }
             }
+                .animation(Motion.fade, value: tasks.showingSummary)
+                .animation(Motion.fade, value: tasks.showingStats)
                 .navigationSplitViewColumnWidth(min: Theme.Size.listMin, ideal: 440)
         } detail: {
             HStack(spacing: 0) {
