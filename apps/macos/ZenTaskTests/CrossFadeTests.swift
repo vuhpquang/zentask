@@ -75,4 +75,12 @@ final class CrossFadeTests: XCTestCase {
         XCTAssertFalse(drawn.contains("one"), "the content that leaves keeps its latest data")
     }
 
+    func testPlanMyDayLetsTheAppQuit() async throws {
+        let tasks = TasksModel(core: ZenTaskCore.companion.open(dbPath: nil))
+        let (window, _) = open(Color.clear.sheet(isPresented: .constant(true)) { PlanDayView().environment(tasks) })
+        defer { window.attachedSheet.map(window.endSheet); window.close() }
+        for _ in 0..<100 where window.attachedSheet == nil { try await _Concurrency.Task.sleep(for: .milliseconds(10)) }
+        let sheet = try XCTUnwrap(window.attachedSheet)
+        XCTAssertFalse(sheet.preventsApplicationTerminationWhenModal)
+    }
 }

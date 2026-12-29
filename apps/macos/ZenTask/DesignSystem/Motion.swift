@@ -80,6 +80,24 @@ extension CrossFade where Value == ID {
     init(_ value: Value, @ViewBuilder content: @escaping (Value) -> Content) { self.init(value, id: value, content: content) }
 }
 
+extension View {
+    /// For a sheet that opens by itself and holds nothing to lose. macOS refuses to quit an app with a sheet open, so without this
+    /// ⌘Q, an update or a restart of the Mac would wait for someone to close it.
+    func quitsWhileOpen() -> some View { background(QuitsWhileOpen()) }
+}
+
+private struct QuitsWhileOpen: NSViewRepresentable {
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.preventsApplicationTerminationWhenModal = false
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) {}
+}
+
 extension EnvironmentValues {
     /// The search overlay is open: single-key shortcuts (calendar D/W/M, 1–5) must not eat typing.
     @Entry var searchOpen: Bool = false

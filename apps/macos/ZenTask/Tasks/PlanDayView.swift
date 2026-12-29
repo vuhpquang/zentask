@@ -69,6 +69,7 @@ struct PlanDayView: View {
         }
         .padding(Theme.Space.xl)
         .frame(width: Theme.PlanDay.width, height: Theme.PlanDay.height)
+        .quitsWhileOpen()
         .onAppear {
             if let index = tasks.index { sections = tasks.core.dayPlan(index: index) }
         }

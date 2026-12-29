@@ -344,6 +344,7 @@ struct RecordCard: View {
         }
         .padding(Theme.Space.xxl)
         .frame(width: Theme.Progress.recordWidth)
+        .quitsWhileOpen()
     }
 }
 

@@ -501,6 +501,8 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   calendar views, habit details), so don't rely on it. For 180 ms both contents are alive: a model that tracks whether its view is on
   screen counts views (`setVisible`, `showToday`), since the new one appears before the old one is gone. `cacheDisplay` only draws the
   end state of a fade: to check one in a test, read `layer.presentation()?.opacity` in an off-screen window (`CrossFadeTests`).
+  A sheet that opens by itself needs `.quitsWhileOpen()`: macOS doesn't quit an app with a sheet open, so "Plan my day" after midnight
+  blocked updates and `release.sh`'s install (2026-12-30).
   Android: `animateItem()` on list rows, the check fills before completing, pages through `PageHost` (next point).
 - Android pages (2026-12-29): every page that replaces another goes through `ui/PageHost.kt`, never a bare `if`/`when` or
   its own Back handler. All numbers (times, easing, distances, the back gesture's look) are in `PageMotion`; "Remove
