@@ -42,7 +42,8 @@ class NoteActivity : ComponentActivity() {
             ZenTaskTheme(mode, lightId, darkId) {
                 CompositionLocalProvider(LocalRoom provides windowRoom()) {
                     AddTaskCard(zen, AddStart(), close = { finish() }, look = AddLook.Page, private = locked, added = { task ->
-                        Toast.makeText(this, "Added “${task.title}”", Toast.LENGTH_SHORT).show()
+                        // The title without a list's name in it would tell that the list exists.
+                        Toast.makeText(this, if (locked) "Task added" else "Added “${task.title}”", Toast.LENGTH_SHORT).show()
                     }, open = { id ->
                         if (!locked) startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_TASK, id)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))

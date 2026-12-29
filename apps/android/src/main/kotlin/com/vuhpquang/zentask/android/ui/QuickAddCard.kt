@@ -267,8 +267,10 @@ fun AddTaskCard(
     }
     fun send(openIt: Boolean, another: Boolean = false) {
         if (sent) return
-        // Over the lock screen a list's name stays plain text while writing, and still counts here.
-        val words = if (private) app.core.parseQuickAdd(text, known?.projects.orEmpty().filter { !it.closed && !it.deleted && it.trashedAt == null }, emptySet()) else parsed
+        // Over the lock screen a list's name stays plain text while writing, and still counts here. Nothing on screen may tell
+        // whether there was such a list: a line that is only its name is added as it stands, and [NoteActivity] doesn't repeat the title.
+        val words = if (!private) parsed
+            else app.core.parseQuickAdd(text, known?.projects.orEmpty().filter { !it.closed && !it.deleted && it.trashedAt == null }, emptySet()).takeIf { it.title.isNotBlank() } ?: parsed
         val task = app.core.addTask(words, dayMillis, minute, minutes, listId, priority, tags, "") ?: return
         sent = true
         draft.clear()
