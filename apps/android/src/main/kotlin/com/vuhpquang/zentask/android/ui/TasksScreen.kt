@@ -28,6 +28,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.text.handwriting.handwritingHandler
+import androidx.compose.material.icons.outlined.Draw
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
@@ -846,13 +849,21 @@ fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
                     }
                     if (addingSub) AddLine("New subtask", newSub, { newSub = it }) { runCatching { app.core.actions.addSubtask(task.id, newSub.trim()) }; newSub = "" }
                 }
-                Caption("Notes", modifier = Modifier.padding(top = 8.dp))
                 var editingNotes by remember(taskId) { mutableStateOf(false) }
+                /** The notes before several letters came at once: written with the pen, or pasted. Only offered where a pen is at home. */
+                var notesBefore by remember(taskId) { mutableStateOf<String?>(null) }
+                var penInNotes by remember(taskId) { mutableStateOf(false) }
+                val penNotes = beside && penWrites()
+                Caption("Notes", modifier = Modifier.padding(top = 8.dp), trailing = if (!beside) ({}) else ({
+                    notesBefore?.let { was -> Hint("Undo") { IconButton(onClick = { notes = was; notesBefore = null }) { Icon(Icons.AutoMirrored.Filled.Undo, "Undo", tint = Zen.secondary) } } }
+                    if (penNotes && notesBefore == null) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Draw, "You can write here with the pen", Modifier.size(20.dp), tint = Zen.secondary) }
+                }))
                 if (!editingNotes && com.vuhpquang.zentask.tasks.MarkdownLite.hasMarkdown(notes)) {
                     // Markdown shown formatted; tap to edit, tap a to-do box to tick it.
                     Column(
                         Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(8.dp))
                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                            .then(if (beside) Modifier.penWritesTo { penInNotes = true; editingNotes = true } else Modifier)
                             .clickable { editingNotes = true }.padding(12.dp),
                     ) {
                         MarkdownNotes(notes) { i -> notes = com.vuhpquang.zentask.tasks.MarkdownLite.toggleTodo(notes, i); commit() }
@@ -861,12 +872,14 @@ fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
                     val focusNotes = remember { FocusRequester() }
                     var notesHadFocus by remember { mutableStateOf(false) }
                     OutlinedTextField(
-                        value = notes, onValueChange = { notes = it }, placeholder = { Text("Notes (Markdown works)") },
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).focusRequester(focusNotes)
+                        value = notes,
+                        onValueChange = { v -> if (v.length > notes.length + 1) notesBefore = notes else if (v.length < notes.length) notesBefore = null; notes = v },
+                        placeholder = { Text("Notes (Markdown works)") },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).focusRequester(focusNotes).then(if (penInNotes) Modifier.handwritingHandler() else Modifier)
                             .onFocusChanged { f ->
                                 // Edit mode from the first focus until focus really leaves (the first callback is "unfocused"),
                                 // so typing Markdown never swaps the field out.
-                                if (f.isFocused) { editingNotes = true; notesHadFocus = true } else if (notesHadFocus) { editingNotes = false; notesHadFocus = false }
+                                if (f.isFocused) { editingNotes = true; notesHadFocus = true } else if (notesHadFocus) { editingNotes = false; notesHadFocus = false; penInNotes = false }
                             },
                         minLines = if (beside) 5 else 3,
                         // Room to write in with a pen.

@@ -46,6 +46,22 @@
             android:taskAffinity="com.vuhpquang.zentask.quickadd"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize|stateVisible" />
+        <!-- The system's notes app (role NOTES): one page to write a task on, also over the lock screen. -->
+        <activity
+            android:name=".NoteActivity"
+            android:exported="true"
+            android:label="@string/note_title"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|density|keyboard|keyboardHidden|navigation|touchscreen"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:taskAffinity="com.vuhpquang.zentask.note"
+            android:turnScreenOn="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.CREATE_NOTE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <receiver android:name=".TodayWidgetReceiver" android:exported="true" android:label="@string/widget_today">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

@@ -34,6 +34,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
@@ -297,7 +298,7 @@ private fun SettingsPage(app: ZenApp, page: String?, open: (String) -> Unit, bac
     } ?: when (page) {
         "timeline" -> "Timeline"
         "account" -> "Account & sync"; "reminders" -> "Reminders"; "calendar" -> "Calendar"; "habits" -> "Habits"
-        "tabs" -> "Bottom tabs"; "look" -> "Look"; "about" -> "About & updates"; else -> "Settings"
+        "tabs" -> if (LocalRoom.current.rail) "Tabs" else "Bottom tabs"; "look" -> "Look"; "about" -> "About & updates"; else -> "Settings"
     }
     Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
         TopAppBar(
@@ -346,10 +347,11 @@ private fun SettingsPage(app: ZenApp, page: String?, open: (String) -> Unit, bac
                         val showOnToday = remember(here) { prefs.getBoolean(SHOW_HABITS_KEY, true) }
                         SettingsRow(Icons.Filled.Check, Zen.done, "Habits", if (showOnToday) "On Today" else "Not on Today") { open("habits") }
                         SettingsRow(Icons.Filled.Place, Zen.low, "Places", "For location reminders") { app.showPlaces.value = true }
+                        NotesRole.now()?.let { role -> SettingsRow(Icons.Outlined.Draw, ZenColors.violet, "Write over the lock screen", if (role.held) "On" else "Off", role.change) }
                     }
                     Caption("Layout and look", modifier = Modifier.padding(top = 10.dp))
                     CardBox {
-                        SettingsRow(Icons.Filled.ViewAgenda, Zen.low, "Bottom tabs",
+                        SettingsRow(Icons.Filled.ViewAgenda, Zen.low, if (LocalRoom.current.rail) "Tabs" else "Bottom tabs",
                             com.vuhpquang.zentask.android.Area.entries.filter { it.name !in hidden || it == com.vuhpquang.zentask.android.Area.Today }.joinToString(" · ") { it.title }) { open("tabs") }
                         SettingsRow(Icons.Filled.Palette, ZenColors.violet, "Look", when (mode) {
                             "light" -> "Light · ${ThemePalettes.light(lightId).name}"

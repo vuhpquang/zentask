@@ -4,6 +4,13 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import android.view.MotionEvent
+import android.view.Menu
+import android.view.KeyboardShortcutInfo
+import android.view.KeyboardShortcutGroup
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
@@ -93,6 +100,8 @@ import com.vuhpquang.zentask.android.ui.ZenTaskTheme
 import com.vuhpquang.zentask.android.ui.rememberPageStack
 
 class MainActivity : ComponentActivity() {
+    private val keys = DeskKeys()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -106,7 +115,7 @@ class MainActivity : ComponentActivity() {
             val mode by zen.themeMode.collectAsState()
             val lightId by zen.themeLight.collectAsState()
             val darkId by zen.themeDark.collectAsState()
-            ZenTaskTheme(mode, lightId, darkId) { ZenTaskRoot(zen) }
+            ZenTaskTheme(mode, lightId, darkId) { ZenTaskRoot(zen, keys) }
         }
     }
 
@@ -122,6 +131,29 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handle(intent)
+    }
+
+    /** Shortcuts work wherever the focus is; a dialog or menu has a window, and an Esc, of its own. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val shortcut = DeskKeys.of(event.keyCode, event.isCtrlPressed, event.isAltPressed || event.isShiftPressed || event.isMetaPressed)
+        if (shortcut != null && keys.run != null) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) keys.run?.invoke(shortcut)
+            return true
+        }
+        return super.dispatchKeyEvent(event) || escCloses(event)
+    }
+
+    /** Shown by the system's list of shortcuts (Meta + /). */
+    override fun onProvideKeyboardShortcuts(data: MutableList<KeyboardShortcutGroup>, menu: Menu?, deviceId: Int) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        data += KeyboardShortcutGroup(getString(R.string.app_name), listOf(
+            KeyboardShortcutInfo("Add", KeyEvent.KEYCODE_N, KeyEvent.META_CTRL_ON), KeyboardShortcutInfo("Search", KeyEvent.KEYCODE_K, KeyEvent.META_CTRL_ON),
+        ) + Area.entries.mapIndexed { i, a -> KeyboardShortcutInfo(a.title, KeyEvent.KEYCODE_1 + i, KeyEvent.META_CTRL_ON) })
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val plain = SamsungPen.plain(event) ?: return super.dispatchTouchEvent(event)
+        return super.dispatchTouchEvent(plain).also { plain.recycle() }
     }
 
     /** A tapped reminder opens its task. */
@@ -177,7 +209,7 @@ enum class Tool(val title: String, val icon: ImageVector) {
 internal const val HABIT_PAGE = "habit:"
 
 @Composable
-private fun ZenTaskRoot(zen: ZenApp) {
+private fun ZenTaskRoot(zen: ZenApp, keys: DeskKeys) {
     val room = windowRoom()
     val adds = remember { AddActions() }
     val desk = rememberCoroutineScope().let { scope -> remember { TaskDesk(zen, scope) } }
@@ -259,6 +291,17 @@ private fun ZenTaskRoot(zen: ZenApp) {
         if (pages.trail.depth > 1 && !beside()) pages.home()
         adds.now?.run?.invoke() ?: run { adding = true }
     }
+    // Set after every composition, so a shortcut acts on what is on screen now.
+    SideEffect {
+        keys.run = { k ->
+            when (k) {
+                DeskKeys.Shortcut.Add -> addNow()
+                DeskKeys.Shortcut.Search -> if (pages.top.key != "search") pages.open("search")
+                is DeskKeys.Shortcut.Tab -> Area.entries.getOrNull(k.index)?.takeIf { it in shown }?.let { if (room.rail) go(it) else { pages.home(); area = it } }
+            }
+        }
+    }
+    DisposableEffect(Unit) { onDispose { keys.run = null } }
 
     CompositionLocalProvider(LocalRoom provides room, LocalAddActions provides adds, LocalDesk provides desk.takeIf { room.rail }, LocalOpenTask provides pages.top.key.takeIf { room.rail && it.startsWith("task:") }?.removePrefix("task:")) {
         val full = pages.trail.pages.lastOrNull { it.fate == PageTrail.Fate.Here && (it.key == TABS || place(it.key, TABS) == PagePlace.Full) }?.key ?: TABS

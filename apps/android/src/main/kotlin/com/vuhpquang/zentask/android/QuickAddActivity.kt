@@ -3,6 +3,7 @@ package com.vuhpquang.zentask.android
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -40,6 +41,8 @@ class QuickAddActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = super.dispatchKeyEvent(event) || escCloses(event)
 
     /** Leaving (Home, another app) closes the card; the draft is already saved. */
     override fun onStop() {

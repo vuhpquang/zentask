@@ -33,6 +33,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.handwriting.handwritingHandler
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
@@ -127,9 +129,12 @@ data class AddStart(val day: LocalDate? = null, val minute: Int? = null, val lis
     }
 }
 
-/** What the card remembers between openings (owner's rule: typed input is never lost). Prefs `zentask.quickadd`. */
-private class Draft(c: Context) {
-    private val prefs = c.getSharedPreferences("zentask.quickadd", Context.MODE_PRIVATE)
+/**
+ * What the card remembers between openings (owner's rule: typed input is never lost). Prefs `zentask.quickadd`; what is written
+ * over the lock screen has prefs of its own, so a draft from the app never shows there.
+ */
+private class Draft(c: Context, locked: Boolean) {
+    private val prefs = c.getSharedPreferences(if (locked) "zentask.quicknote" else "zentask.quickadd", Context.MODE_PRIVATE)
     var text: String = prefs.getString("text", "").orEmpty().replace('\n', ' ')
     var projectId: String? = prefs.getString("projectId", null)
     var priority: Int = prefs.getInt("priority", 0)
@@ -196,10 +201,12 @@ fun AddTaskCard(
     val context = LocalContext.current
     val row = look == AddLook.Row
     val draft = remember {
-        Draft(context).also { d ->
-            // Text left in the old in-app sheet moves here once.
+        Draft(context, private).also { d ->
+            if (private) return@also
+            // Text left in the old in-app sheet, or over the lock screen, moves here once.
             if (d.text.isBlank() && app.view.quickAddDraft.isNotBlank()) d.text = app.view.quickAddDraft
             app.view.quickAddDraft = ""
+            if (d.text.isBlank()) Draft(context, true).let { note -> if (note.text.isNotBlank()) { d.text = note.text; d.date = note.date; d.minute = note.minute; d.length = note.length; d.priority = note.priority; d.save(); note.clear() } }
         }
     }
     // The restored draft keeps the cursor at its end.
@@ -216,7 +223,9 @@ fun AddTaskCard(
     /** The open list: when, length, list, priority, more, templates. */
     var menu by remember { mutableStateOf<String?>(null) }
     var pickingDate by remember { mutableStateOf(false) }
-    val index by app.index.collectAsState()
+    val known by app.index.collectAsState()
+    // Nothing that is already in ZenTask shows over the lock screen: no lists, no tags.
+    val index = known.takeIf { !private }
     val projects = remember(index) { index?.projects.orEmpty().filter { !it.closed && !it.deleted && it.trashedAt == null } }
     val parsed = remember(text, projects) { app.core.parseQuickAdd(text, projects, emptySet()) }
     val dayMillis = date?.atStartOfDay(zone)?.toInstant()?.toEpochMilli()
@@ -226,7 +235,9 @@ fun AddTaskCard(
     val minutes = length ?: remember { app.core.timelinePrefs().dropMinutes }
     val focus = remember { FocusRequester() }
     // The row waits to be used, or asked for ([ask] counts the times "+" was).
-    LaunchedEffect(ask) { if (!row || ask > 0) focus.requestFocus() }
+    // A page a pen can write on doesn't cover itself with the keyboard.
+    val pen = look == AddLook.Page && penWrites()
+    LaunchedEffect(ask) { if (if (row) ask > 0 else !pen) focus.requestFocus() }
     var focused by remember { mutableStateOf(false) }
     val keys = androidx.compose.ui.platform.LocalFocusManager.current
     /** The text before several letters came at once: written with a pen, or pasted. */
@@ -239,7 +250,9 @@ fun AddTaskCard(
         draft.save()
     }
     // Saved as it changes, so leaving with Home or a notification keeps it too.
-    LaunchedEffect(text, listId, priority, tags, date, minute, length) { keep() }
+    // The row is there without being used: showing a list must not write that list's day into a draft from elsewhere.
+    var opened by remember { mutableStateOf(false) }
+    LaunchedEffect(text, listId, priority, tags, date, minute, length) { if (opened || !row) keep() else opened = true }
     fun dismiss() { keep(); close() }
     /** The row stays for the next task, as it was when it was opened. */
     fun fresh() {
@@ -248,16 +261,18 @@ fun AddTaskCard(
     }
     // Something else may have finished the draft meanwhile (the card over the home screen).
     if (row) androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
-        val kept = Draft(context)
+        val kept = Draft(context, private)
         if (kept.text.isBlank() && field.text.isNotBlank()) fresh() else if (kept.text != field.text) field = TextFieldValue(kept.text, TextRange(kept.text.length))
         onPauseOrDispose { }
     }
-    fun send(openIt: Boolean) {
+    fun send(openIt: Boolean, another: Boolean = false) {
         if (sent) return
-        val task = app.core.addTask(parsed, dayMillis, minute, minutes, listId, priority, tags, "") ?: return
+        // Over the lock screen a list's name stays plain text while writing, and still counts here.
+        val words = if (private) app.core.parseQuickAdd(text, known?.projects.orEmpty().filter { !it.closed && !it.deleted && it.trashedAt == null }, emptySet()) else parsed
+        val task = app.core.addTask(words, dayMillis, minute, minutes, listId, priority, tags, "") ?: return
         sent = true
         draft.clear()
-        if (row) fresh() else close()
+        if (row || another) fresh() else close()
         if (openIt) open(task.id) else added(task)
     }
     fun setText(t: String) { field = TextFieldValue(t, TextRange(t.length)) }
@@ -271,7 +286,7 @@ fun AddTaskCard(
     }
 
     val token = QuickAddSuggest.token(text.take(field.selection.start))
-    val choices = if (menu == null && token != null) QuickAddSuggest.choices(token, projects, index?.tags.orEmpty()) else emptyList()
+    val choices = if (menu == null && token != null) QuickAddSuggest.choices(token, projects, index?.tags.orEmpty()).filter { !private || it.kind == QuickAdd.Kind.PRIORITY } else emptyList()
     fun choose(c: QuickAddSuggest.Choice) {
         val t = token ?: return
         val rest = QuickAddSuggest.remove(text, t)
@@ -334,7 +349,7 @@ fun AddTaskCard(
     }
     val options: @Composable (room: Modifier) -> Unit = { room ->
         // Suggestions for the word being typed, or a tile's options: always the same place, above the card.
-        if (menu != null || choices.isNotEmpty()) Panel(room) {
+        if (menu != null || choices.isNotEmpty() && (!row || focused)) Panel(room) {
             when (menu) {
                 null -> choices.forEachIndexed { i, c ->
                     OptionRow(if (c.isNew) "Create #${c.label}" else if (c.kind == QuickAdd.Kind.TAG) "#${c.label}" else c.label, on = i == 0, icon = {
@@ -422,7 +437,7 @@ fun AddTaskCard(
     BackHandler(enabled = !row || focused || menu != null) { if (menu != null) menu = null else if (row) keys.clearFocus() else dismiss() }
     when (look) {
         AddLook.Row -> AddRow(focused || text.isNotBlank() || menu != null, focused, { focus.requestFocus() }, input, tagRow, options, { undo(); more(); sendButton(44.dp) }, tiles)
-        AddLook.Page -> AddPage(::dismiss, input, tagRow, options, { undo(); if (!private) more() }, { sendButton(52.dp) }, tiles)
+        AddLook.Page -> AddPage(::dismiss, input, tagRow, options, { undo(); KeyboardButton(focus); if (!private) more() }, parsed.title.isNotBlank(), { send(openIt = false, another = true) }, { send(openIt = false) }, tiles)
         AddLook.Card -> Box(
             Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (menu != null) menu = null else dismiss() },
@@ -492,27 +507,47 @@ private fun AddRow(
     }
 }
 
+/** Text on the lines of the page: its line height ([PAGE_TEXT] × 1.37) is the lines' own at the usual font size. */
+private val PAGE_TEXT = 40.sp
+
+/** The keyboard, for a page that starts without it. */
+@Composable
+private fun KeyboardButton(focus: FocusRequester) {
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    Hint("Keyboard") { IconButton(onClick = { focus.requestFocus(); keyboard?.show() }) { Icon(Icons.Outlined.Keyboard, "Keyboard", tint = Zen.secondary) } }
+}
+
 /** A page to write one task on: the whole of it takes the pen; what was read and its tiles are below. */
 @Composable
 private fun AddPage(
     close: () -> Unit, input: @Composable (Modifier, androidx.compose.ui.unit.TextUnit, Int, String) -> Unit, tags: @Composable () -> Unit,
-    options: @Composable (Modifier) -> Unit, buttons: @Composable () -> Unit, save: @Composable () -> Unit, tiles: @Composable (Boolean) -> Unit,
+    options: @Composable (Modifier) -> Unit, buttons: @Composable () -> Unit, ready: Boolean, another: () -> Unit, save: () -> Unit, tiles: @Composable (Boolean) -> Unit,
 ) {
     val line = Zen.border
+    val tall = LocalRoom.current.height >= 480.dp
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer).statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = close) { Icon(Icons.Filled.Close, "Close") }
             Text("Add a task", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             buttons()
-            save()
         }
         val gap = 56.dp
         Box(Modifier.weight(1f).fillMaxWidth().drawBehind {
             var y = gap.toPx()
             while (y < size.height) { drawLine(line, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), 1.dp.toPx()); y += gap.toPx() }
-        }) { input(Modifier.fillMaxSize().padding(top = 8.dp), 30.sp, 12, "") }
-        options(Modifier.weight(1f, fill = false))
-        tags()
+        }) { input(Modifier.fillMaxSize().padding(top = 8.dp), PAGE_TEXT, 12, "") }
+        options(if (tall) Modifier else Modifier.weight(1f, fill = false))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { tags() }
+            Hint("Save and write another") {
+                androidx.compose.material3.FilledTonalIconButton(onClick = another, enabled = ready, modifier = Modifier.size(52.dp), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Filled.Add, "Save and write another") }
+            }
+            androidx.compose.material3.Button(onClick = save, enabled = ready, modifier = Modifier.height(52.dp), shape = RoundedCornerShape(14.dp)) {
+                Icon(Icons.Filled.Check, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Save", style = MaterialTheme.typography.titleMedium)
+            }
+        }
         androidx.compose.foundation.layout.BoxWithConstraints { val wide = maxWidth >= 520.dp; Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { tiles(wide) } }
     }
 }
