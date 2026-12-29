@@ -63,7 +63,7 @@ internal fun Rail(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = room).padding(top = 12.dp, bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(
-                    Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary).clickable(enabled = add != null, role = Role.Button, onClick = addNow),
+                    Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary).clickable(role = Role.Button, onClick = addNow),
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Filled.Add, add?.label ?: "Add", tint = Zen.onAccent, modifier = Modifier.size(26.dp)) }
                 Spacer(Modifier.height(4.dp))

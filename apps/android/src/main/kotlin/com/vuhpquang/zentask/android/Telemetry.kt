@@ -190,7 +190,7 @@ internal fun areaFeature(area: String): String = area.lowercase()
 internal fun pageFeature(page: String): String? = when {
     page.startsWith("task:") -> "task_detail"
     page.startsWith("tool:") -> page.removePrefix("tool:").lowercase().takeIf { it in setOf("countdown", "focus", "matrix") }
-    page in setOf("settings", "search", "stats", "progress", "places") -> page
+    page in setOf("settings", "search", "stats", "progress", "places", "summary") -> page
     else -> null
 }
 

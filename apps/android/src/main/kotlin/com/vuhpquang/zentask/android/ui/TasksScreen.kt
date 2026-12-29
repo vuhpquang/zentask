@@ -211,7 +211,7 @@ fun liveLists(index: TaskIndex?): List<Project> =
 @Composable
 fun TasksScreen(
     app: ZenApp, openTask: (String) -> Unit, openSettings: () -> Unit, openSearch: () -> Unit, openStats: () -> Unit = {},
-    openTool: (com.vuhpquang.zentask.android.Tool) -> Unit = {},
+    openTool: (com.vuhpquang.zentask.android.Tool) -> Unit = {}, openPage: (String) -> Unit = {}, closeBeside: () -> Unit = {},
 ) {
     val index by app.index.collectAsState()
     // "home" = the Lists tab itself (tools, smart lists, lists); any other key is the list over it.
@@ -231,7 +231,12 @@ fun TasksScreen(
     LaunchedEffect(index) {
         index?.let { if (pickKey != LISTS_HOME && !ViewState.stillThere(pickKey, it)) pages.home() }
     }
-    PageHost(pages) {
+    if (LocalRoom.current.rail) ListsWide(app, index, pickKey, {
+        // What was open beside the list belongs to the list left.
+        if (it.key != pickKey) closeBeside()
+        if (pages.covered) pages.swap(it.key, moving = false) else pages.open(it.key, moving = false)
+    }, openTask, openPage)
+    else PageHost(pages) {
         if (key == LISTS_HOME) ListsHome(app, index, onPick = { open(it.key) }, openSettings = openSettings, openStats = openStats, openSearch = openSearch, openTool = openTool)
         else ListPage(app, index, ListPick.parse(key), openTask, openSearch, ::back)
     }
@@ -283,32 +288,38 @@ private fun ListPage(app: ZenApp, index: TaskIndex?, pick: ListPick, openTask: (
     index?.let { idx -> if (planning) PlanDayDialog(app, idx) { planning = false } }
 }
 
-private val LIST_COLORS = listOf("#5B5FE9", "#8B5CF6", "#EC4899", "#EF4444", "#F59E0B", "#10B981", "#06B6D4", "#64748B")
+internal val LIST_COLORS = listOf("#5B5FE9", "#8B5CF6", "#EC4899", "#EF4444", "#F59E0B", "#10B981", "#06B6D4", "#64748B")
 
 /** "…" for a list: rename and recolour, or move it to Trash (its tasks go with it and come back with it). */
 @Composable
-private fun ListMenu(app: ZenApp, project: Project, left: () -> Unit) {
+internal fun ListMenu(app: ZenApp, project: Project, left: () -> Unit) {
     var open by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf(false) }
-    var trashing by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, "List options") }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("Edit list") }, onClick = { open = false; editing = true })
-            val kanban = project.viewMode == "kanban"
-            DropdownMenuItem(text = { Text(if (kanban) "View as list" else "View as kanban") }, onClick = {
-                open = false
-                app.core.listActions.setViewMode(project.id, if (kanban) "list" else "kanban")
-            })
-            val context = androidx.compose.ui.platform.LocalContext.current
-            DropdownMenuItem(text = { Text("Add to home screen") }, onClick = {
-                open = false
-                if (!com.vuhpquang.zentask.android.Shortcuts.pinList(context, project)) {
-                    android.widget.Toast.makeText(context, "This home screen can't add shortcuts", android.widget.Toast.LENGTH_SHORT).show()
-                }
-            })
-            DropdownMenuItem(text = { Text("Move to Trash") }, onClick = { open = false; trashing = true })
-        }
+        ListMenuItems(app, project, open, { open = false }, left)
+    }
+}
+
+/** What "…" on a list and a right click on it in the sidebar show. */
+@Composable
+internal fun ListMenuItems(app: ZenApp, project: Project, open: Boolean, close: () -> Unit, left: () -> Unit) {
+    var editing by remember { mutableStateOf(false) }
+    var trashing by remember { mutableStateOf(false) }
+    DropdownMenu(expanded = open, onDismissRequest = close) {
+        DropdownMenuItem(text = { Text("Edit list") }, onClick = { close(); editing = true })
+        val kanban = project.viewMode == "kanban"
+        DropdownMenuItem(text = { Text(if (kanban) "View as list" else "View as kanban") }, onClick = {
+            close()
+            app.core.listActions.setViewMode(project.id, if (kanban) "list" else "kanban")
+        })
+        val context = androidx.compose.ui.platform.LocalContext.current
+        DropdownMenuItem(text = { Text("Add to home screen") }, onClick = {
+            close()
+            if (!com.vuhpquang.zentask.android.Shortcuts.pinList(context, project)) {
+                android.widget.Toast.makeText(context, "This home screen can't add shortcuts", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        })
+        DropdownMenuItem(text = { Text("Move to Trash") }, onClick = { close(); trashing = true })
     }
     if (editing) {
         ListDialog("Edit list", project.name, project.color ?: LIST_COLORS.first(), confirm = "Save", close = { editing = false }) { name, color ->
@@ -328,7 +339,7 @@ private fun ListMenu(app: ZenApp, project: Project, left: () -> Unit) {
 }
 
 @Composable
-private fun ListDialog(heading: String, initialName: String, initialColor: String, confirm: String, close: () -> Unit, save: (String, String) -> Unit) {
+internal fun ListDialog(heading: String, initialName: String, initialColor: String, confirm: String, close: () -> Unit, save: (String, String) -> Unit) {
     var name by remember { mutableStateOf(initialName) }
     var color by remember { mutableStateOf(initialColor) }
     AlertDialog(
@@ -354,7 +365,7 @@ private fun ListDialog(heading: String, initialName: String, initialColor: Strin
     )
 }
 
-private fun title(index: TaskIndex?, pick: ListPick): String = when (pick) {
+internal fun title(index: TaskIndex?, pick: ListPick): String = when (pick) {
     is ListPick.Smart -> smartTitle(pick.list)
     is ListPick.InProject -> listName(index, pick.id)
     is ListPick.WithTag -> "#" + pick.name

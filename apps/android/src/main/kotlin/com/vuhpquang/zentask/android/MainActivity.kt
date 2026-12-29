@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -51,6 +52,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.ui.unit.dp
 import com.vuhpquang.zentask.android.ui.AddActions
+import com.vuhpquang.zentask.android.ui.AddStart
+import com.vuhpquang.zentask.android.ui.AddTaskDialog
 import com.vuhpquang.zentask.android.ui.CalendarScreen
 import com.vuhpquang.zentask.android.ui.LocalAddActions
 import com.vuhpquang.zentask.android.ui.DayBar
@@ -81,6 +84,7 @@ import com.vuhpquang.zentask.android.ui.RewardsScreen
 import com.vuhpquang.zentask.android.ui.SearchScreen
 import com.vuhpquang.zentask.android.ui.SettingsScreen
 import com.vuhpquang.zentask.android.ui.StatsScreen
+import com.vuhpquang.zentask.android.ui.SummaryScreen
 import com.vuhpquang.zentask.android.ui.TaskDetailScreen
 import com.vuhpquang.zentask.android.ui.TasksScreen
 import com.vuhpquang.zentask.android.ui.TodayScreen
@@ -247,10 +251,12 @@ private fun ZenTaskRoot(zen: ZenApp) {
             pages.home()
         }
     }
+    var adding by remember { mutableStateOf(false) }
+    if (adding) AddTaskDialog(zen, AddStart(), desk.snackbar, rememberCoroutineScope(), { pages.open("task:$it") }) { adding = false }
     fun addNow() {
         // From a page over the tabs (Settings, Search…) back to the tab first, so the new thing shows.
         if (pages.trail.depth > 1 && !beside()) pages.home()
-        adds.now?.run?.invoke()
+        adds.now?.run?.invoke() ?: run { adding = true }
     }
 
     CompositionLocalProvider(LocalRoom provides room, LocalAddActions provides adds, LocalDesk provides desk.takeIf { room.rail }, LocalOpenTask provides pages.top.key.takeIf { room.rail && it.startsWith("task:") }?.removePrefix("task:")) {
@@ -266,6 +272,7 @@ private fun ZenTaskRoot(zen: ZenApp) {
                 key == TIMELINE_SETTINGS -> SettingsScreen(zen, "timeline", ::back)
                 key == "places" -> Reading { PlacesScreen(zen, ::back) }
                 key == "stats" -> Reading { StatsScreen(zen, ::back) }
+                key == "summary" -> Reading { SummaryScreen(zen, { open("task:$it") }, ::back) }
                 key == "search" -> Reading { SearchScreen(zen, open = { open("task:$it") }, openSettings = { open("settings") }, close = ::back) }
                 key.startsWith("task:") -> TaskDetailScreen(zen, key.removePrefix("task:"), ::back)
                 key == "tool:Countdown" -> CountdownScreen(zen, ::back)
@@ -279,7 +286,7 @@ private fun ZenTaskRoot(zen: ZenApp) {
         // Over every column: where a dragged task can go, the task itself, and what was just done to one.
         if (room.rail) {
             if (area == Area.Lists && full == TABS) DayBar(zen, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = Room.RAIL_WIDTH + 12.dp, end = 12.dp, bottom = 12.dp).widthIn(max = 860.dp))
-            SnackbarHost(desk.snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = Room.RAIL_WIDTH).widthIn(max = 560.dp))
+            SnackbarHost(desk.snackbar, Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(start = Room.RAIL_WIDTH).widthIn(max = 560.dp))
             HeldTask(zen, desk)
         }
         }
@@ -317,7 +324,7 @@ private fun Tabs(
                     }
                     Area.Rewards -> kept.SaveableStateProvider("rewards") { RewardsScreen(zen, openPage = { open(HABIT_PAGE + it) }) }
                     Area.Lists -> TasksScreen(zen, openTask = { open("task:$it") }, openSettings = { open("settings") }, openSearch = { open("search") },
-                        openStats = { open("stats") }, openTool = { open("tool:${it.name}") })
+                        openStats = { open("stats") }, openTool = { open("tool:${it.name}") }, openPage = open, closeBeside = closeBeside)
                 }
             }
         }

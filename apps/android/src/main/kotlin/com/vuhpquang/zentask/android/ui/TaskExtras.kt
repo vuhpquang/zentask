@@ -73,7 +73,7 @@ import kotlinx.coroutines.launch
  * The row never stays dismissed itself: the list updates from the data.
  */
 @Composable
-fun SwipeTaskRow(app: ZenApp, task: Task, enabled: Boolean, trashed: (Task) -> Unit, content: @Composable () -> Unit) {
+fun SwipeTaskRow(app: ZenApp, task: Task, enabled: Boolean, trashed: (Task) -> Unit, face: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.surface, content: @Composable () -> Unit) {
     if (!enabled) {
         content()
         return
@@ -104,7 +104,7 @@ fun SwipeTaskRow(app: ZenApp, task: Task, enabled: Boolean, trashed: (Task) -> U
             }
         },
     ) {
-        Box(Modifier.background(MaterialTheme.colorScheme.surface)) { content() }
+        Box(Modifier.background(face)) { content() }
     }
 }
 

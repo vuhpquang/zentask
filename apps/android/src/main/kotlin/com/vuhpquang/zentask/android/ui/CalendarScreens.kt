@@ -580,7 +580,7 @@ private fun WideBlock(
 ) {
     val height = (hourHeight * (span.minutes.coerceAtLeast(20) / 60f)) - 2.dp
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    TaskSpot(app, task.takeIf { e.kind == "task" }, modifier.width(width).height(height), drag = movable,
+    TaskSpot(app, task.takeIf { e.kind == "task" }, modifier.width(width).height(height), drag = movable, wash = false,
         hold = { if (movable) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); hold() } }, open = open) { hovered, _ ->
         BlockFace(e, height, width, options, if (span.minutes >= 20 || pulling) "${Durations.clock(span.start)} – ${Durations.clock(span.end)}" else Durations.clock(span.start))
         if (hovered && movable && desk.held == null) {

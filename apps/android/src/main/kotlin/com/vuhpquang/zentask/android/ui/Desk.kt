@@ -9,6 +9,8 @@ import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.HoverInteraction
+import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -56,10 +58,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -191,6 +195,23 @@ fun Modifier.dropPlace(over: (Offset?) -> Unit, drop: (Task, Offset) -> Unit): M
     return onGloballyPositioned { place.at = it }
 }
 
+/** A mouse's right button, or the button on the pen (Android calls that one the pen's primary button). */
+private fun PointerEvent.asksMenu(down: PointerInputChange) = buttons.isSecondaryPressed || (down.type == PointerType.Stylus && buttons.isPrimaryPressed)
+
+/** A right click, or a tap with the pen's button. */
+@Composable
+fun Modifier.secondaryClick(act: (() -> Unit)?): Modifier {
+    val run by rememberUpdatedState(act)
+    return if (act == null) this else pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            if (!currentEvent.asksMenu(down)) return@awaitEachGesture
+            while (true) { val e = awaitPointerEvent(); e.changes.forEach { it.consume() }; if (e.changes.none { it.pressed }) break }
+            run?.invoke()
+        }
+    }
+}
+
 /** What a pointer does to a task besides a tap. */
 private class RowGestures(val desk: TaskDesk, val task: () -> Task?, val hold: () -> (() -> Unit)?, val menu: (Offset) -> Unit, val tick: () -> Unit)
 
@@ -201,7 +222,7 @@ private class RowGestures(val desk: TaskDesk, val task: () -> Task?, val hold: (
 private suspend fun PointerInputScope.taskGestures(g: RowGestures, coords: () -> LayoutCoordinates?) {
     awaitEachGesture {
         val down = awaitFirstDown()
-        if (currentEvent.buttons.isSecondaryPressed) {
+        if (currentEvent.asksMenu(down)) {
             down.consume()
             // On the way up, so the menu isn't closed by the same click.
             while (true) { val e = awaitPointerEvent(); e.changes.forEach { it.consume() }; if (e.changes.none { it.pressed }) break }
@@ -235,13 +256,19 @@ private suspend fun PointerInputScope.taskGestures(g: RowGestures, coords: () ->
     }
 }
 
+/** Taps without the grey a ripple lays under a hovering pointer: [TaskSpot] shows that itself. */
+private class NoHover(private val taps: MutableInteractionSource = MutableInteractionSource()) : MutableInteractionSource by taps {
+    override suspend fun emit(interaction: Interaction) { if (interaction !is HoverInteraction) taps.emit(interaction) }
+    override fun tryEmit(interaction: Interaction) = interaction is HoverInteraction || taps.tryEmit(interaction)
+}
+
 /**
  * Everything a task can do from where it is drawn in a wide window: a tap opens it, it can be dragged ([drag]) and has the menu.
  * On a phone only the tap. [content] gets whether a mouse or pen is over it, and what "More" should do.
  */
 @Composable
 fun TaskSpot(
-    app: ZenApp, task: Task?, modifier: Modifier = Modifier, drag: Boolean = true, /** A finger's long press, instead of picking the task up. */ hold: (() -> Unit)? = null, open: () -> Unit,
+    app: ZenApp, task: Task?, modifier: Modifier = Modifier, drag: Boolean = true, /** A mouse or pen over it washes it, like the open one. */ wash: Boolean = true, /** A finger's long press, instead of picking the task up. */ hold: (() -> Unit)? = null, open: () -> Unit,
     content: @Composable androidx.compose.foundation.layout.BoxScope.(hovered: Boolean, more: () -> Unit) -> Unit,
 ) {
     val desk = LocalDesk.current
@@ -256,12 +283,14 @@ fun TaskSpot(
     val now by rememberUpdatedState(task)
     val canDrag by rememberUpdatedState(drag && !task.isDone)
     val onHold by rememberUpdatedState(hold)
+    val taps = remember { NoHover() }
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val gestures = remember(desk) { RowGestures(desk, { now.takeIf { canDrag } }, { onHold }, { menuAt = it; Telemetry.feature("task_menu") }) { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } }
     Box(
         modifier.graphicsLayer { alpha = if (desk.held?.id == task.id) 0.35f else 1f }
             .onGloballyPositioned { coords[0] = it }
-            .hoverable(source).clickable(source, androidx.compose.foundation.LocalIndication.current, onClick = open)
+            .then(if (wash && (hovered || menuAt != null)) Modifier.background(Zen.selected) else Modifier)
+            .hoverable(source).clickable(taps, androidx.compose.foundation.LocalIndication.current, onClick = open)
             .pointerInput(gestures) { taskGestures(gestures) { coords[0] } },
     ) {
         content(hovered || menuAt != null) { menuAt = coords[0]?.let { Offset(it.size.width.toFloat(), it.size.height * 0.75f) } }
@@ -333,8 +362,13 @@ fun HeldTask(app: ZenApp, desk: TaskDesk) {
     val task = desk.held ?: return
     val index by app.index.collectAsState()
     val shape = RoundedCornerShape(12.dp)
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
     Row(
-        Modifier.offset { IntOffset((desk.pointer.x - 48.dp.toPx()).toInt(), (desk.pointer.y - 64.dp.toPx()).toInt()) }
+        // Under the pointer to its left, so the place it is over stays readable; above it near the bottom of the window.
+        Modifier.offset {
+            val low = desk.pointer.y > window.height - 150.dp.toPx()
+            IntOffset((desk.pointer.x - 190.dp.toPx()).toInt().coerceAtLeast(0), (desk.pointer.y + (if (low) -96 else 18).dp.toPx()).toInt())
+        }
             .graphicsLayer { rotationZ = -1.5f }.width(248.dp).height(44.dp).shadow(12.dp, shape).background(MaterialTheme.colorScheme.surfaceContainer, shape)
             .border(2.dp, MaterialTheme.colorScheme.primary, shape).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
