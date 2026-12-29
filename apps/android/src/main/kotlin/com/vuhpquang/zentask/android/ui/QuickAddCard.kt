@@ -527,30 +527,32 @@ private fun AddPage(
 ) {
     val line = Zen.border
     val tall = LocalRoom.current.height >= 480.dp
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer).statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = close) { Icon(Icons.Filled.Close, "Close") }
-            Text("Add a task", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            buttons()
-        }
-        val gap = 56.dp
-        Box(Modifier.weight(1f).fillMaxWidth().drawBehind {
-            var y = gap.toPx()
-            while (y < size.height) { drawLine(line, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), 1.dp.toPx()); y += gap.toPx() }
-        }) { input(Modifier.fillMaxSize().padding(top = 8.dp), PAGE_TEXT, 12, "") }
-        options(if (tall) Modifier else Modifier.weight(1f, fill = false))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { tags() }
-            Hint("Save and write another") {
-                androidx.compose.material3.FilledTonalIconButton(onClick = another, enabled = ready, modifier = Modifier.size(52.dp), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Filled.Add, "Save and write another") }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = close) { Icon(Icons.Filled.Close, "Close") }
+                Text("Add a task", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                buttons()
             }
-            androidx.compose.material3.Button(onClick = save, enabled = ready, modifier = Modifier.height(52.dp), shape = RoundedCornerShape(14.dp)) {
-                Icon(Icons.Filled.Check, null, Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Save", style = MaterialTheme.typography.titleMedium)
+            val gap = 56.dp
+            Box(Modifier.weight(1f).fillMaxWidth().drawBehind {
+                var y = gap.toPx()
+                while (y < size.height) { drawLine(line, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), 1.dp.toPx()); y += gap.toPx() }
+            }) { input(Modifier.fillMaxSize().padding(top = 8.dp), PAGE_TEXT, 12, "") }
+            options(if (tall) Modifier else Modifier.weight(1f, fill = false))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { tags() }
+                Hint("Save and write another") {
+                    androidx.compose.material3.FilledTonalIconButton(onClick = another, enabled = ready, modifier = Modifier.size(52.dp), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Filled.Add, "Save and write another") }
+                }
+                androidx.compose.material3.Button(onClick = save, enabled = ready, modifier = Modifier.height(52.dp), shape = RoundedCornerShape(14.dp)) {
+                    Icon(Icons.Filled.Check, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Save", style = MaterialTheme.typography.titleMedium)
+                }
             }
+            androidx.compose.foundation.layout.BoxWithConstraints { val wide = maxWidth >= 520.dp; Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { tiles(wide) } }
         }
-        androidx.compose.foundation.layout.BoxWithConstraints { val wide = maxWidth >= 520.dp; Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { tiles(wide) } }
     }
 }
 

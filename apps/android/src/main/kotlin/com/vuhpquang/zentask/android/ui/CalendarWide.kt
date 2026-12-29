@@ -140,7 +140,7 @@ internal fun CalendarWide(
 private fun Header(
     app: ZenApp, mode: CalMode, setMode: (CalMode) -> Unit, title: String, year: String, selected: LocalDate, week: LocalDate?, select: (LocalDate) -> Unit, shift: (Int) -> Unit, options: CalendarViewOptions, showOptions: () -> Unit, left: Boolean,
 ) = BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp)) {
-    val roomy = maxWidth >= 640.dp
+    val roomy = maxWidth >= if (left) 640.dp else 690.dp // the title is also a menu without the left column
     val slim = maxWidth < 560.dp
     val name = if (maxWidth >= 740.dp) title + year else title
     Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
