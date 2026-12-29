@@ -89,6 +89,22 @@ fun ProgressStrip(p: DailyProgress, open: () -> Unit) {
     }
 }
 
+/** The same for the header of a wide Today: number, days, ring. */
+@Composable
+fun ProgressPill(p: DailyProgress, open: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Zen.border, shape).clickable(onClickLabel = "Progress", onClick = open).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.LocalFireDepartment, null, tint = flame, modifier = Modifier.size(26.dp))
+        Text("${p.streak}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = flameInk, modifier = Modifier.padding(start = 10.dp, end = 14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { for (d in p.week) WeekDot(d, 18.dp) }
+        Spacer(Modifier.width(14.dp))
+        GoalRing(p.doneToday, p.goal, 26.dp)
+    }
+}
+
 @Composable
 private fun WeekDot(d: ProgressDay, size: Dp) {
     Box(
@@ -125,9 +141,10 @@ private fun line(p: DailyProgress): String = when {
     else -> "Best ${plural(p.best, "day")}"
 }
 
+/** [close] null = the third column of a wide Today, always there. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProgressScreen(app: ZenApp, close: () -> Unit) {
+fun ProgressScreen(app: ZenApp, close: (() -> Unit)?) {
     val index by app.index.collectAsState()
     val revision by app.revision.collectAsState()
     var month by remember { mutableStateOf(LocalDate.now().withDayOfMonth(1)) }
@@ -136,14 +153,14 @@ fun ProgressScreen(app: ZenApp, close: () -> Unit) {
         index?.let { app.core.progress(it, month.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()) }
     }
     Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
-        TopAppBar(
+        if (close == null) ColumnTitle("Progress") else TopAppBar(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             title = { Text("Progress", fontWeight = FontWeight.Bold) },
-            navigationIcon = { IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            navigationIcon = { CloseButton(close) },
         )
     }) { padding ->
         if (p == null) return@Scaffold
-        Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(if (close == null) androidx.compose.foundation.layout.PaddingValues(top = padding.calculateTopPadding()) else padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             CardBox {
                 Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Filled.LocalFireDepartment, null, tint = flame, modifier = Modifier.size(56.dp))

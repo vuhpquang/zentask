@@ -26,6 +26,8 @@ class ViewState(private val prefs: SharedPreferences) {
 
     /** How the Habits tab shows them: a `HabitsView` key. */
     var habitsView: String by text("habits.view", "list")
+    /** The habit shown beside the list in a wide window ("" = the first one). */
+    var habitPick: String by text("habits.pick", "")
     /** The habit review's span: "week" or "month". */
     var habitsReview: String by text("habits.review", "week")
 

@@ -118,7 +118,7 @@ fun RewardsScreen(app: ZenApp, openPage: (String) -> Unit) {
     if (adding || editing != null) RewardSheet(app, editing, board?.let { b -> { b.daysFor(it) } } ?: { 1 }) { adding = false; editing = null }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background, snackbarHost = { SnackbarHost(snack) },
-        floatingActionButton = { AddFab("New reward") { adding = true } },
+        floatingActionButton = { AddButton("New reward") { adding = true } },
     ) { padding ->
         Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {

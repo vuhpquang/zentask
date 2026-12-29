@@ -270,13 +270,13 @@ const val HABIT_REMINDER_KEY = "habits.defaultReminder"
  * look, App; a row opens its page. Back from a page returns here.
  */
 @Composable
-fun SettingsScreen(app: ZenApp, close: () -> Unit) {
-    PageHost(rememberPageStack(SETTINGS_HOME)) {
-        if (key == SETTINGS_HOME) SettingsPage(app, null, ::open, close) else SettingsPage(app, key, ::open, ::back)
+fun SettingsScreen(app: ZenApp, start: String = SETTINGS_HOME, close: () -> Unit) {
+    PageHost(rememberPageStack(start)) {
+        SettingsPage(app, key.takeIf { it != SETTINGS_HOME }, ::open, if (key == start) close else ::back)
     }
 }
 
-private const val SETTINGS_HOME = "home"
+const val SETTINGS_HOME = "home"
 
 /** The list of rows ([page] null), or the page a row opens. */
 @Composable
@@ -303,7 +303,7 @@ private fun SettingsPage(app: ZenApp, page: String?, open: (String) -> Unit, bac
         TopAppBar(
             colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             title = { Text(title, fontWeight = FontWeight.Bold) },
-            navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            navigationIcon = { CloseButton(back) },
         )
     }) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

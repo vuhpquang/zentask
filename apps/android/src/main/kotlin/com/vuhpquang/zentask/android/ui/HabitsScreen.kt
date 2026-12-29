@@ -140,7 +140,7 @@ fun clock(): LocalTime = produceState(LocalTime.now()) {
 class HabitTaps(val open: (HabitRow) -> Unit, val check: (HabitRow) -> Unit, val add: (HabitRow) -> Unit, val wait: (HabitRow) -> Unit, val arrange: () -> Unit)
 
 @Composable
-fun HabitsScreen(app: ZenApp, openSearch: () -> Unit, openRewards: (() -> Unit)?, openPage: (String) -> Unit) {
+fun HabitsScreen(app: ZenApp, openSearch: () -> Unit, openRewards: (() -> Unit)?, closeBeside: () -> Unit = {}, openPage: (String) -> Unit) {
     val revision by app.revision.collectAsState()
     val time = clock()
     // The parts of the day move on without a change in the data.
@@ -157,7 +157,7 @@ fun HabitsScreen(app: ZenApp, openSearch: () -> Unit, openRewards: (() -> Unit)?
     )
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        floatingActionButton = { AddFab("New habit") { openPage(HabitPage.NEW) } },
+        floatingActionButton = { AddButton("New habit") { openPage(HabitPage.NEW) } },
     ) { padding ->
         Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {

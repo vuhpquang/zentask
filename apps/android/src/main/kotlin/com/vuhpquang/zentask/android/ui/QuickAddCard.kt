@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,17 +30,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.handwriting.handwritingHandler
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.DatePicker
@@ -66,8 +71,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -82,6 +89,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -107,7 +115,7 @@ import java.time.format.DateTimeFormatter
 private val zone: ZoneId get() = ZoneId.systemDefault()
 
 /** What the card starts with, from where it was opened (Today, a list, a tag, an empty calendar slot). */
-data class AddStart(val day: LocalDate? = null, val minute: Int? = null, val listId: String? = null, val tag: String? = null) {
+data class AddStart(val day: LocalDate? = null, val minute: Int? = null, val listId: String? = null, val tag: String? = null, /** The pen is writing its text already. */ val written: Boolean = false) {
     companion object {
         fun of(pick: ListPick): AddStart = when (pick) {
             is ListPick.InProject -> AddStart(listId = pick.id)
@@ -164,6 +172,16 @@ suspend fun SnackbarHostState.undo(text: String): Boolean {
     return showSnackbar(text, "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed
 }
 
+/** Where the add card sits. */
+enum class AddLook {
+    /** Floating just above the keyboard. */
+    Card,
+    /** The "Add a task" row at the top of a list in a wide window: always there, it grows its tiles once it is used. */
+    Row,
+    /** A whole page to write on with a pen ([NoteActivity]). */
+    Page,
+}
+
 /**
  * The floating add card just above the keyboard, the same in the app and over the home screen: the task, then When / Length /
  * List / Priority tiles. Typing `~` offers lists, `!` priorities, `#` tags in a list above the card; a tile opens its
@@ -171,8 +189,12 @@ suspend fun SnackbarHostState.undo(text: String): Boolean {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddTaskCard(app: ZenApp, start: AddStart, close: () -> Unit, added: (Task) -> Unit, open: (String) -> Unit) {
+fun AddTaskCard(
+    app: ZenApp, start: AddStart, close: () -> Unit, added: (Task) -> Unit, open: (String) -> Unit,
+    look: AddLook = AddLook.Card, ask: Int = 0, private: Boolean = false,
+) {
     val context = LocalContext.current
+    val row = look == AddLook.Row
     val draft = remember {
         Draft(context).also { d ->
             // Text left in the old in-app sheet moves here once.
@@ -203,7 +225,12 @@ fun AddTaskCard(app: ZenApp, start: AddStart, close: () -> Unit, added: (Task) -
     val timed = at != null && !time.allDay
     val minutes = length ?: remember { app.core.timelinePrefs().dropMinutes }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // The row waits to be used, or asked for ([ask] counts the times "+" was).
+    LaunchedEffect(ask) { if (!row || ask > 0) focus.requestFocus() }
+    var focused by remember { mutableStateOf(false) }
+    val keys = androidx.compose.ui.platform.LocalFocusManager.current
+    /** The text before several letters came at once: written with a pen, or pasted. */
+    var before by remember { mutableStateOf<TextFieldValue?>(null) }
 
     var sent by remember { mutableStateOf(false) }
     fun keep() {
@@ -214,12 +241,23 @@ fun AddTaskCard(app: ZenApp, start: AddStart, close: () -> Unit, added: (Task) -
     // Saved as it changes, so leaving with Home or a notification keeps it too.
     LaunchedEffect(text, listId, priority, tags, date, minute, length) { keep() }
     fun dismiss() { keep(); close() }
+    /** The row stays for the next task, as it was when it was opened. */
+    fun fresh() {
+        field = TextFieldValue(""); listId = start.listId; priority = 0; tags = listOfNotNull(start.tag); date = start.day; minute = start.minute; length = null
+        menu = null; before = null; sent = false
+    }
+    // Something else may have finished the draft meanwhile (the card over the home screen).
+    if (row) androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        val kept = Draft(context)
+        if (kept.text.isBlank() && field.text.isNotBlank()) fresh() else if (kept.text != field.text) field = TextFieldValue(kept.text, TextRange(kept.text.length))
+        onPauseOrDispose { }
+    }
     fun send(openIt: Boolean) {
         if (sent) return
         val task = app.core.addTask(parsed, dayMillis, minute, minutes, listId, priority, tags, "") ?: return
         sent = true
         draft.clear()
-        close()
+        if (row) fresh() else close()
         if (openIt) open(task.id) else added(task)
     }
     fun setText(t: String) { field = TextFieldValue(t, TextRange(t.length)) }
@@ -246,7 +284,10 @@ fun AddTaskCard(app: ZenApp, start: AddStart, close: () -> Unit, added: (Task) -
     }
 
     fun typed(v: TextFieldValue) {
-        if (v.text != text) menu = null
+        if (v.text != text) {
+            menu = null
+            if (v.text.length > text.length + 1) before = field else if (v.text.length < text.length) before = null
+        }
         when {
             '\n' !in v.text -> field = v
             // Return on a hardware keyboard takes the first suggestion, or adds the task.
@@ -262,116 +303,147 @@ fun AddTaskCard(app: ZenApp, start: AddStart, close: () -> Unit, added: (Task) -
     val project = projects.firstOrNull { it.id == list }
     val listName = project?.name ?: "Inbox"
 
-    BackHandler { if (menu != null) menu = null else dismiss() }
-    Box(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (menu != null) menu = null else dismiss() },
-    ) {
-        Column(
-            Modifier.align(Alignment.BottomCenter).statusBarsPadding().navigationBarsPadding().imePadding().padding(8.dp).widthIn(max = 600.dp).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            // Suggestions for the word being typed, or a tile's options: always the same place, above the card.
-            if (menu != null || choices.isNotEmpty()) Panel(Modifier.weight(1f, fill = false)) {
-                when (menu) {
-                    null -> choices.forEachIndexed { i, c ->
-                        OptionRow(if (c.isNew) "Create #${c.label}" else if (c.kind == QuickAdd.Kind.TAG) "#${c.label}" else c.label, on = i == 0, icon = {
-                            when (c.kind) {
-                                QuickAdd.Kind.LIST -> Swatch(ZenColors.hex(c.color) ?: primary, 12.dp)
-                                QuickAdd.Kind.PRIORITY -> PriorityFlag(c.priority)
-                                else -> Icon(if (c.isNew) Icons.Filled.Add else Icons.Filled.Tag, null, Modifier.size(20.dp), tint = ZenColors.hex(c.color) ?: primary)
-                            }
-                        }) { choose(c) }
-                    }
-                    "when" -> {
-                        val today = LocalDate.now()
-                        val m = if (timed) at!!.hour * 60 + at.minute else null
-                        val shown = at?.toLocalDate()
-                        for ((label, d) in listOf("Today" to today, "Tomorrow" to today.plusDays(1), "Next week" to today.plusDays((8 - today.dayOfWeek.value).toLong()))) {
-                            OptionRow(label, on = shown == d, detail = d.format(DateTimeFormatter.ofPattern("EEE d MMM")), icon = { Icon(Icons.Filled.CalendarToday, null, Modifier.size(20.dp), tint = primary) }) { setWhen(d, m) }
-                        }
-                        OptionRow("Pick a date…", on = false, icon = { Icon(Icons.Filled.CalendarToday, null, Modifier.size(20.dp), tint = primary) }) { menu = null; pickingDate = true }
-                        OptionRow(if (timed) "Change time…" else "Set a time…", on = false, detail = m?.let(Durations::clock), icon = { Icon(Icons.Outlined.Schedule, null, Modifier.size(20.dp), tint = primary) }) { pickTime() }
-                        if (timed) OptionRow("No time", on = false) { setWhen(shown, null) }
-                        if (at != null) OptionRow("No date", on = false) { setWhen(null, null) }
-                    }
-                    "length" -> for (l in (listOf(15, 30, 45, 60, 90, 120) + minutes).distinct().sorted()) {
-                        OptionRow(Durations.label(l), on = l == minutes, icon = { Icon(Icons.Outlined.Schedule, null, Modifier.size(20.dp), tint = primary) }) { length = l; menu = null }
-                    }
-                    "list" -> for ((id, name, color) in listOf(Triple(Project.INBOX_ID, "Inbox", projects.firstOrNull { it.id == Project.INBOX_ID }?.color)) + liveLists(index).map { Triple(it.id, it.name, it.color) }) {
-                        OptionRow(name, on = id == list, icon = { Swatch(ZenColors.hex(color) ?: primary, 12.dp) }) { strip(QuickAdd.Kind.LIST); listId = id; menu = null }
-                    }
-                    "priority" -> for ((label, p) in PRIORITY_NAMES) {
-                        OptionRow(label, on = p == shownPriority, icon = { PriorityFlag(p) }) { strip(QuickAdd.Kind.PRIORITY); priority = p; menu = null }
-                    }
-                    "templates" -> TemplateRows(app, index) { t ->
-                        val made = app.core.templateActions.use(t.id, TaskFilter.InProject(list), list)
-                        sent = true
-                        keep()
-                        close()
-                        made?.let(added)
-                    }
-                    else -> {
-                        OptionRow("Tags", on = false, icon = { Icon(Icons.Filled.Tag, null, Modifier.size(20.dp), tint = primary) }) {
-                            menu = null
-                            setText(if (text.isEmpty() || text.endsWith(" ")) "$text#" else "$text #")
-                        }
-                        OptionRow("Templates", on = false, icon = { Icon(Icons.Filled.NoteAdd, null, Modifier.size(20.dp), tint = primary) }) { menu = "templates" }
-                        OptionRow("Open full task", on = false, enabled = parsed.title.isNotBlank(), icon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(20.dp), tint = primary) }) { send(openIt = true) }
-                    }
+    val input: @Composable (place: Modifier, size: androidx.compose.ui.unit.TextUnit, lines: Int, hint: String) -> Unit = { place, size, lines, hint ->
+        val style = LocalTextStyle.current.copy(fontSize = size, lineHeight = size * 1.37f, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+        val dateWash = MaterialTheme.colorScheme.primaryContainer
+        val flagWash = Zen.priority(shownPriority, primary).copy(alpha = 0.18f)
+        BasicTextField(
+            value = field, onValueChange = { typed(it) },
+            modifier = place.focusRequester(focus).onFocusChanged { focused = it.isFocused }.then(if (start.written) Modifier.handwritingHandler() else Modifier),
+            textStyle = style, cursorBrush = SolidColor(primary), maxLines = lines,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { send(openIt = false) }),
+            visualTransformation = remember(parsed, dateWash, flagWash) { Highlight(parsed, dateWash, flagWash) },
+            decorationBox = { inner ->
+                if (text.isEmpty()) Text(hint, style = style, color = Zen.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                inner()
+            },
+        )
+    }
+    val tagRow: @Composable () -> Unit = {
+        if ((tags + parsed.tags).isNotEmpty()) {
+            Row(Modifier.padding(start = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (t in (tags + parsed.tags).distinct().take(4)) {
+                    // A tap takes a picked tag off; typed ones are edited in the text.
+                    Text("#$t", style = MaterialTheme.typography.labelLarge, color = primary, maxLines = 1,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
+                            .clickable(onClickLabel = "Remove tag") { tags = tags - t }.padding(horizontal = 8.dp, vertical = 5.dp))
                 }
             }
-            Surface(
-                shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp,
-                modifier = Modifier.fillMaxWidth().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { menu = null },
+        }
+    }
+    val options: @Composable (room: Modifier) -> Unit = { room ->
+        // Suggestions for the word being typed, or a tile's options: always the same place, above the card.
+        if (menu != null || choices.isNotEmpty()) Panel(room) {
+            when (menu) {
+                null -> choices.forEachIndexed { i, c ->
+                    OptionRow(if (c.isNew) "Create #${c.label}" else if (c.kind == QuickAdd.Kind.TAG) "#${c.label}" else c.label, on = i == 0, icon = {
+                        when (c.kind) {
+                            QuickAdd.Kind.LIST -> Swatch(ZenColors.hex(c.color) ?: primary, 12.dp)
+                            QuickAdd.Kind.PRIORITY -> PriorityFlag(c.priority)
+                            else -> Icon(if (c.isNew) Icons.Filled.Add else Icons.Filled.Tag, null, Modifier.size(20.dp), tint = ZenColors.hex(c.color) ?: primary)
+                        }
+                    }) { choose(c) }
+                }
+                "when" -> {
+                    val today = LocalDate.now()
+                    val m = if (timed) at!!.hour * 60 + at.minute else null
+                    val shown = at?.toLocalDate()
+                    for ((label, d) in listOf("Today" to today, "Tomorrow" to today.plusDays(1), "Next week" to today.plusDays((8 - today.dayOfWeek.value).toLong()))) {
+                        OptionRow(label, on = shown == d, detail = d.format(DateTimeFormatter.ofPattern("EEE d MMM")), icon = { Icon(Icons.Filled.CalendarToday, null, Modifier.size(20.dp), tint = primary) }) { setWhen(d, m) }
+                    }
+                    OptionRow("Pick a date…", on = false, icon = { Icon(Icons.Filled.CalendarToday, null, Modifier.size(20.dp), tint = primary) }) { menu = null; pickingDate = true }
+                    OptionRow(if (timed) "Change time…" else "Set a time…", on = false, detail = m?.let(Durations::clock), icon = { Icon(Icons.Outlined.Schedule, null, Modifier.size(20.dp), tint = primary) }) { pickTime() }
+                    if (timed) OptionRow("No time", on = false) { setWhen(shown, null) }
+                    if (at != null) OptionRow("No date", on = false) { setWhen(null, null) }
+                }
+                "length" -> for (l in (listOf(15, 30, 45, 60, 90, 120) + minutes).distinct().sorted()) {
+                    OptionRow(Durations.label(l), on = l == minutes, icon = { Icon(Icons.Outlined.Schedule, null, Modifier.size(20.dp), tint = primary) }) { length = l; menu = null }
+                }
+                "list" -> for ((id, name, color) in listOf(Triple(Project.INBOX_ID, "Inbox", projects.firstOrNull { it.id == Project.INBOX_ID }?.color)) + liveLists(index).map { Triple(it.id, it.name, it.color) }) {
+                    OptionRow(name, on = id == list, icon = { Swatch(ZenColors.hex(color) ?: primary, 12.dp) }) { strip(QuickAdd.Kind.LIST); listId = id; menu = null }
+                }
+                "priority" -> for ((label, p) in PRIORITY_NAMES) {
+                    OptionRow(label, on = p == shownPriority, icon = { PriorityFlag(p) }) { strip(QuickAdd.Kind.PRIORITY); priority = p; menu = null }
+                }
+                "templates" -> TemplateRows(app, index) { t ->
+                    val made = app.core.templateActions.use(t.id, TaskFilter.InProject(list), list)
+                    sent = true
+                    keep()
+                    if (row) fresh() else close()
+                    made?.let(added)
+                }
+                else -> {
+                    OptionRow("Tags", on = false, icon = { Icon(Icons.Filled.Tag, null, Modifier.size(20.dp), tint = primary) }) {
+                        menu = null
+                        setText(if (text.isEmpty() || text.endsWith(" ")) "$text#" else "$text #")
+                    }
+                    OptionRow("Templates", on = false, icon = { Icon(Icons.Filled.NoteAdd, null, Modifier.size(20.dp), tint = primary) }) { menu = "templates" }
+                    OptionRow("Open full task", on = false, enabled = parsed.title.isNotBlank(), icon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(20.dp), tint = primary) }) { send(openIt = true) }
+                }
+            }
+        }
+    }
+    val more: @Composable () -> Unit = {
+        IconButton(onClick = { menu = if (menu == "more") null else "more" }) { Icon(Icons.Filled.MoreHoriz, "More: tags, templates, open full task", tint = Zen.secondary) }
+    }
+    val sendButton: @Composable (Dp) -> Unit = { size ->
+        val ready = parsed.title.isNotBlank()
+        Box(
+            Modifier.size(size).clip(RoundedCornerShape(14.dp)).background(if (ready) primary else Zen.chip).clickable(enabled = ready) { send(openIt = false) },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.ArrowUpward, "Add task", tint = if (ready) Zen.onAccent else Zen.secondary) }
+    }
+    fun toggle(m: String) { menu = if (menu == m) null else m }
+    val whenTiles: @Composable RowScope.(day: Float) -> Unit = { day ->
+        Tile("When", at?.let { whenLabel(it.toLocalDate(), if (timed) it.hour * 60 + it.minute else null) } ?: "No date", menu == "when", { toggle("when") }, day) {
+            Icon(Icons.Filled.CalendarToday, null, Modifier.size(18.dp), tint = primary)
+        }
+        // A length needs a time: without one the tile asks for it first.
+        Tile("Length", if (timed) Durations.label(minutes) else "–", menu == "length", { if (timed) toggle("length") else pickTime() }) {
+            Icon(Icons.Outlined.Schedule, null, Modifier.size(18.dp), tint = primary)
+        }
+    }
+    val listTiles: @Composable RowScope.() -> Unit = {
+        if (!private) Tile("List", listName, menu == "list", { toggle("list") }) { Swatch(ZenColors.hex(project?.color) ?: primary, 12.dp) }
+        Tile("Priority", PRIORITY_NAMES.firstOrNull { it.second == shownPriority }?.first ?: "None", menu == "priority", { toggle("priority") }) { PriorityFlag(shownPriority) }
+    }
+    val tiles: @Composable (oneRow: Boolean) -> Unit = { oneRow ->
+        if (oneRow) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { whenTiles(1.4f); listTiles() }
+        else {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { whenTiles(1f) }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listTiles() }
+        }
+    }
+    val undo: @Composable () -> Unit = {
+        before?.let { was -> Hint("Undo") { IconButton(onClick = { field = was; before = null }) { Icon(Icons.AutoMirrored.Filled.Undo, "Undo", tint = Zen.secondary) } } }
+    }
+
+    BackHandler(enabled = !row || focused || menu != null) { if (menu != null) menu = null else if (row) keys.clearFocus() else dismiss() }
+    when (look) {
+        AddLook.Row -> AddRow(focused || text.isNotBlank() || menu != null, focused, { focus.requestFocus() }, input, tagRow, options, { undo(); more(); sendButton(44.dp) }, tiles)
+        AddLook.Page -> AddPage(::dismiss, input, tagRow, options, { undo(); if (!private) more() }, { sendButton(52.dp) }, tiles)
+        AddLook.Card -> Box(
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (menu != null) menu = null else dismiss() },
+        ) {
+            Column(
+                Modifier.align(Alignment.BottomCenter).statusBarsPadding().navigationBarsPadding().imePadding().padding(8.dp).widthIn(max = 600.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.heightIn(min = 60.dp), verticalAlignment = Alignment.Top) {
-                        val style = LocalTextStyle.current.copy(fontSize = 19.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        val dateWash = MaterialTheme.colorScheme.primaryContainer
-                        val flagWash = Zen.priority(shownPriority, primary).copy(alpha = 0.18f)
-                        BasicTextField(
-                            value = field, onValueChange = { typed(it) },
-                            modifier = Modifier.weight(1f).padding(start = 10.dp, top = 9.dp, bottom = 6.dp).focusRequester(focus),
-                            textStyle = style, cursorBrush = SolidColor(primary), maxLines = 4,
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = { send(openIt = false) }),
-                            visualTransformation = remember(parsed, dateWash, flagWash) { Highlight(parsed, dateWash, flagWash) },
-                            decorationBox = { inner ->
-                                if (text.isEmpty()) Text("What would you like to do?", style = style, color = Zen.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                inner()
-                            },
-                        )
-                        IconButton(onClick = { menu = if (menu == "more") null else "more" }) { Icon(Icons.Filled.MoreHoriz, "More: tags, templates, open full task", tint = Zen.secondary) }
-                        val ready = parsed.title.isNotBlank()
-                        Box(
-                            Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(if (ready) primary else Zen.chip).clickable(enabled = ready) { send(openIt = false) },
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Filled.ArrowUpward, "Add task", tint = if (ready) Zen.onAccent else Zen.secondary) }
-                    }
-                    if ((tags + parsed.tags).isNotEmpty()) {
-                        Row(Modifier.padding(start = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            for (t in (tags + parsed.tags).distinct().take(4)) {
-                                // A tap takes a picked tag off; typed ones are edited in the text.
-                                Text("#$t", style = MaterialTheme.typography.labelLarge, color = primary, maxLines = 1,
-                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
-                                        .clickable(onClickLabel = "Remove tag") { tags = tags - t }.padding(horizontal = 8.dp, vertical = 5.dp))
-                            }
+                options(Modifier.weight(1f, fill = false))
+                Surface(
+                    shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp,
+                    modifier = Modifier.fillMaxWidth().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { menu = null },
+                ) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.heightIn(min = 60.dp), verticalAlignment = Alignment.Top) {
+                            input(Modifier.weight(1f).padding(start = 10.dp, top = 9.dp, bottom = 6.dp), 19.sp, 4, "What would you like to do?")
+                            more()
+                            sendButton(48.dp)
                         }
-                    }
-                    fun toggle(m: String) { menu = if (menu == m) null else m }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Tile("When", at?.let { whenLabel(it.toLocalDate(), if (timed) it.hour * 60 + it.minute else null) } ?: "No date", menu == "when", { toggle("when") }) {
-                            Icon(Icons.Filled.CalendarToday, null, Modifier.size(18.dp), tint = primary)
-                        }
-                        // A length needs a time: without one the tile asks for it first.
-                        Tile("Length", if (timed) Durations.label(minutes) else "–", menu == "length", { if (timed) toggle("length") else pickTime() }) {
-                            Icon(Icons.Outlined.Schedule, null, Modifier.size(18.dp), tint = primary)
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Tile("List", listName, menu == "list", { toggle("list") }) { Swatch(ZenColors.hex(project?.color) ?: primary, 12.dp) }
-                        Tile("Priority", PRIORITY_NAMES.firstOrNull { it.second == shownPriority }?.first ?: "None", menu == "priority", { toggle("priority") }) { PriorityFlag(shownPriority) }
+                        tagRow()
+                        tiles(false)
                     }
                 }
             }
@@ -386,6 +458,62 @@ fun AddTaskCard(app: ZenApp, start: AddStart, close: () -> Unit, added: (Task) -
                 pickingDate = false
             }) { Text("OK") }
         }, dismissButton = { TextButton(onClick = { pickingDate = false }) { Text("Cancel") } }) { DatePicker(state) }
+    }
+}
+
+/**
+ * "Add a task" at the top of a list: quiet until it is used, then the same fields as the card. The field is there all along, so
+ * a pen can write straight into the row.
+ */
+@Composable
+private fun AddRow(
+    used: Boolean, focused: Boolean, focus: () -> Unit, input: @Composable (Modifier, androidx.compose.ui.unit.TextUnit, Int, String) -> Unit, tags: @Composable () -> Unit,
+    options: @Composable (Modifier) -> Unit, buttons: @Composable () -> Unit, tiles: @Composable (Boolean) -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    val primary = MaterialTheme.colorScheme.primary
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.fillMaxWidth().clip(shape).background(if (used) MaterialTheme.colorScheme.surfaceContainer else Zen.chip)
+                .then(if (used) Modifier.border(if (focused) 2.dp else 1.dp, if (focused) primary else Zen.border, shape) else Modifier)
+                .clickable(remember { MutableInteractionSource() }, null, onClick = focus),
+        ) {
+            Row(Modifier.heightIn(min = if (used) 60.dp else 48.dp).padding(start = 14.dp, end = if (used) 8.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Add, null, Modifier.size(22.dp), tint = if (used) primary else Zen.secondary)
+                input(Modifier.weight(1f).padding(start = 12.dp, top = 10.dp, bottom = 10.dp), 17.sp, 4, "Add a task")
+                if (used) buttons() else if (penWrites()) Icon(Icons.Outlined.Draw, "You can write here with the pen", Modifier.size(20.dp), tint = Zen.secondary)
+            }
+            if (used) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
+                val wide = maxWidth >= 520.dp
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { tags(); tiles(wide) }
+            }
+        }
+        options(Modifier)
+    }
+}
+
+/** A page to write one task on: the whole of it takes the pen; what was read and its tiles are below. */
+@Composable
+private fun AddPage(
+    close: () -> Unit, input: @Composable (Modifier, androidx.compose.ui.unit.TextUnit, Int, String) -> Unit, tags: @Composable () -> Unit,
+    options: @Composable (Modifier) -> Unit, buttons: @Composable () -> Unit, save: @Composable () -> Unit, tiles: @Composable (Boolean) -> Unit,
+) {
+    val line = Zen.border
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer).statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = close) { Icon(Icons.Filled.Close, "Close") }
+            Text("Add a task", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            buttons()
+            save()
+        }
+        val gap = 56.dp
+        Box(Modifier.weight(1f).fillMaxWidth().drawBehind {
+            var y = gap.toPx()
+            while (y < size.height) { drawLine(line, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), 1.dp.toPx()); y += gap.toPx() }
+        }) { input(Modifier.fillMaxSize().padding(top = 8.dp), 30.sp, 12, "") }
+        options(Modifier.weight(1f, fill = false))
+        tags()
+        androidx.compose.foundation.layout.BoxWithConstraints { val wide = maxWidth >= 520.dp; Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { tiles(wide) } }
     }
 }
 
@@ -456,10 +584,10 @@ private fun PriorityFlag(p: Int) =
 
 /** One value of the new task: icon, small label, the value. */
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.Tile(label: String, value: String, open: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit) {
+private fun androidx.compose.foundation.layout.RowScope.Tile(label: String, value: String, open: Boolean, onClick: () -> Unit, weight: Float = 1f, icon: @Composable () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Row(
-        Modifier.weight(1f).heightIn(min = 48.dp).clip(shape).background(Zen.chip.copy(alpha = 0.6f))
+        Modifier.weight(weight).heightIn(min = 48.dp).clip(shape).background(Zen.chip.copy(alpha = 0.6f))
             .then(if (open) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
             .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -90,9 +90,16 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.rememberCoroutineScope
 import com.vuhpquang.zentask.tasks.Durations
 import com.vuhpquang.zentask.tasks.MinuteSpan
+import com.vuhpquang.zentask.tasks.SpanDrag
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.material.icons.filled.Sync
 import java.time.Instant
 import java.time.LocalDate
@@ -192,7 +199,7 @@ fun CalendarScreen(app: ZenApp, openSearch: () -> Unit) {
     val stamp = selected.year * 10_000 + selected.monthValue * 100 + selected.dayOfMonth
     val dayHabits = loaded(revision, stamp) { app.core.habitRowsOn(stamp).filter { !it.archived && !it.habit.isAvoid && (it.dueToday || it.doneToday) } }.orEmpty()
     Scaffold(containerColor = MaterialTheme.colorScheme.background, snackbarHost = { SnackbarHost(snackbar) }, floatingActionButton = {
-        if (placing == null) AddFab("New task") { newAt = AddStart(day = selected) }
+        AddButton("New task", shown = placing == null) { newAt = AddStart(day = selected) }
     }, bottomBar = {
         if (mode != CalMode.MONTH && mode != CalMode.LIST && (unscheduled.isNotEmpty() || placing != null)) {
             Row(
@@ -275,11 +282,11 @@ fun CalendarScreen(app: ZenApp, openSearch: () -> Unit) {
                     CalMode.LIST -> ListView(app, days) { event = it }
                     else -> TimeGrid(app, days, options, onEvent = { event = it }, onEmpty = { at ->
                         val p = placing
-                        if (p != null) { app.core.actions.setDue(p.id, at, false); placing = null }
-                        else Instant.ofEpochMilli(at).atZone(zone).let { t -> newAt = AddStart(day = t.toLocalDate(), minute = t.hour * 60 + t.minute) }
+                        if (p != null) { app.core.actions.setDue(p.id, midnight(at.day!!) + at.minute!! * 60_000L, false); placing = null }
+                        else newAt = at
                     }, onSpan = { id, start, end ->
                         app.core.placeOnTimeline(id, start, end)?.let { before ->
-                            scope.launch { if (snackbar.undo("${hm(start)} – ${hm(end)} · ${Durations.label(((end - start) / 60_000).toInt())}")) app.core.actions.restoreDates(before) }
+                            scope.launch { if (snackbar.undo(spanText(start, end))) app.core.actions.restoreDates(before) }
                         }
                     })
                 }
@@ -294,9 +301,37 @@ fun CalendarScreen(app: ZenApp, openSearch: () -> Unit) {
 
 // MARK: Time grid
 
+/** Today's hours beside the day's lists in a wide window: tasks are dropped here to give them a time. */
 @Composable
-private fun TimeGrid(app: ZenApp, days: List<CalendarDay>, options: CalendarViewOptions, onEvent: (CalendarEntry) -> Unit, onEmpty: (Long) -> Unit, onSpan: (String, Long, Long) -> Unit) {
+internal fun TodayTimeline(app: ZenApp, modifier: Modifier = Modifier, openSettings: () -> Unit) {
+    val revision by app.revision.collectAsState()
+    val today = LocalDate.now(zone)
+    val day = loaded(revision, today) { app.core.calendarDays(midnight(today), 1) }.orEmpty()
+    val desk = LocalDesk.current ?: return
+    var event by remember { mutableStateOf<CalendarEntry?>(null) }
+    var newAt by remember { mutableStateOf<AddStart?>(null) }
+    Column(modifier) {
+        ColumnTitle("Timeline") { Hint("Timeline settings") { IconButton(onClick = openSettings) { Icon(Icons.Filled.Tune, "Timeline settings", tint = Zen.secondary) } } }
+        Box(Modifier.padding(end = 12.dp)) {
+            TimeGrid(app, day, remember(revision) { app.core.calendarView() }, onEvent = { event = it }, onEmpty = { newAt = it }, headers = false) { id, start, end ->
+                app.core.placeOnTimeline(id, start, end)?.let { before -> desk.say(spanText(start, end)) { app.core.actions.restoreDates(before) } }
+            }
+        }
+    }
+    event?.let { e -> EventDialog(e) { event = null } }
+    newAt?.let { start -> AddTaskDialog(app, start, desk.snackbar, rememberCoroutineScope(), { app.openTask.value = it }) { newAt = null } }
+}
+
+private fun spanText(start: Long, end: Long) = "${hm(start)} – ${hm(end)} · ${Durations.label(((end - start) / 60_000).toInt())}"
+
+/** [onEmpty] = a tap on an empty half hour, or the pen writing there. */
+@Composable
+private fun TimeGrid(
+    app: ZenApp, days: List<CalendarDay>, options: CalendarViewOptions, onEvent: (CalendarEntry) -> Unit, onEmpty: (AddStart) -> Unit, headers: Boolean = true, onSpan: (String, Long, Long) -> Unit,
+) {
     val context = LocalContext.current
+    val desk = LocalDesk.current
+    val index by app.index.collectAsState()
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     val today = LocalDate.now(zone)
@@ -307,20 +342,40 @@ private fun TimeGrid(app: ZenApp, days: List<CalendarDay>, options: CalendarView
     val hourHeight = hourDp.dp
     LaunchedEffect(hourDp) { pendingScroll?.let { scroll.scrollTo(it.coerceAtLeast(0)); pendingScroll = null } }
     // Open on the working hours, with room for the first hour's label.
-    LaunchedEffect(Unit) { scroll.scrollTo(with(density) { (hourHeight * workStart(context) - 12.dp).roundToPx() }) }
+    LaunchedEffect(Unit) {
+        // Beside Today's lists late in the day: the hours still to come.
+        val from = if (headers) workStart(context) else java.time.LocalTime.now(zone).hour.let { h -> if (h > workStart(context) + 5) h - 2 else workStart(context) }
+        scroll.scrollTo(with(density) { (hourHeight * from - 12.dp).roundToPx() })
+    }
     // A task held long enough is being edited: handles on its block, its times in the gutter. A tap elsewhere ends it.
     var editing by remember { mutableStateOf<Editing?>(null) }
+    /** The block whose edge a mouse or pen is pulling. */
+    var sizing by remember { mutableStateOf<Editing?>(null) }
     androidx.activity.compose.BackHandler(editing != null && LocalPageActive.current) { editing = null }
     LaunchedEffect(days) {
         // The reloaded day has the saved time (or the one Undo brought back); a task that moved away ends the editing.
+        sizing = null
         editing = editing?.let { e -> days.firstOrNull { it.dayStart == e.dayStart }?.timed?.firstOrNull { it.entry.id == e.id }?.let { e.copy(span = MinuteSpan(it.startMinute, it.endMinute)) } }
     }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(60_000); now = System.currentTimeMillis() } }
+    val view = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    if (desk != null) LaunchedEffect(desk.held != null) {
+        // A task held near the top or bottom edge brings the hours beyond it.
+        while (desk.held != null) {
+            withFrameNanos { }
+            val box = view[0]?.takeIf { it.isAttached }?.boundsInWindow() ?: continue
+            if (!box.contains(desk.pointer)) continue
+            val edge = with(density) { 40.dp.toPx() }
+            val by = when { desk.pointer.y < box.top + edge -> -1; desk.pointer.y > box.bottom - edge -> 1; else -> 0 } * edge / 6
+            if (by != 0f && scroll.scrollBy(by) != 0f) desk.move(desk.pointer)
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         // Day headers and the all-day row.
-        Row(Modifier.fillMaxWidth().padding(start = GUTTER)) {
+        if (headers && desk != null) WideDays(app, days, today, options)
+        else if (headers) Row(Modifier.fillMaxWidth().padding(start = GUTTER)) {
             for (d in days) {
                 val date = Instant.ofEpochMilli(d.dayStart).atZone(zone).toLocalDate()
                 val isToday = date == today
@@ -340,7 +395,7 @@ private fun TimeGrid(app: ZenApp, days: List<CalendarDay>, options: CalendarView
                 }
             }
         }
-        if (days.any { it.allDay.isNotEmpty() }) {
+        if (headers && days.any { it.allDay.isNotEmpty() }) {
             Row(Modifier.fillMaxWidth().heightIn(max = 110.dp).verticalScroll(rememberScrollState())) {
                 Text("All day", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.width(GUTTER).padding(top = 4.dp, start = 4.dp))
@@ -351,9 +406,9 @@ private fun TimeGrid(app: ZenApp, days: List<CalendarDay>, options: CalendarView
                 }
             }
         }
-        HorizontalDivider()
+        if (headers) HorizontalDivider()
         Box(
-            Modifier.fillMaxSize()
+            Modifier.fillMaxSize().onGloballyPositioned { view[0] = it }
                 .pointerInput(Unit) {
                     // Two fingers zoom; one finger is left to the scroll, taps and the day swipe.
                     awaitEachGesture {
@@ -397,6 +452,8 @@ private fun TimeGrid(app: ZenApp, days: List<CalendarDay>, options: CalendarView
                   }
                 }
                 for (d in days) {
+                    /** Where a task dragged over this day would start, in minutes. */
+                    var ghost by remember(d.dayStart) { mutableStateOf<Int?>(null) }
                     BoxWithConstraints(
                         Modifier.weight(1f).fillMaxHeight()
                             .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -404,25 +461,36 @@ private fun TimeGrid(app: ZenApp, days: List<CalendarDay>, options: CalendarView
                                 detectTapGestures { pos ->
                                     if (editing != null) { editing = null; return@detectTapGestures }
                                     // Snap to the half hour that was tapped.
-                                    val minutes = (pos.y / hourHeight.toPx() * 60).toInt() / 30 * 30
-                                    onEmpty(d.dayStart + minutes * 60_000L)
+                                    onEmpty(emptyAt(d.dayStart, pos.y / hourHeight.toPx()))
                                 }
-                            },
+                            }
+                            .then(if (desk == null) Modifier else Modifier.hourDrop(desk, d.dayStart, hourHeight, { editing == null }, onEmpty) { ghost = it }),
                     ) {
                         val colWidth = maxWidth
+                        if (desk != null && headers && days.size > 1 && isToday(d)) Box(Modifier.fillMaxSize().background(Zen.selected))
                         for (h in 1 until 24) {
                             HorizontalDivider(Modifier.offset(y = hourHeight * h), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         }
                         for (p in d.timed) {
                             if (editing?.id == p.entry.id && editing?.dayStart == d.dayStart) continue // drawn last, with its handles
+                            if (desk != null) {
+                                val own = MinuteSpan(p.startMinute, p.endMinute)
+                                val span = sizing?.takeIf { it.id == p.entry.id && it.dayStart == d.dayStart }?.span ?: own
+                                val w = colWidth / p.columns
+                                WideBlock(
+                                    app, desk, index?.task(p.entry.taskId ?: p.entry.id), p.entry, span, sizing != null, Modifier.offset(x = w * p.column, y = hourHeight * (span.start / 60f)), w - 2.dp, hourHeight, options,
+                                    movable = editable(p.entry, d), hold = { editing = Editing(p.entry.id, d.dayStart, own) }, size = { sizing = Editing(p.entry.id, d.dayStart, it) },
+                                    sized = { sizing?.let { e -> if (e.span != own) onSpan(e.id, d.dayStart + e.span.start * 60_000L, d.dayStart + e.span.end * 60_000L) else sizing = null } },
+                                ) { if (editing != null) editing = null else openEntry(app, p.entry, onEvent) }
+                                continue
+                            }
                             val top = hourHeight * (p.startMinute / 60f)
                             val height = (hourHeight * ((p.endMinute - p.startMinute).coerceAtLeast(20) / 60f)) - 2.dp
                             val w = colWidth / p.columns
                             Box(Modifier.offset(x = w * p.column, y = top).width(w - 2.dp).height(height)) {
                                 val own = MinuteSpan(p.startMinute, p.endMinute)
                                 // Events are read-only; repeats and checklist items belong to another task.
-                                val editable = p.entry.kind == "task" && !p.entry.done && p.entry.start >= d.dayStart && p.entry.end <= d.dayStart + 86_400_000L
-                                Block(p.entry, height, options, onLong = if (!editable) null else ({
+                                Block(p.entry, height, options, onLong = if (!editable(p.entry, d)) null else ({
                                     haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                                     editing = Editing(p.entry.id, d.dayStart, own)
                                 })) { if (editing != null) editing = null else openEntry(app, p.entry, onEvent) }
@@ -432,6 +500,7 @@ private fun TimeGrid(app: ZenApp, days: List<CalendarDay>, options: CalendarView
                             val minutes = Instant.ofEpochMilli(now).atZone(zone).toLocalTime().let { it.hour * 60 + it.minute }.toFloat()
                             Box(Modifier.offset(y = hourHeight * (minutes / 60f)).fillMaxWidth().height(2.dp).background(Zen.high))
                         }
+                        ghost?.let { start -> desk?.held?.let { task -> DropGhost(d.dayStart, start, desk.lengthOf(task), hourHeight, tag = days.size > 1) } }
                         editing?.takeIf { it.dayStart == d.dayStart }?.let { e ->
                             val p = d.timed.firstOrNull { it.entry.id == e.id } ?: return@let
                             val w = colWidth / p.columns
@@ -444,6 +513,111 @@ private fun TimeGrid(app: ZenApp, days: List<CalendarDay>, options: CalendarView
                     }
                 }
             }
+        }
+    }
+}
+
+private fun isToday(d: CalendarDay) = Instant.ofEpochMilli(d.dayStart).atZone(zone).toLocalDate() == LocalDate.now(zone)
+
+/** Events are read-only; repeats and checklist items belong to another task. */
+private fun editable(e: CalendarEntry, d: CalendarDay) = e.kind == "task" && !e.done && e.start >= d.dayStart && e.end <= d.dayStart + 86_400_000L
+
+/** The half hour at [hours] from the top of the day. */
+private fun emptyAt(dayStart: Long, hours: Float) = AddStart(day = Instant.ofEpochMilli(dayStart).atZone(zone).toLocalDate(), minute = (hours * 60).toInt().coerceIn(0, 1439) / 30 * 30)
+
+/** A day of the grid takes tasks dragged from anywhere, and what the pen writes on an empty hour. */
+@Composable
+private fun Modifier.hourDrop(desk: TaskDesk, dayStart: Long, hourHeight: Dp, free: () -> Boolean, write: (AddStart) -> Unit, ghost: (Int?) -> Unit): Modifier {
+    val at = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    val hour by androidx.compose.runtime.rememberUpdatedState(with(LocalDensity.current) { hourHeight.toPx() })
+    val day = Instant.ofEpochMilli(dayStart).atZone(zone).toLocalDate()
+    fun minute(p: androidx.compose.ui.geometry.Offset): Int = at[0]?.takeIf { it.isAttached }?.let { ((it.windowToLocal(p).y / hour * 4).toInt() * 15).coerceIn(0, 24 * 60 - 15) } ?: 0
+    var down by remember { mutableFloatStateOf(0f) }
+    return onGloballyPositioned { at[0] = it }
+        .dropPlace({ p -> ghost(p?.let(::minute)) }) { task, p -> ghost(null); desk.toTime(task, day, minute(p)) }
+        .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.pressed && !it.previousPressed }?.let { down = it.position.y } } }
+        .penWritesTo { if (free()) write(emptyAt(dayStart, down / hour).copy(written = true)) }
+}
+
+/** Where a dragged task would go: a dashed block, its time above it. */
+@Composable
+private fun DropGhost(dayStart: Long, start: Int, length: Int, hourHeight: Dp, tag: Boolean) {
+    val primary = MaterialTheme.colorScheme.primary
+    val top = hourHeight * (start / 60f)
+    Box(Modifier.offset(y = top).fillMaxWidth().height(hourHeight * (length.coerceAtLeast(20) / 60f)).padding(end = 2.dp).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f), RoundedCornerShape(BLOCK_RADIUS)).dashedBorder(primary, BLOCK_RADIUS))
+    Text(
+        (if (tag) Instant.ofEpochMilli(dayStart).atZone(zone).format(DateTimeFormatter.ofPattern("EEE ")) else "") + Durations.clock(start), color = Zen.onAccent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1,
+        modifier = Modifier.offset(y = if (start < 30) top + 4.dp else top - 26.dp).clip(CircleShape).background(primary).padding(horizontal = 10.dp, vertical = 3.dp),
+    )
+}
+
+/** The days over the grid of a wide window, one line each: Tue 29 21 (the last one lunar). */
+@Composable
+private fun WideDays(app: ZenApp, days: List<CalendarDay>, today: LocalDate, options: CalendarViewOptions) {
+    Row(Modifier.fillMaxWidth().padding(start = GUTTER, bottom = 4.dp)) {
+        for (d in days) {
+            val date = Instant.ofEpochMilli(d.dayStart).atZone(zone).toLocalDate()
+            val now = date == today
+            Row(Modifier.weight(1f).height(36.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                Text(date.format(DateTimeFormatter.ofPattern("EEE")), style = MaterialTheme.typography.bodyMedium, color = Zen.secondary, maxLines = 1)
+                Box(Modifier.size(30.dp).clip(CircleShape).background(if (now) MaterialTheme.colorScheme.primary else Color.Transparent), contentAlignment = Alignment.Center) {
+                    Text("${date.dayOfMonth}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = if (now) Zen.onAccent else MaterialTheme.colorScheme.onSurface)
+                }
+                if (options.showLunar) Text(app.core.lunarLabel(d.dayStart), style = MaterialTheme.typography.labelMedium, color = Zen.secondary, maxLines = 1)
+            }
+        }
+    }
+}
+
+/**
+ * A block of the grid in a wide window. With a mouse or a hovering pen over it a task shows its outline, edges to pull and its
+ * time; it can be dragged to another time or day, and has the task menu. A finger holds it to change its time, as on a phone.
+ */
+@Composable
+private fun WideBlock(
+    app: ZenApp, desk: TaskDesk, task: com.vuhpquang.zentask.model.Task?, e: CalendarEntry, span: MinuteSpan, pulling: Boolean, modifier: Modifier, width: Dp, hourHeight: Dp, options: CalendarViewOptions,
+    movable: Boolean, hold: () -> Unit, size: (MinuteSpan) -> Unit, sized: () -> Unit, open: () -> Unit,
+) {
+    val height = (hourHeight * (span.minutes.coerceAtLeast(20) / 60f)) - 2.dp
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    TaskSpot(app, task.takeIf { e.kind == "task" }, modifier.width(width).height(height), drag = movable,
+        hold = { if (movable) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); hold() } }, open = open) { hovered, _ ->
+        BlockFace(e, height, width, options, if (span.minutes >= 20 || pulling) "${Durations.clock(span.start)} – ${Durations.clock(span.end)}" else Durations.clock(span.start))
+        if (hovered && movable && desk.held == null) {
+            Box(Modifier.fillMaxSize().border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(BLOCK_RADIUS)))
+            EdgePill("Start time", Modifier.align(Alignment.TopCenter).offset(y = (-9).dp), span, hourHeight, size, sized) { s, d -> SpanDrag.start(s, d) }
+            EdgePill("End time", Modifier.align(Alignment.BottomCenter).offset(y = 9.dp), span, hourHeight, size, sized) { s, d -> SpanDrag.end(s, d) }
+        }
+    }
+}
+
+@Composable
+private fun BlockFace(e: CalendarEntry, height: Dp, width: Dp, options: CalendarViewOptions, time: String) {
+    val color = entryColor(e)
+    val modern = options.itemStyle == "modern"
+    val t = blockTone(color)
+    val text = if (modern) MaterialTheme.colorScheme.onSurface else t.ink
+    val tall = height >= 40.dp
+    // A narrow column has room for the start only.
+    val short = time.substringBefore(" –")
+    Row(Modifier.fillMaxSize().alpha(if (e.done || e.kind == "repeat") 0.6f else 1f).clip(RoundedCornerShape(BLOCK_RADIUS)).background(if (modern) color.copy(alpha = 0.2f) else t.fill)) {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(if (modern) color else t.bar))
+        Column(Modifier.padding(horizontal = 6.dp, vertical = if (tall) 4.dp else 1.dp), verticalArrangement = if (tall) Arrangement.Top else Arrangement.Center) {
+            Row(if (tall) Modifier else Modifier.weight(1f), verticalAlignment = if (tall) Alignment.Top else Alignment.CenterVertically) {
+                Box(Modifier.height(17.dp), contentAlignment = Alignment.Center) {
+                    when (e.kind) {
+                        "task" -> Box(Modifier.size(12.dp).border(1.3.dp, text, CircleShape))
+                        "repeat" -> Icon(Icons.Filled.Repeat, null, Modifier.size(13.dp), tint = text)
+                        "event" -> Icon(Icons.Outlined.Event, null, Modifier.size(13.dp), tint = text)
+                        else -> {}
+                    }
+                }
+                Spacer(Modifier.width(5.dp))
+                Text(e.title.ifEmpty { "Untitled" }, Modifier.weight(1f), color = text, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = if (height < 58.dp) 1 else 2, overflow = TextOverflow.Ellipsis, textDecoration = if (e.done) TextDecoration.LineThrough else null)
+                if (!tall && width >= 200.dp && height >= 18.dp) Text(short, color = text.copy(alpha = 0.85f), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
+            }
+            if (tall) Text(if (width >= 120.dp) time else short, color = text.copy(alpha = 0.85f), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
         }
     }
 }

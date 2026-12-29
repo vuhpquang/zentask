@@ -46,6 +46,8 @@ class ZenApp(private val context: Context) {
     val openList = MutableStateFlow<String?>(null)
     /** An `Area` name or a page ("tool:Countdown") to show, from a widget's title. */
     val openArea = MutableStateFlow<String?>(null)
+    /** The habit beside the list in a wide window (kept in [view]; "" = the first one). */
+    val habitPicked = MutableStateFlow("")
     /** How the owner left each screen. */
     val view = ViewState(context)
     /** Set to show the Focus area (from a task's "Start focus"). */
@@ -189,6 +191,7 @@ class ZenApp(private val context: Context) {
 
     @OptIn(FlowPreview::class)
     fun start() {
+        habitPicked.value = view.habitPick
         HabitArt.start(context)
         scope.launch(Dispatchers.Default) { HabitArt.warmUp() }
         finishPomoIfDue()

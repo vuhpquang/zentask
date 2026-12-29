@@ -35,6 +35,24 @@ data class PageTrail(val pages: List<Page>, private val next: Int) {
         else -> { val old = top.id; PageTrail(pages.map { if (it.id == old) it.copy(fate = Fate.Replaced) else it } + Page(next, key), next + 1) }
     }
 
+    /**
+     * [key] beside the page [from], which is still in use under the pages shown next to it (a wide window): those make way.
+     * The one on top stays under the new page until that one covers it.
+     */
+    fun beside(key: String, from: Int): PageTrail {
+        val old = top
+        if (old.id == from) return open(key, from)
+        val at = pages.indexOfFirst { it.id == from }
+        if (at < 0 || old.key == key) return this
+        return PageTrail(pages.mapIndexedNotNull { i, p ->
+            when {
+                i <= at || p.fate == Fate.Leaving -> p
+                p.id == old.id -> p.copy(fate = Fate.Replaced)
+                else -> null
+            }
+        } + Page(next, key), next + 1)
+    }
+
     /** One page back; the first page stays. */
     fun back(from: Int? = null): PageTrail {
         val leaving = top.id

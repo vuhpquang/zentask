@@ -76,6 +76,17 @@ private fun Handle(label: String, modifier: Modifier, span: MinuteSpan, hourHeig
     }
 }
 
+/** The top and bottom edge of a block under a mouse or a hovering pen: a small bar to pull ([SpanDrag]). */
+@Composable
+fun EdgePill(label: String, modifier: Modifier, span: MinuteSpan, hourHeight: Dp, change: (MinuteSpan) -> Unit, commit: () -> Unit, edit: (MinuteSpan, Double) -> MinuteSpan) {
+    Box(
+        modifier.size(EDGE_HIT, EDGE_HIT / 2).semantics { contentDescription = label }.spanDrag(span, hourHeight, change, commit, {}, edit),
+        contentAlignment = Alignment.Center,
+    ) { Box(Modifier.size(28.dp, 7.dp).background(MaterialTheme.colorScheme.primary, CircleShape)) }
+}
+
+private val EDGE_HIT = 40.dp
+
 @Composable
 private fun Modifier.spanDrag(
     span: MinuteSpan, hourHeight: Dp, change: (MinuteSpan) -> Unit, commit: () -> Unit, held: (Boolean) -> Unit = {}, edit: (MinuteSpan, Double) -> MinuteSpan,

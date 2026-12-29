@@ -15,10 +15,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -107,4 +110,32 @@ fun DetailRow(icon: ImageVector?, text: String, onClick: () -> Unit, placeholder
             fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/** The title of a column in a wide window. */
+@Composable
+fun ColumnTitle(text: String, trailing: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        trailing()
+    }
+}
+
+/** Leaves a page: an arrow back on a page of its own, ✕ on a sheet or column beside another one. */
+@Composable
+fun CloseButton(close: () -> Unit) {
+    val back = LocalPagePlace.current == PagePlace.Full
+    androidx.compose.material3.IconButton(onClick = close) {
+        Icon(if (back) Icons.AutoMirrored.Filled.ArrowBack else Icons.Filled.Close, if (back) "Back" else "Close")
+    }
+}
+
+/** The name of an icon-only button, shown while a mouse or pen rests on it (and on a long press). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun Hint(text: String, content: @Composable () -> Unit) {
+    androidx.compose.material3.TooltipBox(
+        androidx.compose.material3.TooltipDefaults.rememberTooltipPositionProvider(androidx.compose.material3.TooltipAnchorPosition.Above),
+        tooltip = { PlainTooltip { androidx.compose.material3.Text(text) } }, state = androidx.compose.material3.rememberTooltipState(), content = content,
+    )
 }

@@ -103,4 +103,24 @@ class PageTrailTest {
         stack.settled(1)
         assertFalse(stack.covered)
     }
+
+    @Test fun besideAPageStillInUseTheNextOneTakesThePlaceOfTheLast() {
+        val from = tabs.top.id
+        val one = tabs.beside("task:1", from)
+        assertEquals(listOf("tabs", "task:1"), one.live())
+        val two = one.beside("task:2", from)
+        assertEquals(listOf("tabs", "task:2"), two.live())
+        // Drawn under the new one until that covers it, then gone; Back is the list again.
+        assertEquals(listOf("tabs", "task:1", "task:2"), two.keys())
+        assertEquals(listOf("tabs", "task:2"), two.settled(two.top.id).keys())
+        assertEquals("tabs", two.back().top.key)
+        // The row that is already open, tapped again.
+        assertSame(two, two.beside("task:2", from))
+    }
+
+    @Test fun besideClosesWhatWasOpenedFromThatColumn() {
+        val deep = tabs.open("habit:one:1").open("habit:edit:1").beside("habit:one:2", tabs.top.id)
+        assertEquals(listOf("tabs", "habit:one:2"), deep.live())
+        assertEquals("tabs", deep.back().top.key)
+    }
 }

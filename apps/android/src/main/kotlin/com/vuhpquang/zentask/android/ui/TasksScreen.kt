@@ -113,6 +113,9 @@ import com.vuhpquang.zentask.tasks.isDone
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Settings
 import java.time.Instant
@@ -262,7 +265,7 @@ private fun ListPage(app: ZenApp, index: TaskIndex?, pick: ListPick, openTask: (
         floatingActionButton = {
             val kanban = (pick as? ListPick.InProject)?.let { p -> index?.projects?.firstOrNull { it.id == p.id }?.viewMode == "kanban" } == true
             if (pick != ListPick.Matrix && !kanban && (pick !is ListPick.Smart || pick.list !in setOf(SmartList.COMPLETED, SmartList.WONT_DO, SmartList.TRASH))) {
-                AddFab("Add task") { adding = true }
+                AddButton("Add task") { adding = true }
             }
         },
     ) { padding ->
@@ -744,6 +747,8 @@ fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
     }
     val scroll = rememberScrollState()
     val pages = rememberPageStack("task")
+    // On a sheet or column beside its list: icons for what is done most, like the Mac's.
+    val beside = LocalPagePlace.current != PagePlace.Full
     PageHost(pages) {
         if (key == "reminder") {
             RuleEditorScreen(app, RuleSubject.of(task), ReminderRule.of(task), ::back) { app.core.habits.setTaskRule(taskId, it); back() }
@@ -752,9 +757,12 @@ fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(listName(index, task.projectId)) },
-                    navigationIcon = { IconButton(onClick = { commit(); close() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                    actions = { TaskMenu(app, task) { close() } },
+                    title = { if (!beside) Text(listName(index, task.projectId)) },
+                    navigationIcon = { CloseButton { commit(); close() } },
+                    actions = {
+                        if (beside && task.trashedAt == null) TaskTools(app, index, task) { commit(); close() }
+                        TaskMenu(app, task) { close() }
+                    },
                 )
             },
         ) { padding ->
@@ -764,7 +772,7 @@ fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     TextField(
                         value = title, onValueChange = { title = it },
-                        textStyle = MaterialTheme.typography.titleLarge,
+                        textStyle = if (beside) MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f),
                         colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
                             focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
@@ -850,7 +858,11 @@ fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
                                 // so typing Markdown never swaps the field out.
                                 if (f.isFocused) { editingNotes = true; notesHadFocus = true } else if (notesHadFocus) { editingNotes = false; notesHadFocus = false }
                             },
-                        minLines = 3,
+                        minLines = if (beside) 5 else 3,
+                        // Room to write in with a pen.
+                        shape = if (beside) RoundedCornerShape(12.dp) else androidx.compose.material3.OutlinedTextFieldDefaults.shape,
+                        colors = if (beside) androidx.compose.material3.OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Zen.selected, focusedContainerColor = Zen.selected, unfocusedBorderColor = Color.Transparent)
+                            else androidx.compose.material3.OutlinedTextFieldDefaults.colors(),
                     )
                     LaunchedEffect(editingNotes) { if (editingNotes) runCatching { focusNotes.requestFocus() } }
                 }
@@ -861,6 +873,28 @@ fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
         }
     }
     if (picking == "date") DueDialog(app, task) { picking = null }
+}
+
+/** Focus, another list, Trash: over a task shown beside its list. */
+@Composable
+private fun TaskTools(app: ZenApp, index: TaskIndex?, task: Task, close: () -> Unit) {
+    val desk = LocalDesk.current ?: return
+    var moving by remember { mutableStateOf(false) }
+    if (!task.isDone && task.status != TaskStatus.WONT_DO) Hint("Start focus") { IconButton(onClick = { app.focusOn(task.id) }) { Icon(Icons.Outlined.Timer, "Start focus") } }
+    Box {
+        Hint("Move to list") { IconButton(onClick = { moving = true }) { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, "Move to list") } }
+        DropdownMenu(expanded = moving, onDismissRequest = { moving = false }) { ListItems(index, task) { id, name -> moving = false; desk.toList(task, id, name) } }
+    }
+    Hint("Move to Trash") { IconButton(onClick = { close(); desk.trash(task) }) { Icon(Icons.Outlined.Delete, "Move to Trash", tint = Zen.high) } }
+}
+
+/** Every list as a menu's rows, the task's own one bold. */
+@Composable
+internal fun ListItems(index: TaskIndex?, task: Task, pick: (id: String, name: String) -> Unit) {
+    for ((id, name, color) in listOf(Triple(Project.INBOX_ID, "Inbox", null)) + liveLists(index).map { Triple(it.id, it.name, it.color) }) {
+        DropdownMenuItem(text = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (id == task.projectId) FontWeight.SemiBold else null) },
+            leadingIcon = { Swatch(ZenColors.hex(color) ?: MaterialTheme.colorScheme.primary, 12.dp) }, onClick = { pick(id, name) })
+    }
 }
 
 /**
@@ -941,7 +975,7 @@ private fun AddLine(hint: String, value: String, onChange: (String) -> Unit, sub
 
 /** Date (and optional time) for a task; Clear removes it. */
 @Composable
-private fun DueDialog(app: ZenApp, task: Task, close: () -> Unit) {
+internal fun DueDialog(app: ZenApp, task: Task, close: () -> Unit) {
     val zone = ZoneId.systemDefault()
     val current = (task.startDate ?: task.dueDate)?.let { Instant.ofEpochMilli(it).atZone(zone) }
     val dateState = rememberDatePickerState(initialSelectedDateMillis = (current?.toLocalDate() ?: LocalDate.now(zone)).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli())

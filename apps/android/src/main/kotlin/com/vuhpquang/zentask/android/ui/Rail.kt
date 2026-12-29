@@ -1,0 +1,104 @@
+package com.vuhpquang.zentask.android.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.vuhpquang.zentask.android.Area
+import com.vuhpquang.zentask.android.Tool
+import com.vuhpquang.zentask.android.ZenApp
+
+/** The left edge of a wide window, like the Mac's: "+", the tabs with their names, then search, sync, the tools and Settings. */
+@Composable
+internal fun Rail(
+    app: ZenApp, shown: List<Area>, tools: List<Tool>, area: Area?, page: String, add: AddActions.Action?,
+    addNow: () -> Unit, pick: (Area) -> Unit, open: (String) -> Unit,
+) {
+    val line = Zen.border
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(Zen.sidebar).drawBehind { drawLine(line, Offset(size.width - 0.5.dp.toPx(), 0f), Offset(size.width - 0.5.dp.toPx(), size.height), 1.dp.toPx()) }
+            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical)),
+    ) {
+        val room = maxHeight
+        // A low window scrolls the rail instead of dropping anything.
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = room).padding(top = 12.dp, bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(
+                    Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary).clickable(enabled = add != null, role = Role.Button, onClick = addNow),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Filled.Add, add?.label ?: "Add", tint = Zen.onAccent, modifier = Modifier.size(26.dp)) }
+                Spacer(Modifier.height(4.dp))
+                for (a in shown) RailTab(a.title, a.icon, a == area) { pick(a) }
+            }
+            Column(Modifier.padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                RailTool("Search", Icons.Outlined.Search, page == "search") { open("search") }
+                CompositionLocalProvider(LocalContentColor provides Zen.rail) { Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { SyncButton(app) } }
+                for (t in tools) RailTool(t.title, t.icon, page == "tool:${t.name}") { open("tool:${t.name}") }
+                HorizontalDivider(Modifier.width(36.dp).padding(vertical = 5.dp), color = line)
+                RailTool("Settings", Icons.Outlined.Settings, page == "settings") { open("settings") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RailTab(title: String, icon: ImageVector, on: Boolean, pick: () -> Unit) {
+    val ink = if (on) MaterialTheme.colorScheme.onPrimaryContainer else Zen.rail
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        Modifier.size(68.dp, 54.dp).clip(shape).then(if (on) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier).selectable(on, role = Role.Tab, onClick = pick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, null, Modifier.size(24.dp), tint = ink)
+        Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = ink, maxLines = 1)
+    }
+}
+
+@Composable
+private fun RailTool(title: String, icon: ImageVector, on: Boolean, open: () -> Unit) {
+    Hint(title) {
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).then(if (on) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier).clickable(role = Role.Button, onClick = open),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, title, Modifier.size(22.dp), tint = if (on) MaterialTheme.colorScheme.onPrimaryContainer else Zen.rail) }
+    }
+}

@@ -12,7 +12,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -27,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,9 +41,34 @@ import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.mapSaver
+import androidx.compose.ui.unit.dp
+import com.vuhpquang.zentask.android.ui.AddActions
 import com.vuhpquang.zentask.android.ui.CalendarScreen
+import com.vuhpquang.zentask.android.ui.LocalAddActions
+import com.vuhpquang.zentask.android.ui.DayBar
+import com.vuhpquang.zentask.android.ui.HeldTask
+import com.vuhpquang.zentask.android.ui.LocalDesk
+import com.vuhpquang.zentask.android.ui.LocalOpenTask
+import com.vuhpquang.zentask.android.ui.TIMELINE_SETTINGS
+import com.vuhpquang.zentask.android.ui.TaskDesk
+import com.vuhpquang.zentask.android.ui.LocalRoom
+import com.vuhpquang.zentask.android.ui.MatrixScreen
+import com.vuhpquang.zentask.android.ui.PagePlace
+import com.vuhpquang.zentask.android.ui.PageRoom
+import com.vuhpquang.zentask.android.ui.PageTrail
+import com.vuhpquang.zentask.android.ui.Rail
+import com.vuhpquang.zentask.android.ui.Reading
+import com.vuhpquang.zentask.android.ui.Room
+import com.vuhpquang.zentask.android.ui.pagePlace
+import com.vuhpquang.zentask.android.ui.windowRoom
 import com.vuhpquang.zentask.android.ui.CountdownScreen
 import com.vuhpquang.zentask.android.ui.FocusScreen
 import com.vuhpquang.zentask.android.ui.HabitPageScreen
@@ -145,6 +173,9 @@ internal const val HABIT_PAGE = "habit:"
 
 @Composable
 private fun ZenTaskRoot(zen: ZenApp) {
+    val room = windowRoom()
+    val adds = remember { AddActions() }
+    val desk = rememberCoroutineScope().let { scope -> remember { TaskDesk(zen, scope) } }
     val hiddenTabs by zen.hiddenTabs.collectAsState()
     val shown = Area.entries.filter { it == Area.Today || it.name !in hiddenTabs }
     // Opens on the tab used last, like the Mac app.
@@ -194,33 +225,78 @@ private fun ZenTaskRoot(zen: ZenApp) {
     LaunchedEffect(hiddenTabs) { if (area !in shown) area = Area.Today }
     // Habits and Rewards scroll back to where they were after another tab.
     val kept = rememberSaveableStateHolder()
-    PageHost(pages) {
-        when {
-            key == TABS -> Tabs(zen, shown, hiddenTabs, area, pages.covered, kept, ::open) { area = it }
-            key == "settings" -> SettingsScreen(zen, ::back)
-            key == "places" -> PlacesScreen(zen, ::back)
-            key == "stats" -> StatsScreen(zen, ::back)
-            key == "search" -> SearchScreen(zen, open = { open("task:$it") }, openSettings = { open("settings") }, close = ::back)
-            key.startsWith("task:") -> TaskDetailScreen(zen, key.removePrefix("task:"), ::back)
-            key == "tool:Countdown" -> CountdownScreen(zen, ::back)
-            key == "tool:Focus" -> FocusScreen(zen, ::back)
-            key.startsWith(HABIT_PAGE) -> HabitPageScreen(zen, key.removePrefix(HABIT_PAGE), go = { open(HABIT_PAGE + it) }, back = ::back)
-            key == "progress" -> ProgressScreen(zen, ::back)
-            else -> LaunchedEffect(Unit) { back() }
+
+    // A wide window: the rail switches tabs from anywhere, and a task left open beside its list is there again on coming back.
+    val leftOpen = rememberSaveable(saver = mapSaver({ it.toMap() }, { m -> mutableStateMapOf<String, String>().apply { m.forEach { (k, v) -> put(k, v as String) } } })) { mutableStateMapOf<String, String>() }
+    fun place(key: String, host: String) = pagePlace(key, host, room, area)
+    fun beside(): Boolean = pages.top.key.startsWith("task:") && pages.trail.depth == 2 && place(pages.top.key, TABS) == PagePlace.Pane
+    fun go(to: Area) {
+        val open = pages.top.key.takeIf { beside() }
+        if (to == area && (open != null || !pages.covered)) return
+        if (open != null) leftOpen[area.name] = open
+        else if (to != area && !pages.covered) leftOpen.remove(area.name)
+        pages.home()
+        area = to
+        leftOpen[to.name]?.let { if (place(it, TABS) == PagePlace.Pane) pages.open(it, moving = false) }
+    }
+    // With columns the habit picked is always beside the list, so it needs no page of its own there.
+    LaunchedEffect(top.id, room.panes, area) {
+        if (top.key.startsWith("${HABIT_PAGE}one:") && pages.trail.depth == 2 && place(top.key, TABS) == PagePlace.Pane) {
+            zen.view.habitPick = top.key.substringAfterLast(':')
+            zen.habitPicked.value = zen.view.habitPick
+            pages.home()
+        }
+    }
+    fun addNow() {
+        // From a page over the tabs (Settings, Search…) back to the tab first, so the new thing shows.
+        if (pages.trail.depth > 1 && !beside()) pages.home()
+        adds.now?.run?.invoke()
+    }
+
+    CompositionLocalProvider(LocalRoom provides room, LocalAddActions provides adds, LocalDesk provides desk.takeIf { room.rail }, LocalOpenTask provides pages.top.key.takeIf { room.rail && it.startsWith("task:") }?.removePrefix("task:")) {
+        val full = pages.trail.pages.lastOrNull { it.fate == PageTrail.Fate.Here && (it.key == TABS || place(it.key, TABS) == PagePlace.Full) }?.key ?: TABS
+        Box(Modifier.fillMaxSize()) {
+        PageHost(
+            pages, room = if (room.rail) PageRoom(Room.RAIL_WIDTH, room.side, room.pane(area)) else PageRoom(), place = ::place,
+            rail = { Rail(zen, shown, Tool.entries.filter { it.name !in hiddenTabs }, area.takeIf { full == TABS }, full, adds.now, ::addNow, ::go) { if (it != full) { if (full != TABS) pages.home(); pages.open(it) } } },
+        ) {
+            when {
+                key == TABS -> Tabs(zen, shown, hiddenTabs, area, pages.covered, kept, ::open, closeBeside = { pages.home() }) { if (room.rail) go(it) else area = it }
+                key == "settings" -> Reading { SettingsScreen(zen, close = ::back) }
+                key == TIMELINE_SETTINGS -> SettingsScreen(zen, "timeline", ::back)
+                key == "places" -> Reading { PlacesScreen(zen, ::back) }
+                key == "stats" -> Reading { StatsScreen(zen, ::back) }
+                key == "search" -> Reading { SearchScreen(zen, open = { open("task:$it") }, openSettings = { open("settings") }, close = ::back) }
+                key.startsWith("task:") -> TaskDetailScreen(zen, key.removePrefix("task:"), ::back)
+                key == "tool:Countdown" -> CountdownScreen(zen, ::back)
+                key == "tool:Focus" -> Reading { FocusScreen(zen, ::back) }
+                key == "tool:Matrix" -> MatrixScreen(zen, { open("task:$it") }, ::back)
+                key.startsWith(HABIT_PAGE) -> HabitPageScreen(zen, key.removePrefix(HABIT_PAGE), go = { open(HABIT_PAGE + it) }, back = ::back)
+                key == "progress" -> ProgressScreen(zen, ::back)
+                else -> LaunchedEffect(Unit) { back() }
+            }
+        }
+        // Over every column: where a dragged task can go, the task itself, and what was just done to one.
+        if (room.rail) {
+            if (area == Area.Lists && full == TABS) DayBar(zen, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = Room.RAIL_WIDTH + 12.dp, end = 12.dp, bottom = 12.dp).widthIn(max = 860.dp))
+            SnackbarHost(desk.snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = Room.RAIL_WIDTH).widthIn(max = 560.dp))
+            HeldTask(zen, desk)
+        }
         }
     }
 }
 
-/** The first page of the app: the bottom tabs. */
-private const val TABS = "tabs"
+/** The first page of the app: the tabs. */
+internal const val TABS = "tabs"
 
 @Composable
 private fun Tabs(
     zen: ZenApp, shown: List<Area>, hiddenTabs: Set<String>, area: Area, covered: Boolean, kept: SaveableStateHolder,
-    open: (String) -> Unit, pick: (Area) -> Unit,
+    open: (String) -> Unit, closeBeside: () -> Unit, pick: (Area) -> Unit,
 ) {
+    val wide = LocalRoom.current.rail
     Scaffold(bottomBar = {
-        if (shown.size > 1) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        if (shown.size > 1 && !wide) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
             for (a in shown) {
                 NavigationBarItem(selected = area == a, onClick = {
                     // Lists again while in a list: back to all lists.
@@ -230,14 +306,14 @@ private fun Tabs(
             }
         }
     }) { padding ->
-        Box(Modifier.padding(bottom = padding.calculateBottomPadding()).fillMaxSize()) {
+        Box(Modifier.padding(bottom = if (wide) 0.dp else padding.calculateBottomPadding()).fillMaxSize()) {
             // Tabs cross-fade; one that changes under a page moving away is simply there.
             Crossfade(area, animationSpec = PageMotion.tabs(covered), label = "area") { shown ->
                 when (shown) {
-                    Area.Today -> TodayScreen(zen, openTask = { open("task:$it") }, openSearch = { open("search") }, openProgress = { open("progress") })
+                    Area.Today -> TodayScreen(zen, openTask = { open("task:$it") }, openSearch = { open("search") }, openProgress = { open("progress") }, openTimeline = { open(TIMELINE_SETTINGS) })
                     Area.Calendar -> CalendarScreen(zen, openSearch = { open("search") })
                     Area.Habits -> kept.SaveableStateProvider("habits") {
-                        HabitsScreen(zen, openSearch = { open("search") }, openRewards = if (Area.Rewards.name in hiddenTabs) null else ({ pick(Area.Rewards) }), openPage = { open(HABIT_PAGE + it) })
+                        HabitsScreen(zen, openSearch = { open("search") }, openRewards = if (Area.Rewards.name in hiddenTabs) null else ({ pick(Area.Rewards) }), closeBeside = closeBeside, openPage = { open(HABIT_PAGE + it) })
                     }
                     Area.Rewards -> kept.SaveableStateProvider("rewards") { RewardsScreen(zen, openPage = { open(HABIT_PAGE + it) }) }
                     Area.Lists -> TasksScreen(zen, openTask = { open("task:$it") }, openSettings = { open("settings") }, openSearch = { open("search") },

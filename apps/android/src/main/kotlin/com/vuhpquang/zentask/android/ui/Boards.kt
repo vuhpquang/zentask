@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -31,9 +32,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -132,6 +136,16 @@ fun MatrixBoard(app: ZenApp, index: TaskIndex?, open: (String) -> Unit) {
             }
         }
     }
+}
+
+/** The Matrix as a page of its own, from the rail of a wide window. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun MatrixScreen(app: ZenApp, open: (String) -> Unit, back: () -> Unit) {
+    val index by app.index.collectAsState()
+    Scaffold(topBar = {
+        TopAppBar(title = { Text("Matrix") }, navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } })
+    }) { padding -> Box(Modifier.padding(padding).fillMaxSize()) { MatrixBoard(app, index, open) } }
 }
 
 /** Kanban: one column per list section, add a task at the bottom of a column, long-press to move between sections. */

@@ -81,6 +81,9 @@ object Zen {
     val secondary: Color @Composable get() = c(p.secondary)
     val border: Color @Composable get() = c(p.line)
     val selected: Color @Composable get() = c(p.selectedRow)
+    /** The rail and the list of lists in a wide window, and what isn't selected on the rail. */
+    val sidebar: Color @Composable get() = c(p.sidebar)
+    val rail: Color @Composable get() = c(p.rail)
     val overdue: Color @Composable get() = c(p.overdue)
     val high: Color @Composable get() = c(p.high)
     val medium: Color @Composable get() = c(p.medium)
