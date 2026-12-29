@@ -145,7 +145,7 @@ fun TodayScreen(app: ZenApp, openTask: (String) -> Unit, openSearch: () -> Unit,
         }
     }
 
-    if (LocalRoom.current.rail) TodayWide(
+    PerLayout { wide -> if (wide) TodayWide(
         app, board, progress, slots, showHabits, planCard.takeIf { !planDismissed && planCount > 0 }, snackbar, adding, { adding = it },
         openTask, openProgress, openTimeline, plan = { planning = true }, suggest = suggest, pickTime = { timing = it }, accept = ::accept,
     ) else Scaffold(
@@ -175,7 +175,7 @@ fun TodayScreen(app: ZenApp, openTask: (String) -> Unit, openSearch: () -> Unit,
                 if (board.countdowns.isNotEmpty()) item(key = "countdowns") { CountdownsSoon(board) }
             }
         }
-    }
+    } }
     // "New record" once a day while today makes the longest streak so far.
     var celebrated by remember { mutableStateOf(prefs.getInt("progress.celebrated", 0)) }
     progress?.let { p ->

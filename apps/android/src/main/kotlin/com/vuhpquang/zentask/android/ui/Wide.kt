@@ -12,6 +12,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,6 +92,13 @@ internal fun pagePlace(key: String, host: String, room: Room, area: Area): PageP
 
 /** A form's ✕ and Save close it; a tap beside it doesn't, so nothing typed is lost by accident. */
 internal fun keepsOpen(key: String): Boolean = key.startsWith(HABIT_PAGE) && key.removePrefix(HABIT_PAGE).substringBefore(':') in HABIT_FORMS
+
+/** A tab with a layout of its own for a wide window: each of the two keeps its scroll while the window has the size of the other. */
+@Composable
+fun PerLayout(content: @Composable (wide: Boolean) -> Unit) {
+    val wide = LocalRoom.current.rail
+    rememberSaveableStateHolder().SaveableStateProvider(wide) { content(wide) }
+}
 
 /** Keeps a page of text readable in a wide window; as wide as the window on a phone. */
 @Composable

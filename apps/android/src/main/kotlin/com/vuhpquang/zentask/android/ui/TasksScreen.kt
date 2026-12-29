@@ -234,7 +234,7 @@ fun TasksScreen(
     LaunchedEffect(index) {
         index?.let { if (pickKey != LISTS_HOME && !ViewState.stillThere(pickKey, it)) pages.home() }
     }
-    if (LocalRoom.current.rail) ListsWide(app, index, pickKey, {
+    PerLayout { wide -> if (wide) ListsWide(app, index, pickKey, {
         // What was open beside the list belongs to the list left.
         if (it.key != pickKey) closeBeside()
         if (pages.covered) pages.swap(it.key, moving = false) else pages.open(it.key, moving = false)
@@ -242,7 +242,7 @@ fun TasksScreen(
     else PageHost(pages) {
         if (key == LISTS_HOME) ListsHome(app, index, onPick = { open(it.key) }, openSettings = openSettings, openStats = openStats, openSearch = openSearch, openTool = openTool)
         else ListPage(app, index, ListPick.parse(key), openTask, openSearch, ::back)
-    }
+    } }
 }
 
 /** One list, or the Matrix, over all lists. */
