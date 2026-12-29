@@ -160,8 +160,8 @@ Every animation goes through `Motion` (`DesignSystem/Motion.swift`): `Motion.row
 350 ms before leaving; rows animate within one list (≤ 300 rows), another list fades in.
 
 **macOS: a cross-fade in place** (`Motion.fade`, 180 ms) wherever content is swapped: areas, Habits List / Day / Gallery /
-Review and the selected habit, list / kanban / timeline, Summary, Statistics, countdown filter. Nothing slides, and a side
-panel that stays (habit details) stays still.
+Review. Nothing slides, and a side panel that stays (habit details) stays still. Known gap: another habit's details, kanban /
+timeline, Summary and Statistics still switch at once (`docs/backlog.md`).
 
 **Android: pages slide a short way and fade** (`PageMotion` in `ui/PageHost.kt`, one place for every number):
 
