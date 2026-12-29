@@ -288,7 +288,7 @@ private fun ZenTaskRoot(zen: ZenApp, keys: DeskKeys) {
     if (adding) AddTaskDialog(zen, AddStart(), desk.snackbar, rememberCoroutineScope(), { pages.open("task:$it") }) { adding = false }
     fun addNow() {
         // From a page over the tabs (Settings, Search…) back to the tab first, so the new thing shows.
-        if (pages.trail.depth > 1 && !beside()) pages.home()
+        if (pages.trail.depth > 1 && !beside() && adds.now?.here != true) pages.home()
         adds.now?.run?.invoke() ?: run { adding = true }
     }
     // Set after every composition, so a shortcut acts on what is on screen now.

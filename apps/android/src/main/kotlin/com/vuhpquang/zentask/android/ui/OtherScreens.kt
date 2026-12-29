@@ -152,7 +152,10 @@ fun CountdownScreen(app: ZenApp, back: (() -> Unit)? = null) {
                 }
             })
         },
-        floatingActionButton = { FloatingActionButton(onClick = { creating = true }) { Icon(Icons.Filled.Add, "New countdown") } },
+        floatingActionButton = {
+            if (LocalRoom.current.rail) AddButton("New countdown", here = true) { creating = true }
+            else FloatingActionButton(onClick = { creating = true }) { Icon(Icons.Filled.Add, "New countdown") }
+        },
     ) { padding ->
         if (cards.isEmpty()) {
             Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (showArchived) "No archived countdowns" else "No countdowns yet", color = MaterialTheme.colorScheme.onSurfaceVariant) }

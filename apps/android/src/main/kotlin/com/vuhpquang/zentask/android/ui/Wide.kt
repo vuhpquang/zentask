@@ -104,7 +104,7 @@ fun Reading(narrow: Boolean = true, content: @Composable () -> Unit) {
 /** What "+" adds on the tab being shown: a button of its own on a phone, the rail's "+" and Ctrl+N in a wide window. */
 @Stable
 class AddActions {
-    class Action(val label: String, val run: () -> Unit)
+    class Action(val label: String, /** On a page over the tabs, which it adds to. */ val here: Boolean, val run: () -> Unit)
     private val all = mutableStateListOf<Action>()
     val now: Action? get() = all.lastOrNull()
     fun add(a: Action) { all.add(a) }
@@ -115,11 +115,11 @@ val LocalAddActions = staticCompositionLocalOf<AddActions?> { null }
 
 /** The tab's "add" action; [shown] = false hides the phone's button for now. */
 @Composable
-fun AddButton(label: String, shown: Boolean = true, onClick: () -> Unit) {
+fun AddButton(label: String, shown: Boolean = true, here: Boolean = false, onClick: () -> Unit) {
     val actions = LocalAddActions.current
     val run by rememberUpdatedState(onClick)
     if (LocalRoom.current.rail && actions != null) DisposableEffect(actions, label) {
-        val a = AddActions.Action(label) { run() }
+        val a = AddActions.Action(label, here) { run() }
         actions.add(a)
         onDispose { actions.remove(a) }
     } else if (shown) AddFab(label, onClick)
