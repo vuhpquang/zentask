@@ -208,8 +208,9 @@ class ReminderRuleTest {
 
     @Test
     fun automaticScriptsCatchUp() {
-        val store = ZenStore(createSqlDriver(null))
         var now = at(7 * 60)
+        // The same clock for the store: it dates the habit, and a habit made "tomorrow" isn't due yet.
+        val store = ZenStore(createSqlDriver(null), wall = { now.toEpochMilliseconds() })
         val center = HabitCenter(store, { now }, { z })
         store.put(EntityTypes.habit, Habit(id = "h", name = "Epic", script = HabitScript("true", HabitScript.AUTO).encode(), remindWhen = rule(listOf(l("time", "08:00")), listOf(l("time", "20:00"))).encode()))
         assertEquals(0, center.scriptsDue().size)
