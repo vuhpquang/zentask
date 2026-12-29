@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.vuhpquang.zentask.android.ZenApp
 import com.vuhpquang.zentask.habits.DayState
 import com.vuhpquang.zentask.habits.HabitRow
@@ -98,7 +100,7 @@ private fun detail(app: ZenApp, id: String): DetailState? {
 
 /** One habit: how it is going, what it is tied to, and its month, where past days are put right. */
 @Composable
-fun HabitDetailScreen(app: ZenApp, id: String, go: (String) -> Unit, close: () -> Unit) {
+fun HabitDetailScreen(app: ZenApp, id: String, go: (String) -> Unit, close: () -> Unit, /** Always there, beside the habits. */ column: Boolean = false) {
     val revision by app.revision.collectAsState()
     val s = loaded(revision, id) { detail(app, id) } ?: return
     val row = s.row
@@ -112,12 +114,18 @@ fun HabitDetailScreen(app: ZenApp, id: String, go: (String) -> Unit, close: () -
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            PageBar("", close) {
+            @Composable fun actions() {
+                if (column && !row.archived && !h.isAvoid && !row.doneToday && !row.skippedToday && row.dueToday) Hint("Skip today") {
+                    IconButton(onClick = { app.core.habits.skip(h.id, row.todayStamp) }) { Icon(Icons.Outlined.SkipNext, "Skip today", tint = Zen.secondary) }
+                }
                 IconButton(onClick = { go(HabitPage.edit(id)) }) { Icon(Icons.Outlined.Edit, "Edit", tint = Zen.secondary) }
                 MoreMenu(app, row, go, close) { deleting = true }
             }
+            if (column) Row(Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(end = 4.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { actions() }
+            else PageBar("", close) { actions() }
         },
-        bottomBar = { if (!row.archived) Footer(app, row, go) { typingFor = row.todayStamp } },
+        // The check is in the list beside it; waiting and slipping are only here.
+        bottomBar = { if (!row.archived && (!column || h.isAvoid)) Footer(app, row, go) { typingFor = row.todayStamp } },
     ) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -147,12 +155,12 @@ fun HabitDetailScreen(app: ZenApp, id: String, go: (String) -> Unit, close: () -
                 }
             }
             if (!h.isAvoid) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((value, label) in stats(row)) Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Zen.selected).padding(horizontal = 14.dp, vertical = 11.dp)) {
+                for ((value, label) in stats(row)) Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Zen.selected).padding(horizontal = if (column) 9.dp else 14.dp, vertical = 11.dp)) {
                     Text(value, style = HabitText.number(MaterialTheme.typography.titleLarge), maxLines = 1)
-                    Text(label, style = HabitText.line, color = Zen.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(label, style = if (column) HabitText.line.copy(fontSize = 12.sp) else HabitText.line, color = Zen.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            HabitCard {
+            FactCard {
                 if (s.after != null) FactRow(Icons.Outlined.Link, "After ${s.after}") { go(HabitPage.ARRANGE) }
                 if (s.instead != null) FactRow(Icons.Outlined.SwapHoriz, s.instead) { h.insteadId?.let { go(HabitPage.one(it)) } }
                 FactRow(Icons.Outlined.NotificationsNone, s.reminds ?: "No reminder", quiet = s.reminds == null) { go(if (h.isAvoid) HabitPage.edit(id) else HabitPage.rule(id)) }
@@ -189,6 +197,10 @@ private fun tapDay(app: ZenApp, row: HabitRow, stamp: Int, type: () -> Unit) {
         else -> app.checkIn(h.id, stamp)
     }
 }
+
+/** A card, or just the rows where the page is one already. */
+@Composable
+private fun FactCard(rows: @Composable () -> Unit) = if (LocalPagePlace.current == PagePlace.Full) HabitCard { rows() } else Column { rows() }
 
 @Composable
 private fun FactRow(icon: ImageVector, text: String, quiet: Boolean = false, open: () -> Unit) {

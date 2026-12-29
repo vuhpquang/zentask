@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -36,6 +37,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -84,6 +86,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.vuhpquang.zentask.android.ZenApp
 import com.vuhpquang.zentask.habits.HabitBadge
@@ -115,22 +118,79 @@ fun RewardsScreen(app: ZenApp, openPage: (String) -> Unit) {
             if (snack.showSnackbar("${item.name} is yours", "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) app.core.habits.undoBuy(entry)
         }
     }
+    val desk = LocalDesk.current
+    if (desk != null) {
+        AddButton("New reward") { adding = true }
+        RewardsWide(board, claim = { app.core.habits.claim(it.id) }, buy = { item -> app.core.habits.buy(item.id)?.let { entry -> desk.say("${item.name} is yours") { app.core.habits.undoBuy(entry) } } },
+            edit = { editing = app.core.habits.reward(it.id) }, add = { adding = true }) { openPage(HabitPage.BADGES) }
+    }
     if (adding || editing != null) RewardSheet(app, editing, board?.let { b -> { b.daysFor(it) } } ?: { 1 }) { adding = false; editing = null }
-    Scaffold(
+    if (desk == null) Scaffold(
         containerColor = MaterialTheme.colorScheme.background, snackbarHost = { SnackbarHost(snack) },
         floatingActionButton = { AddButton("New reward") { adding = true } },
     ) { padding ->
         Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Rewards", style = HabitText.title, modifier = Modifier.weight(1f))
-                val teal = artTone("teal")
-                CountPill(Modifier.padding(end = 8.dp), teal, "${board?.shields ?: 0} streak shields") {
-                    ArtGlyph(HabitArt.data.shield, "teal", 21.dp)
-                    Text("${board?.shields ?: 0}", style = HabitText.label.copy(fontWeight = FontWeight.Bold), color = teal.ink)
-                }
+                ShieldPill(board?.shields ?: 0)
                 CoinPill(board?.coins ?: 0)
             }
             if (board != null) RewardsBody(board, claim = { app.core.habits.claim(it.id) }, buy = ::buy, edit = { editing = app.core.habits.reward(it.id) }) { openPage(HabitPage.BADGES) }
+        }
+    }
+}
+
+@Composable
+private fun ShieldPill(count: Int) {
+    val teal = artTone("teal")
+    CountPill(Modifier.padding(end = 8.dp), teal, "$count streak shields") {
+        ArtGlyph(HabitArt.data.shield, "teal", 21.dp)
+        Text("$count", style = HabitText.label.copy(fontWeight = FontWeight.Bold), color = teal.ink)
+    }
+}
+
+/** Rewards in a wide window, laid out as on the Mac: the quests beside each other, the store, a shelf of badges. */
+@Composable
+private fun RewardsWide(b: RewardsBoard?, claim: (HabitQuest) -> Unit, buy: (StoreItem) -> Unit, edit: (StoreItem) -> Unit, add: () -> Unit, badges: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+    val across = when { maxWidth >= 860.dp -> 3; maxWidth >= 600.dp -> 2; else -> 1 }
+    val shelf = ((maxWidth - 40.dp) / 104.dp).toInt().coerceAtLeast(4)
+    LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        @Composable fun title(text: String, trailing: @Composable () -> Unit = {}) = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, Modifier.weight(1f), style = HabitText.section)
+            trailing()
+        }
+        item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Rewards", style = HabitText.title, modifier = Modifier.weight(1f))
+                ShieldPill(b?.shields ?: 0)
+                CoinPill(b?.coins ?: 0)
+            }
+        }
+        if (b == null) return@LazyVerticalGrid
+        if (b.quests.isNotEmpty()) item(key = "quests", span = { GridItemSpan(maxLineSpan) }) {
+            Column {
+                title("Quests")
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for (line in b.quests.chunked(across)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        for (q in line) HabitCard(Modifier.weight(1f)) { QuestRow(q) { claim(q) } }
+                        repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+        item(key = "store", span = { GridItemSpan(maxLineSpan) }) { title("Habit Store") }
+        items(b.store, key = { it.id }) { StoreCard(it, { buy(it) }, if (it.id == CoinEntry.SHIELD) null else ({ edit(it) })) }
+        item(key = "add") {
+            Hint("New reward") {
+                Box(Modifier.fillMaxWidth().height(152.dp).clip(RoundedCornerShape(16.dp)).dashedBorder(Zen.border, 16.dp).clickable(role = Role.Button, onClick = add), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Add, "New reward", tint = Zen.secondary) }
+            }
+        }
+        item(key = "badges", span = { GridItemSpan(maxLineSpan) }) {
+            Column {
+                title("Badges") { TextButton(onClick = badges) { Text("${b.earnedBadges} of ${b.badges.size}", style = HabitText.label) } }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { for (x in HabitWords.shelf(b, shelf)) BadgeCell(x, 72.dp) }
+            }
         }
     }
 }
@@ -353,12 +413,15 @@ private fun BadgeFamily(title: String, icon: androidx.compose.ui.graphics.vector
         IconCaption(title, icon)
         HabitCard {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (x in badges) Column(Modifier.width(84.dp).semantics(mergeDescendants = true) { contentDescription = x.name + if (x.earned) ", earned" else ", ${x.progress} of ${x.goal}" }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    BadgeArt(x.id, 64.dp, locked = !x.earned)
-                    Text(if (x.family == HabitBadges.CLEAN) x.name.removeSuffix(" days") else x.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = if (x.earned) MaterialTheme.colorScheme.onSurface else Zen.secondary,
-                        textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
-                }
+                for (x in badges) BadgeCell(x, 64.dp)
             }
         }
     }
+}
+
+@Composable
+private fun BadgeCell(x: HabitBadge, size: Dp) = Column(Modifier.width(size + 20.dp).semantics(mergeDescendants = true) { contentDescription = x.name + if (x.earned) ", earned" else ", ${x.progress} of ${x.goal}" }, horizontalAlignment = Alignment.CenterHorizontally) {
+    BadgeArt(x.id, size, locked = !x.earned)
+    Text(if (x.family == HabitBadges.CLEAN) x.name.removeSuffix(" days") else x.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = if (x.earned) MaterialTheme.colorScheme.onSurface else Zen.secondary,
+        textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
 }

@@ -100,7 +100,7 @@ fun mood(m: HabitLine.Mood): Color = when (m) {
 @Composable
 fun PageBar(title: String, close: () -> Unit, making: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) = TopAppBar(
     title = { Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-    navigationIcon = { IconButton(onClick = close) { if (making) Icon(Icons.Filled.Close, "Close") else Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+    navigationIcon = { IconButton(onClick = close) { if (making || LocalPagePlace.current != PagePlace.Full) Icon(Icons.Filled.Close, "Close") else Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
     actions = actions,
     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background, scrolledContainerColor = MaterialTheme.colorScheme.background),
 )

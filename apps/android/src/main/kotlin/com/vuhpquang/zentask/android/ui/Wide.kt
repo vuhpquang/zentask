@@ -94,8 +94,8 @@ internal fun keepsOpen(key: String): Boolean = key.startsWith(HABIT_PAGE) && key
 
 /** Keeps a page of text readable in a wide window; as wide as the window on a phone. */
 @Composable
-fun Reading(content: @Composable () -> Unit) {
-    val wide = LocalRoom.current.rail
+fun Reading(narrow: Boolean = true, content: @Composable () -> Unit) {
+    val wide = LocalRoom.current.rail && narrow
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Box(Modifier.widthIn(max = if (wide) Room.READING else Dp.Unspecified).fillMaxHeight()) { content() }
     }

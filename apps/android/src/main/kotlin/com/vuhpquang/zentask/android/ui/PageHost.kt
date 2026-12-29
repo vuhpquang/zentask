@@ -108,6 +108,13 @@ val LocalPageActive = compositionLocalOf { true }
 /** Where the page being drawn shows: a sheet or a column has a ✕ instead of a back arrow. */
 val LocalPagePlace = compositionLocalOf { PagePlace.Full }
 
+/** The colours of a page beside or over another one: it lies on the cards' colour. */
+@Composable
+internal fun sheetColors(): androidx.compose.material3.ColorScheme {
+    val colors = MaterialTheme.colorScheme
+    return remember(colors) { colors.copy(background = colors.surfaceContainer, surface = colors.surfaceContainer) }
+}
+
 /** Where a page shows. A phone only knows [Full]; a wide window has room for more ([pagePlace]). */
 enum class PagePlace {
     /** Over the page it was opened from (beside the rail, if there is one). */
@@ -278,7 +285,7 @@ fun PageHost(
     LaunchedEffect(trail.top.id) { if (topSeen != trail.top.id) { topSeen = trail.top.id; focus.clearFocus() } }
 
     val colors = MaterialTheme.colorScheme
-    val sheet = remember(colors) { colors.copy(background = colors.surfaceContainer, surface = colors.surfaceContainer) }
+    val sheet = sheetColors()
     val scrim = colors.scrim
     Box(modifier.fillMaxSize().background(background)) {
         if (room.rail > 0.dp) Box(Modifier.width(room.rail).fillMaxHeight()) { rail() }

@@ -110,12 +110,14 @@ class HabitsState(
     val coins: Int,
     /** Habit id → what its Day card says. */
     val dayLines: Map<String, HabitLine>,
+    /** Every habit there is, archived ones too. */
+    val ids: Set<String>,
 ) {
     val due: Int = day.columns.sumOf { it.total }
     val done: Int = day.columns.sumOf { it.done }
 }
 
-private val HM = DateTimeFormatter.ofPattern("HH:mm")
+internal val HM = DateTimeFormatter.ofPattern("HH:mm")
 
 fun habitsState(app: ZenApp): HabitsState {
     val all = app.core.habits.rows()
@@ -127,7 +129,7 @@ fun habitsState(app: ZenApp): HabitsState {
         val reminds = ReminderRule.of(h).takeIf { it.cards.isNotEmpty() }?.let { RuleText.short(it, names) }
         item.id to HabitWords.dayLine(item, item.row!!.doneAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalTime().format(HM) }, h.after?.let { id -> names[id] }, reminds)
     }
-    return HabitsState(live, all.size - live.size, day, app.core.habits.coins(), lines)
+    return HabitsState(live, all.size - live.size, day, app.core.habits.coins(), lines, all.mapTo(HashSet()) { it.habit.id })
 }
 
 /** The time, updated on the minute. */
@@ -148,13 +150,19 @@ fun HabitsScreen(app: ZenApp, openSearch: () -> Unit, openRewards: (() -> Unit)?
     var view by remember { mutableStateOf(HabitsView.of(app.view.habitsView)) }
     var typing by remember { mutableStateOf<HabitRow?>(null) }
     typing?.let { r -> HabitAmountDialog(app, r) { typing = null } }
+    val room = LocalRoom.current
     val taps = HabitTaps(
-        open = { openPage(HabitPage.one(it.habit.id)) },
+        // With columns the habit shows on the right, instead of whatever was open there.
+        open = { if (room.panes) { app.view.habitPick = it.habit.id; app.habitPicked.value = it.habit.id; closeBeside() } else openPage(HabitPage.one(it.habit.id)) },
         check = { if (HabitWords.asksAmount(it.habit)) typing = it else app.checkIn(it.habit.id) },
         add = { app.checkIn(it.habit.id) },
         wait = { openPage(HabitPage.wait(it.habit.id)) },
         arrange = { openPage(HabitPage.ARRANGE) },
     )
+    if (room.rail) {
+        HabitsWide(app, s, time, view, { view = it; app.view.habitsView = it.key }, taps, openRewards, openPage)
+        return
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = { AddButton("New habit") { openPage(HabitPage.NEW) } },
@@ -194,19 +202,20 @@ fun HabitAmountDialog(app: ZenApp, row: HabitRow, stamp: Int = app.core.todaySta
 
 // MARK: List
 
-private val GROUPS = listOf(
+internal val GROUPS = listOf(
     Triple(Habit.KIND_BUILD, "Build", Icons.Outlined.CheckCircle), Triple(Habit.KIND_CHORE, "Chores", Icons.Outlined.CleaningServices),
     Triple(Habit.KIND_QUIT, "Quit", Icons.Outlined.Shield), Triple(Habit.KIND_LIMIT, "Limit", Icons.Outlined.Speed),
     Triple(Habit.KIND_GOAL, "Goals", Icons.Outlined.TrackChanges), Triple(Habit.KIND_TRACK, "Track", Icons.Outlined.MonitorHeart),
 )
 
+/** The habits of one kind; a kind from a newer version is shown like something to build. */
+internal fun HabitsState.of(kind: String): List<HabitRow> = rows.filter { it.habit.kind == kind || kind == Habit.KIND_BUILD && GROUPS.none { g -> g.first == it.habit.kind } }
+
 @Composable
 private fun HabitList(s: HabitsState, taps: HabitTaps, openArchived: () -> Unit) {
-    val known = GROUPS.map { it.first }.toSet()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for ((kind, title, icon) in GROUPS) {
-            // A kind from a newer version is shown like something to build.
-            val rows = s.rows.filter { it.habit.kind == kind || kind == Habit.KIND_BUILD && it.habit.kind !in known }
+            val rows = s.of(kind)
             if (rows.isEmpty()) continue
             item(key = kind) {
                 Column {
@@ -220,7 +229,7 @@ private fun HabitList(s: HabitsState, taps: HabitTaps, openArchived: () -> Unit)
 }
 
 @Composable
-private fun ArchivedRow(count: Int, open: () -> Unit) {
+internal fun ArchivedRow(count: Int, open: () -> Unit) {
     if (count > 0) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = open).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Archived", style = HabitText.label, color = Zen.secondary, modifier = Modifier.weight(1f))
         Text("$count", style = HabitText.label, color = Zen.secondary)
@@ -230,9 +239,9 @@ private fun ArchivedRow(count: Int, open: () -> Unit) {
 
 /** A card with its rows edge to edge. */
 @Composable
-fun HabitCard(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+fun HabitCard(modifier: Modifier = Modifier, /** Shown beside it right now. */ picked: Boolean = false, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(16.dp)
-    Column(modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Zen.border, shape), content = content)
+    Column(modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).border(if (picked) 2.dp else 1.dp, if (picked) MaterialTheme.colorScheme.primary else Zen.border, shape), content = content)
 }
 
 @Composable
@@ -261,9 +270,9 @@ private fun HabitListRow(row: HabitRow, taps: HabitTaps) {
 fun MacMark(size: androidx.compose.ui.unit.Dp = 22.dp) = Icon(Icons.Outlined.LaptopMac, "Runs on the Mac", Modifier.size(size), tint = Zen.secondary)
 
 @Composable
-fun HabitNames(row: HabitRow, line: HabitLine, modifier: Modifier = Modifier) {
+fun HabitNames(row: HabitRow, line: HabitLine, modifier: Modifier = Modifier, small: Boolean = false) {
     Column(modifier) {
-        Text(row.habit.name, style = HabitText.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(row.habit.name, style = if (small) HabitText.label else HabitText.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(line.text, style = HabitText.line, color = mood(line.tone), fontWeight = if (line.tone == HabitLine.Mood.Slip) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -273,7 +282,7 @@ fun HabitNames(row: HabitRow, line: HabitLine, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun DueText(row: HabitRow, modifier: Modifier = Modifier) {
+internal fun DueText(row: HabitRow, modifier: Modifier = Modifier) {
     val due = row.due ?: return
     val now = due.daysLeft <= 0 && !row.doneToday
     Text(HabitWords.due(due.stamp, due.daysLeft), style = HabitText.label, color = if (now) MaterialTheme.colorScheme.onPrimaryContainer else Zen.secondary, modifier = modifier.padding(start = 8.dp, end = 4.dp))
@@ -289,9 +298,9 @@ private fun HabitAction(row: HabitRow, taps: HabitTaps) {
 
 // MARK: Day
 
-private class PartLook(val title: String, val hours: String, val icon: ImageVector, val tone: String)
+internal class PartLook(val title: String, val hours: String, val icon: ImageVector, val tone: String)
 
-private fun partLook(part: String) = when (part) {
+internal fun partLook(part: String) = when (part) {
     HabitStacks.MORNING -> PartLook("Morning", "until 12:00", Icons.Outlined.WbTwilight, "amber")
     HabitStacks.AFTERNOON -> PartLook("Afternoon", "12:00 to 18:00", Icons.Outlined.WbSunny, "blue")
     else -> PartLook("Evening", "from 18:00", Icons.Outlined.Bedtime, "violet")
@@ -316,7 +325,7 @@ fun PartHeader(part: String, modifier: Modifier = Modifier, trailing: @Composabl
 fun partTone(part: String): ToneColors = artTone(partLook(part).tone)
 
 @Composable
-private fun HabitDay(s: HabitsState, time: LocalTime, taps: HabitTaps) {
+internal fun HabitDay(s: HabitsState, time: LocalTime, taps: HabitTaps) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 3.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (s.day.strip.isNotEmpty()) item(key = "strip") {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -398,8 +407,8 @@ private fun DayCard(row: HabitRow, line: HabitLine, taps: HabitTaps) {
 }
 
 @Composable
-private fun WeekCard(r: HabitRow, taps: HabitTaps) {
-    HabitCard {
+internal fun WeekCard(r: HabitRow, taps: HabitTaps, modifier: Modifier = Modifier) {
+    HabitCard(modifier) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable { taps.open(r) }.padding(start = 10.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             HabitIcon(r, 38.dp)
             Spacer(Modifier.width(11.dp))
@@ -415,12 +424,12 @@ private fun WeekCard(r: HabitRow, taps: HabitTaps) {
 private const val HEAT_WEEKS = 16
 
 @Composable
-private fun HabitGallery(s: HabitsState, taps: HabitTaps) {
+internal fun HabitGallery(s: HabitsState, taps: HabitTaps, card: androidx.compose.ui.unit.Dp = 160.dp, picked: String? = null) {
     // 16 weeks of days per habit: worked out once per change, off the main thread.
     val heat = loaded(s) { s.rows.associate { it.habit.id to heatDays(it) } }.orEmpty()
-    LazyVerticalGrid(GridCells.Adaptive(160.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
+    LazyVerticalGrid(GridCells.Adaptive(card), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(s.rows, key = { it.habit.id }) { r -> GalleryCard(r, heat[r.habit.id].orEmpty(), taps) }
+        items(s.rows, key = { it.habit.id }) { r -> GalleryCard(r, heat[r.habit.id].orEmpty(), taps, r.habit.id == picked) }
     }
 }
 
@@ -435,9 +444,9 @@ fun heatDays(row: HabitRow): List<Int> {
 }
 
 @Composable
-private fun GalleryCard(row: HabitRow, heat: List<Int>, taps: HabitTaps) {
+private fun GalleryCard(row: HabitRow, heat: List<Int>, taps: HabitTaps, picked: Boolean) {
     val h = row.habit
-    HabitCard {
+    HabitCard(picked = picked) {
         Column(Modifier.clickable { taps.open(row) }.padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 14.dp)) {
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 LevelRing(row, 52.dp)

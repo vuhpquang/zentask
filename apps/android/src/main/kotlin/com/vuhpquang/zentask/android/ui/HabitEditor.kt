@@ -108,7 +108,7 @@ private class EditorWorld(val habit: Habit?, val habits: List<Habit>, val home: 
 
 /** New habit ([id] null, starting from a preset) or an existing one. Nothing is saved before Create or Save. */
 @Composable
-fun HabitEditorScreen(app: ZenApp, id: String?, close: () -> Unit) {
+fun HabitEditorScreen(app: ZenApp, id: String?, close: () -> Unit, /** The part of the day a new one belongs to. */ part: String? = null) {
     val world = loaded(id) {
         val rows = app.core.habits.rows()
         EditorWorld(rows.firstOrNull { it.habit.id == id }?.habit, rows.filter { !it.archived && it.habit.id != id }.map { it.habit },
@@ -140,7 +140,7 @@ fun HabitEditorScreen(app: ZenApp, id: String?, close: () -> Unit) {
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 PageBar(if (id == null) "New habit" else "Edit habit", close, making = true) {
-                    BarButton(if (id == null) "Create" else "Save", enabled = draft.ready) { save(app, world.habit, before, draft); close() }
+                    BarButton(if (id == null) "Create" else "Save", enabled = draft.ready) { save(app, world.habit, before, draft, part); close() }
                 }
             },
         ) { padding ->
@@ -185,10 +185,10 @@ fun HabitEditorScreen(app: ZenApp, id: String?, close: () -> Unit) {
 }
 
 /** Creates the habit, or writes what changed: the fields, then its stack and its reminder rule by their own actions. */
-private fun save(app: ZenApp, habit: Habit?, before: HabitDraft?, draft: HabitDraft) {
+private fun save(app: ZenApp, habit: Habit?, before: HabitDraft?, draft: HabitDraft, part: String?) {
     val shape = draft.on(habit ?: Habit(id = ""))
     val h = habit ?: app.core.habitActions.create(shape.name, shape.icon, shape.color, shape.type, shape.goal, shape.step, shape.unit, shape.repeatRule ?: HabitDraft.DAILY)
-    app.core.habitActions.edit(h, draft.on(h))
+    app.core.habitActions.edit(h, draft.on(h).let { if (part != null && habit == null && !draft.avoid) it.copy(dayPart = part) else it })
     val after = if (draft.kind == Habit.KIND_BUILD) draft.after else null
     if (after != h.after) app.core.habits.link(h.id, after)
     if (!draft.avoid && (draft.reminder != before?.reminder || before.avoid)) app.core.habits.setHabitRule(h.id, draft.reminder)

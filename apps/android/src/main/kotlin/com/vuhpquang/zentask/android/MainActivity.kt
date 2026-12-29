@@ -62,6 +62,7 @@ import com.vuhpquang.zentask.android.ui.LocalDesk
 import com.vuhpquang.zentask.android.ui.LocalOpenTask
 import com.vuhpquang.zentask.android.ui.TIMELINE_SETTINGS
 import com.vuhpquang.zentask.android.ui.TaskDesk
+import com.vuhpquang.zentask.android.ui.LocalPagePlace
 import com.vuhpquang.zentask.android.ui.LocalRoom
 import com.vuhpquang.zentask.android.ui.MatrixScreen
 import com.vuhpquang.zentask.android.ui.PagePlace
@@ -278,7 +279,7 @@ private fun ZenTaskRoot(zen: ZenApp) {
                 key == "tool:Countdown" -> CountdownScreen(zen, ::back)
                 key == "tool:Focus" -> Reading { FocusScreen(zen, ::back) }
                 key == "tool:Matrix" -> MatrixScreen(zen, { open("task:$it") }, ::back)
-                key.startsWith(HABIT_PAGE) -> HabitPageScreen(zen, key.removePrefix(HABIT_PAGE), go = { open(HABIT_PAGE + it) }, back = ::back)
+                key.startsWith(HABIT_PAGE) -> Reading(LocalPagePlace.current == PagePlace.Full) { HabitPageScreen(zen, key.removePrefix(HABIT_PAGE), go = { open(HABIT_PAGE + it) }, back = ::back) }
                 key == "progress" -> ProgressScreen(zen, ::back)
                 else -> LaunchedEffect(Unit) { back() }
             }

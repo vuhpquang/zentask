@@ -57,6 +57,8 @@ import kotlinx.coroutines.delay
 /** Names of the pages behind the Habits and Rewards tabs. */
 object HabitPage {
     const val NEW = "new"
+    /** A new habit for that part of the day. */
+    fun newIn(part: String) = "$NEW:$part"
     const val ARRANGE = "arrange"
     const val REVIEW = "review"
     const val BADGES = "badges"
@@ -76,7 +78,7 @@ fun HabitPageScreen(app: ZenApp, page: String, go: (String) -> Unit, back: () ->
         "wait" -> WaitScreen(app, id, go, back)
         "edit" -> HabitEditorScreen(app, id, back)
         "rule" -> HabitRuleScreen(app, id, back)
-        HabitPage.NEW -> HabitEditorScreen(app, null, back)
+        HabitPage.NEW -> HabitEditorScreen(app, null, back, part = id.ifEmpty { null })
         HabitPage.ARRANGE -> ArrangeScreen(app, back)
         HabitPage.REVIEW -> ReviewScreen(app, back)
         HabitPage.BADGES -> BadgesScreen(app, back)
