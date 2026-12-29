@@ -78,8 +78,8 @@ struct TodayView: View {
         .onChange(of: tasks.progress?.isRecord) { _, _ in celebrateIfRecord() }
         .onAppear { celebrateIfRecord() }
         .onExitCommand { tasks.todaySelection = nil }
-        .onAppear { tasks.start(); tasks.todayShown = true }
-        .onDisappear { tasks.todayShown = false }
+        .onAppear { tasks.start(); tasks.showToday(true) }
+        .onDisappear { tasks.showToday(false) }
         .sheet(item: Binding(get: { tasks.sheet }, set: { tasks.sheet = $0 })) { ListSheetView(sheet: $0).environment(tasks) }
     }
 

@@ -30,7 +30,8 @@ final class FocusModel {
     /// True while restore() sets properties one by one (their didSet must not save a half-restored state).
     @ObservationIgnored private var restoring = false
     private var started = false
-    @ObservationIgnored private var visible = false
+    /// How many of its views are on screen: while one fades into another, the new one appears before the old one is gone.
+    @ObservationIgnored private var visible = 0
     @ObservationIgnored private var stale = false
 
     init(core: ZenTaskCore, defaults: UserDefaults = .standard) {
@@ -45,7 +46,7 @@ final class FocusModel {
         _Concurrency.Task { await reload() }
         _Concurrency.Task {
             for await _ in core.recordChanges {
-                guard visible else { stale = true; continue }
+                guard visible > 0 else { stale = true; continue }
                 await reload()
             }
         }
@@ -53,8 +54,8 @@ final class FocusModel {
     }
 
     func setVisible(_ on: Bool) {
-        visible = on
-        if on && stale { stale = false; _Concurrency.Task { await reload() } }
+        visible = max(0, visible + (on ? 1 : -1))
+        if visible > 0 && stale { stale = false; _Concurrency.Task { await reload() } }
     }
 
     func reload() async {

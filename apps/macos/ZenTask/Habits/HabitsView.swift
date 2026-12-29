@@ -34,17 +34,14 @@ struct HabitsView: View {
                     .animation(Motion.fade, value: view)
                     .frame(minWidth: Theme.Habits.listMin, maxWidth: .infinity)
                     Divider().ignoresSafeArea(.container, edges: .top)
-                    Group {
-                        if let row = habits.selected {
+                    CrossFade(habits.selected, id: habits.selected?.habit.id) { row in
+                        if let row {
                             HabitDetailPane(row: row)
-                                .id(row.habit.id)
-                                .transition(.opacity)
                         } else {
                             ContentUnavailableView("No habit selected", systemImage: "checkmark.circle")
                         }
                     }
                     .frame(width: detailWidth)
-                    .animation(Motion.fade, value: habits.selected?.habit.id)
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             }

@@ -31,6 +31,55 @@ func withMotion<Result>(_ body: () throws -> Result) rethrows -> Result {
     try withAnimation(Motion.standard, body)
 }
 
+/// Content swapped in place: the new one fades in while the old one, still as it was, fades out.
+///
+/// `.animation(Motion.fade, value:)` on a container is not enough: nothing fades that way inside a `NavigationSplitView` column,
+/// in the habit details, between the areas or the calendar's views (measured 2026-12-30). Here the swap is a change of this view's
+/// own state, so its animation always runs.
+/// The two lie on top of each other, so a container that stacks its content doesn't grow for the length of the fade.
+struct CrossFade<Value, ID: Hashable, Content: View>: View {
+    private let value: Value
+    private let id: ID
+    private let alignment: Alignment
+    private let content: (Value) -> Content
+    @State private var shown: ID
+    /// What is on screen, so the old content keeps its own data while it leaves. Not observed on purpose.
+    @State private var last: Last
+
+    private final class Last {
+        var value: Value
+        init(_ value: Value) { self.value = value }
+    }
+
+    /// A new `id` is another content; the same `id` with a new `value` only updates the one shown.
+    init(_ value: Value, id: ID, alignment: Alignment = .center, @ViewBuilder content: @escaping (Value) -> Content) {
+        self.value = value
+        self.id = id
+        self.alignment = alignment
+        self.content = content
+        _shown = State(initialValue: id)
+        _last = State(initialValue: Last(value))
+    }
+
+    private var current: Value {
+        if id == shown { last.value = value }
+        return last.value
+    }
+
+    var body: some View {
+        ZStack(alignment: alignment) {
+            content(current)
+                .id(shown)
+                .transition(.opacity)
+        }
+        .onChange(of: id) { _, new in withAnimation(Motion.fade) { shown = new } }
+    }
+}
+
+extension CrossFade where Value == ID {
+    init(_ value: Value, @ViewBuilder content: @escaping (Value) -> Content) { self.init(value, id: value, content: content) }
+}
+
 extension EnvironmentValues {
     /// The search overlay is open: single-key shortcuts (calendar D/W/M, 1–5) must not eat typing.
     @Entry var searchOpen: Bool = false

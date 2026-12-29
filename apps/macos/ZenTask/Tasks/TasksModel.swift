@@ -237,7 +237,14 @@ final class TasksModel {
     /// The task shown beside Today (its own selection, so Lists keeps its own).
     var todaySelection: String? { didSet { if oldValue == nil, todaySelection != nil { Usage.opened("task_detail") } } }
     /// The Today area is on screen ("Plan my day" is offered there too).
-    var todayShown = false { didSet { if todayShown { offerDayPlan() } } }
+    var todayShown: Bool { todayViews > 0 }
+    /// Counted, not a Bool: while areas fade, a new Today can appear before the old one is gone.
+    @ObservationIgnored private var todayViews = 0
+
+    func showToday(_ on: Bool) {
+        todayViews = max(0, todayViews + (on ? 1 : -1))
+        if on { offerDayPlan() }
+    }
 
     /// Streak, this week, daily goal and this month (Today's right side and the Progress sheet).
     private(set) var progress: DailyProgress?

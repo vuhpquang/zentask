@@ -54,10 +54,10 @@ struct TaskListView: View {
                 .padding(.top, Theme.Space.m)
                 .padding(.bottom, Theme.Space.s)
             }
-            Group {
-                if tasks.viewMode == "kanban" && !isReadOnlyList {
+            CrossFade(isReadOnlyList ? "list" : tasks.viewMode) { mode in
+                if mode == "kanban" {
                     KanbanBoard()
-                } else if tasks.viewMode == "timeline" && !isReadOnlyList {
+                } else if mode == "timeline" {
                     TimelineBoard()
                 } else {
                 List(selection: $tasks.selection) {
@@ -117,7 +117,6 @@ struct TaskListView: View {
                 .onDeleteCommand { tasks.trashSelected() }
                 }
             }
-            .animation(Motion.fade, value: tasks.viewMode)
         }
         .navigationTitle(tasks.title)
         .toolbar(removing: .title)

@@ -15,6 +15,20 @@ struct CalendarView: View {
     @State private var showingOptions = false
     @State private var pickingMode = false
 
+    /// Day, Week and Multi-Day are one grid, Month and Multi-Week another: changing between those keeps the view.
+    private enum Board {
+        case hours, month, year, agenda
+
+        init(_ mode: CalendarModel.Mode) {
+            switch mode {
+            case .month, .multiWeek: self = .month
+            case .year: self = .year
+            case .agenda: self = .agenda
+            case .day, .week, .multiDay: self = .hours
+            }
+        }
+    }
+
     var body: some View {
         @Bindable var cal = cal
         HStack(spacing: 0) {
@@ -27,15 +41,14 @@ struct CalendarView: View {
             VStack(spacing: 0) {
                 toolbar
                 Divider()
-                Group {
-                    switch cal.mode {
-                    case .month, .multiWeek: MonthGrid()
+                CrossFade(Board(cal.mode)) { board in
+                    switch board {
+                    case .month: MonthGrid()
                     case .year: YearGrid()
                     case .agenda: AgendaTimeline()
-                    default: WeekGrid()
+                    case .hours: WeekGrid()
                     }
                 }
-                .animation(Motion.fade, value: cal.mode)
             }
             if showPanel {
                 Divider()

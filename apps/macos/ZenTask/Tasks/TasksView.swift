@@ -4,6 +4,8 @@ import SwiftUI
 struct TasksView: View {
     @Environment(TasksModel.self) private var tasks
 
+    private enum Middle { case list, summary, stats }
+
     var body: some View {
         @Bindable var tasks = tasks
         NavigationSplitView(columnVisibility: $tasks.columnVisibility) {
@@ -11,25 +13,24 @@ struct TasksView: View {
                 .navigationSplitViewColumnWidth(min: Theme.Size.sidebarMin, ideal: 230)
                 .toolbar(removing: .sidebarToggle)
         } content: {
-            Group {
-                if tasks.showingSummary { SummaryView() } else if tasks.showingStats { StatsView() } else { TaskListView() }
+            CrossFade(tasks.showingSummary ? Middle.summary : tasks.showingStats ? .stats : .list) { middle in
+                switch middle {
+                case .summary: SummaryView()
+                case .stats: StatsView()
+                case .list: TaskListView()
+                }
             }
-                .animation(Motion.fade, value: tasks.showingSummary)
-                .animation(Motion.fade, value: tasks.showingStats)
                 .navigationSplitViewColumnWidth(min: Theme.Size.listMin, ideal: 440)
         } detail: {
             HStack(spacing: 0) {
-                Group {
-                    if let task = tasks.selectedTask {
+                CrossFade(tasks.selectedTask, id: tasks.selectedTask?.id) { task in
+                    if let task {
                         TaskDetailView(task: task)
-                            .id(task.id)
-                            .transition(.opacity)
                     } else {
                         ContentUnavailableView("No task selected", systemImage: "checkmark.circle", description: Text("Select a task to see its details"))
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .animation(Motion.fade, value: tasks.selectedTask?.id)
                 if tasks.showCalendarPanel {
                     Divider()
                     CalendarPanel()

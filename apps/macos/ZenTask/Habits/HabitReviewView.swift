@@ -16,19 +16,24 @@ struct HabitReviewView: View {
 
     /// What the review was built for; any change builds it again.
     private struct Key: Equatable { let stamp: Int32; let month: Bool; let rows: [ObjectIdentifier] }
+    /// The week or month on screen: another one fades in, a check-in only updates it.
+    private struct Shown: Hashable { let stamp: Int32; let month: Bool }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Card.rowPadding) {
                 header
-                if let review {
-                    hero(review)
-                    numbers(review)
-                    if review.month { monthRows(review) } else { weekRows(review) }
-                    if !review.badges.isEmpty { badges(review) }
+                CrossFade(review, id: review.map { Shown(stamp: $0.firstStamp, month: $0.month) }, alignment: .top) { review in
+                    if let review {
+                        VStack(alignment: .leading, spacing: Theme.Card.rowPadding) {
+                            hero(review)
+                            numbers(review)
+                            if review.month { monthRows(review) } else { weekRows(review) }
+                            if !review.badges.isEmpty { badges(review) }
+                        }
+                    }
                 }
             }
-            .animation(Motion.fade, value: review?.month)
             .padding(Theme.Habits.edge)
             .frame(maxWidth: Theme.Review.maxWidth)
             .frame(maxWidth: .infinity)

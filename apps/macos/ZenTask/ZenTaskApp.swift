@@ -140,7 +140,7 @@ struct MainWindow: View {
             AppRail(tab: $tab)
                 .ignoresSafeArea(.container, edges: .top) // only the rail reaches under the traffic lights
             Divider().ignoresSafeArea(.container, edges: .top)
-            Group {
+            CrossFade(tab) { tab in
                 switch tab {
                 case .today: TodayView()
                 case .calendar: CalendarView()
@@ -152,7 +152,6 @@ struct MainWindow: View {
                 case .lists: TasksView()
                 }
             }
-            .animation(Motion.fade, value: tab)
         }
         .onChange(of: tab) { _, t in
             UserDefaults.standard.set(t.rawValue, forKey: RailTab.storageKey)
