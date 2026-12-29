@@ -495,7 +495,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
 - Motion: curves in `Theme.Anim`, always through `Motion.rows` / `.fade` / `.pop` (nil with Reduce Motion). A ticked
   task shows its check for `completeDelay` before `complete` runs (`TasksModel.completing`; tests await
   `finishCompleting()`). Rows animate only within one list and up to 300 rows; another list fades in (`listShown`).
-  Don't put `.id(…)` on the rail area or calendar-view switch: it re-runs their onAppear/reload and hung the snapshots.
+  Don't put a bare `.id(…)` on the rail area or calendar-view switch: it re-runs their onAppear/reload and hung the snapshots.
   Mac: content swapped in place goes through `CrossFade(value, id:)` (`DesignSystem/Motion.swift`; another `id` fades, the same `id`
   only updates). `.animation(Motion.fade, value: …)` on a container silently does nothing in most places (split view columns, areas,
   calendar views, habit details), so don't rely on it. For 180 ms both contents are alive: a model that tracks whether its view is on

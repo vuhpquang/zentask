@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.vuhpquang.zentask.android.Area
 import com.vuhpquang.zentask.android.Tool
@@ -58,34 +59,47 @@ internal fun Rail(
         Modifier.fillMaxSize().background(Zen.sidebar).drawBehind { drawLine(line, Offset(size.width - 0.5.dp.toPx(), 0f), Offset(size.width - 0.5.dp.toPx(), size.height), 1.dp.toPx()) }
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical)),
     ) {
-        val room = maxHeight
-        // A low window scrolls the rail instead of dropping anything.
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = room).padding(top = 12.dp, bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(
-                    Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary).clickable(role = Role.Button, onClick = addNow),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Filled.Add, add?.label ?: "Add", tint = Zen.onAccent, modifier = Modifier.size(26.dp)) }
-                Spacer(Modifier.height(4.dp))
-                for (a in shown) RailTab(a.title, a.icon, a == area) { pick(a) }
+        val tight = maxHeight < RAIL_ROOM
+        val gap = if (tight) 2.dp else 4.dp
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            // A window too low even for the tight sizes scrolls the rest; Settings always stays in sight.
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val room = maxHeight
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = room).padding(top = if (tight) 8.dp else 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(gap)) {
+                        Box(
+                            Modifier.size(if (tight) 48.dp else 52.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary).clickable(role = Role.Button, onClick = addNow),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Filled.Add, add?.label ?: "Add", tint = Zen.onAccent, modifier = Modifier.size(26.dp)) }
+                        Spacer(Modifier.height(gap))
+                        for (a in shown) RailTab(a.title, a.icon, a == area, if (tight) 48.dp else 54.dp) { pick(a) }
+                    }
+                    Column(Modifier.padding(top = if (tight) 6.dp else 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        RailTool("Search", Icons.Outlined.Search, page == "search", tight) { open("search") }
+                        CompositionLocalProvider(LocalContentColor provides Zen.rail) { Box(Modifier.size(44.dp, if (tight) 40.dp else 44.dp), contentAlignment = Alignment.Center) { SyncButton(app) } }
+                        for (t in tools) RailTool(t.title, t.icon, page == "tool:${t.name}", tight) { open("tool:${t.name}") }
+                    }
+                }
             }
-            Column(Modifier.padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                RailTool("Search", Icons.Outlined.Search, page == "search") { open("search") }
-                CompositionLocalProvider(LocalContentColor provides Zen.rail) { Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { SyncButton(app) } }
-                for (t in tools) RailTool(t.title, t.icon, page == "tool:${t.name}") { open("tool:${t.name}") }
-                HorizontalDivider(Modifier.width(36.dp).padding(vertical = 5.dp), color = line)
-                RailTool("Settings", Icons.Outlined.Settings, page == "settings") { open("settings") }
-            }
+            HorizontalDivider(Modifier.width(36.dp).padding(vertical = if (tight) 3.dp else 5.dp), color = line)
+            RailTool("Settings", Icons.Outlined.Settings, page == "settings", tight) { open("settings") }
+            Spacer(Modifier.height(if (tight) 6.dp else 10.dp))
         }
     }
 }
 
+/** What the rail takes at its normal sizes; with less, everything is a little tighter so nothing has to scroll away on a 1024 × 640 dp tablet. */
+private val RAIL_ROOM = 660.dp
+
 @Composable
-private fun RailTab(title: String, icon: ImageVector, on: Boolean, pick: () -> Unit) {
+private fun RailTab(title: String, icon: ImageVector, on: Boolean, height: Dp, pick: () -> Unit) {
     val ink = if (on) MaterialTheme.colorScheme.onPrimaryContainer else Zen.rail
     val shape = RoundedCornerShape(14.dp)
     Column(
-        Modifier.size(68.dp, 54.dp).clip(shape).then(if (on) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier).selectable(on, role = Role.Tab, onClick = pick),
+        Modifier.size(68.dp, height).clip(shape).then(if (on) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier).selectable(on, role = Role.Tab, onClick = pick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, null, Modifier.size(24.dp), tint = ink)
@@ -94,10 +108,10 @@ private fun RailTab(title: String, icon: ImageVector, on: Boolean, pick: () -> U
 }
 
 @Composable
-private fun RailTool(title: String, icon: ImageVector, on: Boolean, open: () -> Unit) {
+private fun RailTool(title: String, icon: ImageVector, on: Boolean, tight: Boolean, open: () -> Unit) {
     Hint(title) {
         Box(
-            Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).then(if (on) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier).clickable(role = Role.Button, onClick = open),
+            Modifier.size(44.dp, if (tight) 40.dp else 44.dp).clip(RoundedCornerShape(12.dp)).then(if (on) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier).clickable(role = Role.Button, onClick = open),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, title, Modifier.size(22.dp), tint = if (on) MaterialTheme.colorScheme.onPrimaryContainer else Zen.rail) }
     }

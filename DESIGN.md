@@ -141,7 +141,8 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
   Import from TickTick, then Updates, About; each pane opens with a one-line summary (`PaneSummary`). Android: one list
   of rows with their current values → pages.
 - Android, wide window:
-  - `Rail` (`ui/Rail.kt`, 80 dp): "+" 52 dp, areas icon + label, tools as icons, divider, Settings; scrolls when the window is low.
+  - `Rail` (`ui/Rail.kt`, 80 dp): "+" 52 dp, areas icon + label, tools as icons, divider, Settings. Below 660 dp of height everything is
+    a little tighter ("+" and areas 48 dp, tools 40 dp high) so a 1024 × 640 dp tablet shows all of it; lower still, the rest scrolls and Settings stays.
     "+" adds what the page shows (task, habit, reward, countdown).
   - `TaskSpot` (`ui/Desk.kt`): the row of a task with a mouse or a pen. Hover = selected wash + quick buttons (Tomorrow, date, priority,
     "…"; only "…" where they would hide the title); right click, a tap with the pen's button or a long press = `TaskActionsMenu`. A
@@ -230,7 +231,7 @@ Windows and Linux: new areas get the Mac's cross-fade.
 - Do prefer an icon button with a tooltip over a text link when the icon is clear (add, add a step, move overdue to
   today, edit, archive) — owner, 2026-12-19. Text stays for actions whose icon would be a guess.
 - Do use `Palette` colours, not `.red` / `.secondary`, for overdue, priority and secondary text.
-- Don't put `.id(…)` on the rail area or calendar view switch (re-runs reloads, hung snapshots).
+- Don't put a bare `.id(…)` on the rail area or calendar view switch (re-runs reloads, hung snapshots); swap through `CrossFade`.
 - Do put wide-only code behind `LocalRoom.current.rail` / `LocalDesk.current != null` and compare phone renders before and after.
 - Don't rely on hover, a pen or a keyboard for anything a finger can't reach another way, and don't offer the pen where it can't write.
 - Mac and Android stay at parity for features; look follows each platform (SwiftUI / Material 3).
