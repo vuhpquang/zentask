@@ -491,6 +491,19 @@ Bản 0.9.0 chưa có nút này: cài 0.10.0 theo 7.1–7.2 một lần, các b�
 Trên Mac: menu **ZenTask → Check for Updates…** (hoặc Settings → General → Updates) → **Install and relaunch**.
 App tự kiểm tra lúc mở và mỗi 6 giờ. Bản 0.9.0 cũng chưa có nút này; 0.10.0 được cài bằng script release.
 
+### 7.6 Máy tính bảng, bàn phím và S Pen (từ 0.26.0)
+
+Cài và đăng nhập như trên điện thoại (7.1 đến 7.4). Tên mục trong Cài đặt của máy có thể khác một chút tuỳ bản One UI.
+
+1. **Viết tay thành chữ:** bật "S Pen thành văn bản" trong Cài đặt → Tính năng nâng cao → S Pen. Muốn viết tiếng Việt thì tải thêm
+   gói viết tay tiếng Việt trong phần cài đặt của bàn phím. Ở đâu viết được, ZenTask hiện hình cây bút: dòng **Add a task**, phần
+   **Notes** của task. Trong Calendar, viết thẳng lên giờ trống thì thẻ thêm task mở ra với đúng ngày giờ đó.
+2. **Nút trên bút:** giữ nút rồi chạm vào task để mở menu, giống bấm chuột phải.
+3. **Viết lúc màn hình khoá:** mở **Settings** → **Write over the lock screen**. Máy chuyển sang trang Ứng dụng mặc định, chọn mục ứng
+   dụng ghi chú rồi chọn **ZenTask**. Không thấy dòng này trong Settings nghĩa là máy không cho đổi ứng dụng ghi chú. Trang viết chỉ để
+   thêm task: không hiện task, list hay tag nào đang có, và muốn vào app vẫn phải mở khoá.
+4. **Bàn phím:** Ctrl+N thêm task, Ctrl+K tìm, Ctrl+1 đến Ctrl+5 đổi tab, Esc đóng.
+
 ## 8. Cài ZenTask lên Galaxy Watch (Wear OS 5 trở lên)
 
 Hướng dẫn đầy đủ (APK, gỡ lỗi qua Wi‑Fi, đăng nhập, tile, complication, cập nhật): **`docs/wear-install-guide.md`**.

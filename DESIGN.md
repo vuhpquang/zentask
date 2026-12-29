@@ -30,6 +30,9 @@ things the owner uses every day — calendar, adding/editing a task, reminders, 
 - **Android**: five bottom tabs Today, Calendar, Habits, Rewards, Lists; Countdown, Focus, Matrix are tiles at the top of
   Lists; one icon-only "+" FAB. Habits has the Mac's three views as stacked cards; a habit, its editor, Arrange, Remind me,
   Wait, Review and Badges are full pages, the icon picker and New reward are sheets.
+- **Android, a window 600 dp wide or more** (tablets, split screen, DeX; canvas XBWk2WuujkLzvBKWHhGkGZ, approved 2026-12-30 with
+  choices 1–8 as proposed): the Mac's rail instead of the tabs, "+" at its top, and the Mac's layouts in Material 3. Details
+  slide in from the right, and from 840 dp stay beside the list. A phone is untouched.
 
 Accent **#5357D6** light / **#8F92EE** dark; captions over white cards with a 1 pt edge; icons instead of text
 where an icon is clear. Colours come from the shared `ThemePalettes` (2026-12-19 palettes: less white, darker text and lines,
@@ -137,6 +140,19 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
 - Settings (Mac): General, Reminders, Calendar, Habits, Lists & smart lists, Look, Keyboard shortcuts, Account & sync,
   Import from TickTick, then Updates, About; each pane opens with a one-line summary (`PaneSummary`). Android: one list
   of rows with their current values → pages.
+- Android, wide window:
+  - `Rail` (`ui/Rail.kt`, 80 dp): "+" 52 dp, areas icon + label, tools as icons, divider, Settings; scrolls when the window is low.
+    "+" adds what the page shows (task, habit, reward, countdown).
+  - `TaskSpot` (`ui/Desk.kt`): the row of a task with a mouse or a pen. Hover = selected wash + quick buttons (Tomorrow, date, priority,
+    "…"; only "…" where they would hide the title); right click, a tap with the pen's button or a long press = `TaskActionsMenu`. A
+    pen or mouse drag picks it up at once, a finger after a long press. The held task is a card tilted a little with an accent outline.
+  - Drops: dashed accent outline + time tag on a grid, accent wash on a day, list or "No date". In Lists a bar of days
+    (`DayBar`) comes up at the bottom while a task is held. Every drop says what it did, with Undo.
+  - Calendar blocks under a pointer: 2 dp accent outline, a pill on each edge to pull, the time below in an accent tag.
+  - "Add a task" row (`AddTaskCard(look = Row)`) in Today and Lists: a quiet bar that opens into the add card in place. The pen glyph
+    at its end shows only where writing works.
+  - Page to write on (`NoteActivity`, `AddLook.Page`): 40 sp on ruled lines 56 dp apart, tiles at the bottom. Over the lock
+    screen it shows no list, tag or task.
 - Android launcher shortcuts (long-press menu, "+ list" home icons): white glyph on the brand blue → violet tile, never
   the app icon again (the launcher adds its own ZenTask badge, bottom right); a list adds a dot in its colour, top left.
 
@@ -146,6 +162,19 @@ Mac: rail 78 | area. Today content max 820 + detail 360; Calendar left column 28
 (min 340) | detail (min 320, content max 640). Rows ≥ 40 pt
 with 7 pt vertical padding; cards on grids (`Theme.Habits.cardMin` 250, countdown 230 × 190).
 Calendar hour 52 pt (28–160, pinch/zoom). Comfortable, not dense — the owner asked for it.
+
+**Android goes by the window's size, never by the device** (`Room`, `ui/Wide.kt`), in dp:
+
+| Width | Layout |
+|---|---|
+| < 600, or lower than 480 | the phone: bottom tabs, full pages |
+| 600–839 | rail, one column; a task or habit slides in from the right (at most 440, scrim 25 %) |
+| 840–999 | + a detail column. Today: tasks, then the timeline, whose place an open task takes. Lists: title menu for the lists |
+| 1000–1279 | + the list of lists (232) in Lists, + the left column (264) in Calendar |
+| ≥ 1280 | Today has three columns: tasks, timeline, task or progress |
+
+Detail column: Today 340–400, Lists 340–460, Habits 320–380. Pages of text (Settings, Search, Statistics, Review…) stop at 720;
+sheets at 640, dialogs at 560 (Material's own). A page, its scroll and typed text survive rotating, splitting and resizing.
 
 ## 7. Depth, materials, glass
 
@@ -170,7 +199,9 @@ timeline, Summary and Statistics still switch at once (`docs/backlog.md`).
 | Open a page | comes in from the right over 96 dp in 340 ms, visible after 110 ms; the page behind moves 28 dp left |
 | Back | the same way out in 280 ms, faded after 160 ms; the page behind comes back |
 | Back gesture | the page shrinks to 90 %, moves to the edge with 28 dp corners, the page behind shows, shaded 20 %; let go early = back in place in 200 ms |
-| Bottom tabs | cross-fade in 180 ms, no direction |
+| Bottom tabs, rail | cross-fade in 180 ms, no direction |
+| Sheet from the right (wide window) | slides in over a 25 % scrim with the same times; the back gesture pulls it a little to the right |
+| Detail column (≥ 840 dp) | another task or habit is simply there |
 | Easing | Material "standard" (0.2, 0, 0, 1) |
 | "Remove animations" | everything at once, the gesture shows no preview |
 
@@ -200,6 +231,8 @@ Windows and Linux: new areas get the Mac's cross-fade.
   today, edit, archive) — owner, 2026-12-19. Text stays for actions whose icon would be a guess.
 - Do use `Palette` colours, not `.red` / `.secondary`, for overdue, priority and secondary text.
 - Don't put `.id(…)` on the rail area or calendar view switch (re-runs reloads, hung snapshots).
+- Do put wide-only code behind `LocalRoom.current.rail` / `LocalDesk.current != null` and compare phone renders before and after.
+- Don't rely on hover, a pen or a keyboard for anything a finger can't reach another way, and don't offer the pen where it can't write.
 - Mac and Android stay at parity for features; look follows each platform (SwiftUI / Material 3).
 
 **Allowed exceptions** (hub banned tells used on purpose):
@@ -234,12 +267,18 @@ Android: `./gradlew :android:assembleDebug`, install the `.dev` build on the emu
 `adb shell am broadcast -n com.vuhpquang.zentask.dev/com.vuhpquang.zentask.android.DebugSeedReceiver` (debug only),
 then `adb shell cmd uimode night no|yes` and `adb exec-out screencap -p > <file>.png` (restore the mode after).
 
+Tablet: `emulator -avd Tab_S10FE -read-only -no-window -port 5554` (2304 × 1440). `wm density` 360 / 320 / 288 / 240 = 1024 / 1152 /
+1280 / 1536 dp wide; `settings put system user_rotation 1` = portrait; `wm size 1140x1440` = half, `1000x1440` = a third;
+`am start --windowingMode 5` + `am task resize <id> l t r b` = a free window (`enable_freeform_support 1`). A pen or a mouse: `uinput`.
+
 ## 12. Known gaps
 
 - Mac Settings sidebar: in offscreen snapshots the shell's sidebar renders narrower than `settingsSidebar` (210), so
   long pane names truncate there; check the real window.
 - Mac Lists keeps the AppKit `List` rows (not captioned cards like Today); groups use captions.
-- Android "Not scheduled" uses pick-then-tap instead of drag and drop.
+- Android on a phone: "Not scheduled" uses pick-then-tap; dragging needs a wide window.
+- Android, wide: kanban, Matrix, Countdown, Focus and Statistics are the phone's screens with more room, not the Mac's layouts.
+- Android, wide: Places still has written explanations.
 - Fixed `.font(.system(size:))`, `.opacity(0.x)` literals and `Color.white/gray` uses remain outside `DesignSystem/` in
   views the revamp didn't touch — move to tokens when touching those views.
 - Theme colours are shared (`ThemePalettes`); list colours offered (`Palette.colors`) and Android `ZenColors` fixed colours

@@ -189,7 +189,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   `Telemetry.kt` (source `zentask-android`, prefs `zentask.pulse`: random `installId`, `lastVersion`, `enabled`; one
   background thread; `app_launched`/`app_updated` when a process's first activity opens; sends 10 s later, hourly and when
   the app goes to the background). `feature_opened` ids: areas `today`/`calendar`/`habits`/`rewards`/`lists`, pages `settings`,
-  `search`, `stats`, `progress`, `places`, `task_detail`, `habit_wait`, `habit_review`, `reminder_rule`, tools `countdown`/`focus`/`matrix`, `quick_add` (card in the app),
+  `search`, `stats`, `progress`, `places`, `task_detail`, `habit_wait`, `habit_review`, `reminder_rule`, `summary`, `task_menu` (right click, pen button), `pen_note` (the page to write on), tools `countdown`/`focus`/`matrix`, `quick_add` (card in the app),
   `quick_add_card` (home-screen card) — ids are dashboard keys, add, never rename. `update_failed` reasons from `AppUpdater`:
   `check_failed`, `download_failed`, `signature_mismatch`, `no_storage`, `install_failed`. Switch: Settings → About & updates
   → Privacy. Debug builds log payloads (logcat `ZenTaskPulse`); `DebugPulseReceiver --es delivery send|log|off`.
@@ -201,6 +201,25 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   calendar's day is kept only while the app runs. New view state goes here, not in a bare `remember`; Archived toggles
   are left out on purpose. Widget titles open their own screen: `EXTRA_OPEN_LIST` (Today, Next 7 days),
   `EXTRA_OPEN_AREA` (Habits, Countdown).
+  **Wide window** (0.26.0, 2026-12-30; layouts and widths: `DESIGN.md` §5 and §6; canvas https://claude.ai/artifact/XBWk2WuujkLzvBKWHhGkGZ):
+  `ui/Wide.kt` `Room` / `LocalRoom` = what fits (`rail` ≥ 600 dp and 480 dp high, `panes` ≥ 840, `sidebar` ≥ 1000, `three` ≥ 1280). Below `rail`
+  nothing may differ from before: wide code sits behind `room.rail` or `LocalDesk.current != null`. `ui/Rail.kt`; `ui/TodayWide.kt`,
+  `ListsWide.kt`, `CalendarWide.kt`, `HabitsWide.kt`, `RewardsWide` (`RewardsScreen.kt`) next to the phone's screens, which hold the state.
+  `pagePlace()` decides where `PageHost` puts a page: `Full`, `Side` (sheet from the right) or `Pane` (column). `PerLayout` keeps each
+  layout's own scroll while the window has the other size. `MainActivity` handles size, density, keyboard and pen changes itself
+  (`configChanges`), so nothing is rebuilt.
+  - `ui/Desk.kt`: `TaskDesk` (the task being dragged, `DropPlace`s, Undo), `TaskSpot` (tap, drag, hover, menu), `RowActions`, `DayBar`. The menu's
+    press is taken in the Initial pass: quick buttons come up under a hovering pen and would take it.
+  - `AddButton(label)`: the phone's FAB, or the rail's "+" and Ctrl+N (`AddActions`); `here = true` for a page over the tabs.
+  - Keyboard: `DeskKeys` (Ctrl+N, Ctrl+K, Ctrl+1…5; tested) in `MainActivity.dispatchKeyEvent`, `escCloses` for Esc in all three activities.
+  - Pen: `ui/Pen.kt` (`penWrites`, `penWritesTo`, `NotesRole`). Writing = Android's own handwriting, so it depends on the keyboard; a field
+    that takes over a stroke needs `Modifier.handwritingHandler()`. Samsung's own pen button actions (211–214) are mapped by `SamsungPen`.
+  - `NoteActivity` = `android.intent.action.CREATE_NOTE`, exported, reads nothing from the intent, shows over the lock screen. **While
+    locked it must not show or give away existing data**: `AddTaskCard(private = true)` has no list, tag, suggestion or "…", its draft is
+    apart (`zentask.quicknote`), and the message after saving never says whether a `~List` exists. Opened unlocked, it goes away when the
+    screen locks. Nothing in it opens the app. Check with `locksettings set-pin` and `am start -a android.intent.action.CREATE_NOTE`.
+    The role (`android.app.role.NOTES`) can't be asked for by an app: the Settings row opens the system's Default apps page.
+  - `ui/FieldDraft.kt`: a title or note field that saves itself; never put the stored text back into a field being typed in.
 - `apps/wear/` — Wear OS app (module `:wear`, same inclusion rule as `:android`; same applicationId). **Own version line**
   (owner, 2026-12-19): `apps/wear/VERSION`, released with `scripts/release-wear.sh X.Y.Z notes.md` (tests, release APK
   signed with `~/.android/debug.keystore`, signer + version checked, tag `wear-vX.Y.Z`, GitHub release **not** Latest with
@@ -409,7 +428,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   blue → violet tile (`res/drawable/shortcut_tile.xml`); Add task = ensō + "+", Today = calendar, a list = Add task's glyph
   drawn as a bitmap with a dot in the list colour at the top left (the launcher's ZenTask badge takes the bottom right); refreshed with the index (renames, colour), deleted lists
   are disabled. Check with `adb shell dumpsys shortcut`.
-- Tabs: Settings → Bottom tabs (`ui/TabsSettings.kt`), prefs `zentask` key `tabs.hidden` (Area and Tool names; old "Countdown" /
+- Tabs: Settings → Bottom tabs ("Tabs" where there is a rail; `ui/TabsSettings.kt`), prefs `zentask` key `tabs.hidden` (Area and Tool names; old "Countdown" /
   "Focus" entries now hide those tiles); Today always on; only Today left = no bottom bar. The launcher "Today" shortcut and the
   widgets' "+" open the Today tab.
 - Editors: a task's times, place and conditions are one row, the bell → Remind me (`ui/RuleEditor.kt`); task "Start
