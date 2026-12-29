@@ -729,22 +729,21 @@ fun TaskDetailScreen(app: ZenApp, taskId: String, close: () -> Unit) {
         return
     }
     seen = true
-    // Drafts of the two text fields, each with the value it was loaded from. Only a field the user changed
-    // is written, so a newer title or note synced from another device is never reverted by an untouched field;
-    // an untouched field follows the synced value. Saved while typing (debounced), on stop and on leaving.
-    var title by rememberSaveable(taskId) { mutableStateOf(task.title) }
-    var titleBase by rememberSaveable(taskId) { mutableStateOf(task.title) }
-    var notes by rememberSaveable(taskId) { mutableStateOf(task.content) }
-    var notesBase by rememberSaveable(taskId) { mutableStateOf(task.content) }
+    // Only a field the user changed is written, so a newer title or note synced from another device is never reverted
+    // by an untouched field. Saved while typing (debounced), on stop and on leaving.
+    val titleDraft = rememberSaveable(taskId, saver = FieldDraft.Saver) { FieldDraft(task.title) }
+    val notesDraft = rememberSaveable(taskId, saver = FieldDraft.Saver) { FieldDraft(task.content) }
+    var title by titleDraft::text
+    var notes by notesDraft::text
     var picking by remember { mutableStateOf<String?>(null) }
     var newItem by remember { mutableStateOf("") }
     var newSub by remember { mutableStateOf("") }
-    if (title == titleBase && task.title != titleBase) { title = task.title; titleBase = task.title }
-    if (notes == notesBase && task.content != notesBase) { notes = task.content; notesBase = task.content }
+    titleDraft.follow(task.title)
+    notesDraft.follow(task.content)
     fun commit() {
         val t = title.trim()
-        if (title != titleBase && t.isNotEmpty()) { app.core.actions.rename(taskId, t); titleBase = title }
-        if (notes != notesBase) { app.core.actions.setContent(taskId, notes); notesBase = notes }
+        if (titleDraft.changed && t.isNotEmpty()) { app.core.actions.rename(taskId, t); titleDraft.saved(t) }
+        if (notesDraft.changed) { app.core.actions.setContent(taskId, notes); notesDraft.saved() }
     }
     LaunchedEffect(title, notes) {
         kotlinx.coroutines.delay(800)
