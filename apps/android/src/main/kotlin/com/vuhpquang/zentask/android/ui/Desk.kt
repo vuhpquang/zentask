@@ -137,6 +137,12 @@ class TaskDesk(private val app: ZenApp, private val scope: CoroutineScope) {
         app.core.actions.moveToDay(task.id, day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
         say("Moved to ${dayName(day)}") { app.core.actions.restoreDates(before) }
     }
+    /** That day, at no time. */
+    fun allDay(task: Task, day: LocalDate) {
+        val before = now(task)
+        app.core.actions.setDue(task.id, day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(), true)
+        say("Moved to ${dayName(day)}, all day") { app.core.actions.restoreDates(before) }
+    }
     fun noDate(task: Task) {
         val before = now(task)
         app.core.actions.setDue(task.id, null, false)
@@ -181,7 +187,7 @@ fun TaskCardRow(app: ZenApp, task: Task?, open: (() -> Unit)?, content: @Composa
 internal fun dayName(d: LocalDate, today: LocalDate = LocalDate.now()): String = when (d) {
     today -> "today"
     today.plusDays(1) -> "tomorrow"
-    else -> d.format(DateTimeFormatter.ofPattern(if (d.year == today.year) "EEE d MMM" else "d MMM yyyy"))
+    else -> d.format(DateTimeFormatter.ofPattern(if (kotlin.math.abs(d.toEpochDay() - today.toEpochDay()) < 180) "EEE d MMM" else "d MMM yyyy"))
 }
 
 /** A place to let a dragged task go ([DropPlace]); nothing on a phone. */
