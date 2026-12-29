@@ -329,7 +329,7 @@ private fun ScheduleLine(app: ZenApp, item: ScheduleItem, openTask: (String) -> 
             )
             if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = Zen.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (hovered && task != null) RowActions(app, task, more)
+        if (hovered && task != null) RowActions(app, task, more = more)
         else if (item.end > item.start) {
             Text(Durations.label(((item.end - item.start) / 60_000).toInt()), style = MaterialTheme.typography.bodySmall, color = Zen.secondary, modifier = Modifier.padding(start = 8.dp))
         }
@@ -379,7 +379,7 @@ internal fun TaskLine(app: ZenApp, row: TaskRow, overdueDate: String?, openTask:
             task.title.ifEmpty { "Untitled" }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             textDecoration = if (task.isDone) TextDecoration.LineThrough else null,
         )
-        if (hovered) { RowActions(app, task, more); return@TaskCardRow }
+        if (hovered) { RowActions(app, task, more = more); return@TaskCardRow }
         if (overdueDate != null) Text(overdueDate, style = MaterialTheme.typography.bodyMedium, color = Zen.overdue, modifier = Modifier.padding(start = 8.dp))
         if (pickTime != null) ClockButton(pickTime)
     }

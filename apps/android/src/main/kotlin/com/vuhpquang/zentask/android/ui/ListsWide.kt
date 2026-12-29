@@ -370,7 +370,7 @@ private fun WideTaskRow(app: ZenApp, index: TaskIndex?, row: TaskRow, section: T
         // Over the end of the row, not beside its text: the row keeps its height under a passing pen.
         if (hovered && !task.isDone && task.trashedAt == null) Box(
             Modifier.align(Alignment.CenterEnd).padding(end = 6.dp).background(Zen.selected),
-        ) { RowActions(app, task, more) }
+        ) { RowActions(app, task, 340.dp, more) }
     }
 }
 

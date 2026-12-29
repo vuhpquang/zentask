@@ -95,7 +95,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.ui.zIndex
-import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.foundation.gestures.scrollBy
@@ -621,7 +621,7 @@ private fun WideBlock(
         if (marked) {
             Text(
                 "${Durations.clock(span.start)} – ${Durations.clock(span.end)}", color = Zen.onAccent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                modifier = Modifier.align(Alignment.BottomCenter).wrapContentWidth(unbounded = true).offset(y = 34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).padding(horizontal = 10.dp, vertical = 3.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).offset(y = 34.dp).wrapContentSize(Alignment.TopCenter, unbounded = true).clip(CircleShape).background(MaterialTheme.colorScheme.primary).padding(horizontal = 10.dp, vertical = 3.dp),
             )
             Box(Modifier.fillMaxSize().border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(BLOCK_RADIUS)))
             EdgePill("Start time", Modifier.align(Alignment.TopCenter).offset(y = (-9).dp), span, hourHeight, size, sized, { pulled = it }) { s, d -> SpanDrag.start(s, d) }

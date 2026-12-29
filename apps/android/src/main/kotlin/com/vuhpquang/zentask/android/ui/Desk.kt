@@ -14,6 +14,7 @@ import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -59,6 +60,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
@@ -75,6 +77,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.vuhpquang.zentask.android.Telemetry
 import com.vuhpquang.zentask.android.ZenApp
@@ -153,7 +156,7 @@ class TaskDesk(private val app: ZenApp, private val scope: CoroutineScope) {
         val length = lengthOf(task)
         val start = day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() + minute * 60_000L
         val before = app.core.placeOnTimeline(task.id, start, start + length * 60_000L) ?: return
-        say("${dayName(day)}, %02d:%02d".format(minute / 60, minute % 60)) { app.core.actions.restoreDates(before) }
+        say("${dayName(day).replaceFirstChar { it.uppercase() }}, %02d:%02d".format(minute / 60, minute % 60)) { app.core.actions.restoreDates(before) }
     }
     fun lengthOf(task: Task): Int {
         val s = task.startDate; val e = task.dueDate
@@ -227,14 +230,17 @@ private class RowGestures(val desk: TaskDesk, val task: () -> Task?, val hold: (
  */
 private suspend fun PointerInputScope.taskGestures(g: RowGestures, coords: () -> LayoutCoordinates?) {
     awaitEachGesture {
-        val down = awaitFirstDown()
-        if (currentEvent.asksMenu(down)) {
-            down.consume()
+        // Before the row's own buttons: they come up under a pen that hovers, and its button still means the menu there.
+        val first = awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
+        if (currentEvent.asksMenu(first)) {
+            first.consume()
             // On the way up, so the menu isn't closed by the same click.
-            while (true) { val e = awaitPointerEvent(); e.changes.forEach { it.consume() }; if (e.changes.none { it.pressed }) break }
-            g.menu(down.position)
+            while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); e.changes.forEach { it.consume() }; if (e.changes.none { it.pressed }) break }
+            g.menu(first.position)
             return@awaitEachGesture
         }
+        val down = awaitFirstDown(requireUnconsumed = false)
+        if (down.type == PointerType.Touch && down.isConsumed) return@awaitEachGesture
         val task = g.task() ?: return@awaitEachGesture
         fun PointerInputChange.inWindow() = coords()?.takeIf { it.isAttached }?.localToWindow(position) ?: Offset.Zero
         val finger = down.type == PointerType.Touch
@@ -337,10 +343,11 @@ private fun TaskActionsMenu(app: ZenApp, desk: TaskDesk, task: Task, close: () -
     }
 }
 
-/** The quick buttons at the end of a hovered row: Tomorrow, a date, priority, more. */
+/** The quick buttons at the end of a hovered row: Tomorrow, a date, priority, more. Only "more" with less room than [from]: the title stays readable, and the place to tap. */
 @Composable
-fun RowActions(app: ZenApp, task: Task, more: () -> Unit) {
-    val desk = LocalDesk.current ?: return
+fun RowActions(app: ZenApp, task: Task, from: Dp = 260.dp, more: () -> Unit) = BoxWithConstraints {
+    val desk = LocalDesk.current ?: return@BoxWithConstraints
+    val all = maxWidth >= from
     var dating by remember { mutableStateOf(false) }
     var flags by remember { mutableStateOf(false) }
     val ink = MaterialTheme.colorScheme.onPrimaryContainer
@@ -348,13 +355,15 @@ fun RowActions(app: ZenApp, task: Task, more: () -> Unit) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = act), contentAlignment = Alignment.Center) { Icon(icon, says, Modifier.size(20.dp), tint = tint) }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        button("Tomorrow", Icons.Filled.WbTwilight) { desk.toDay(task, LocalDate.now().plusDays(1)) }
-        button("Pick a date", Icons.Filled.EditCalendar) { dating = true }
-        Box {
-            button("Priority", if (task.priority > 0) Icons.Filled.Flag else Icons.Outlined.Flag, Zen.priority(task.priority, ink)) { flags = true }
-            DropdownMenu(flags, { flags = false }) {
-                for ((p, name) in listOf(5 to "High", 3 to "Medium", 1 to "Low", 0 to "None")) DropdownMenuItem(text = { Text(name) },
-                    leadingIcon = { Icon(if (p == 0) Icons.Outlined.Flag else Icons.Filled.Flag, null, tint = Zen.priority(p, Zen.secondary)) }, onClick = { flags = false; app.core.actions.setPriority(task.id, p) })
+        if (all) {
+            button("Tomorrow", Icons.Filled.WbTwilight) { desk.toDay(task, LocalDate.now().plusDays(1)) }
+            button("Pick a date", Icons.Filled.EditCalendar) { dating = true }
+            Box {
+                button("Priority", if (task.priority > 0) Icons.Filled.Flag else Icons.Outlined.Flag, Zen.priority(task.priority, ink)) { flags = true }
+                DropdownMenu(flags, { flags = false }) {
+                    for ((p, name) in listOf(5 to "High", 3 to "Medium", 1 to "Low", 0 to "None")) DropdownMenuItem(text = { Text(name) },
+                        leadingIcon = { Icon(if (p == 0) Icons.Outlined.Flag else Icons.Filled.Flag, null, tint = Zen.priority(p, Zen.secondary)) }, onClick = { flags = false; app.core.actions.setPriority(task.id, p) })
+                }
             }
         }
         button("More", Icons.Outlined.MoreHoriz, act = more)
