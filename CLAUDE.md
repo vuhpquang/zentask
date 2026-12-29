@@ -330,7 +330,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
 - Countdowns (P9b, `ui/CountdownEditors.kt`): countdown editor + Edit / Archive / Delete, "Archived" toggle.
 - Habits on Android (overhaul 2026-12-28, boards on canvas PUM73HW5HKG7qLRLxRyRLZ; rules, coins, quests and sentences all come
   from `core.habits` and `RuleText`): `ui/HabitsScreen.kt` (List / Day / Gallery, `zen.view.habitsView`), `ui/HabitPages.kt`
-  (`HabitPage`: page ids `habit:<…>`, also what notifications and widgets open; Wait), `ui/HabitDetail.kt`, `ui/HabitEditor.kt`
+  (`HabitPage`: page ids `habit:<…>` on the root page stack, also what notifications and widgets open; Wait), `ui/HabitDetail.kt`, `ui/HabitEditor.kt`
   over the pure `HabitDraft`, `ui/ArrangeScreen.kt` over the pure `ArrangeBoard` (the drag lives on the page, not on a card: a
   card that changes part of the day is rebuilt and would drop its own drag), `ui/RuleEditor.kt` + `RuleEdit` (habits **and** tasks;
   saves with `setHabitRule` / `setTaskRule`), `ui/ReviewScreen.kt`, `ui/RewardsScreen.kt`, `ui/IconSheet.kt`. Every short text about
@@ -477,7 +477,21 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   task shows its check for `completeDelay` before `complete` runs (`TasksModel.completing`; tests await
   `finishCompleting()`). Rows animate only within one list and up to 300 rows; another list fades in (`listShown`).
   Don't put `.id(…)` on the rail area or calendar-view switch: it re-runs their onAppear/reload and hung the snapshots.
-  Android: `animateItem()` on list rows, `Crossfade` between areas, the check fills before completing.
+  Mac: content swapped in place (areas, Habits List / Day / Gallery / Review, list / kanban / timeline, Summary, Statistics)
+  cross-fades with `.animation(Motion.fade, value: …)` on the container. `cacheDisplay` only draws the end state of a fade:
+  to check one in a test, read `layer.presentation()?.opacity` in an off-screen window, next to a control view.
+  Android: `animateItem()` on list rows, the check fills before completing, pages through `PageHost` (next point).
+- Android pages (2026-12-29): every page that replaces another goes through `ui/PageHost.kt`, never a bare `if`/`when` or
+  its own Back handler. All numbers (times, easing, distances, the back gesture's look) are in `PageMotion`; "Remove
+  animations" = `PageMotion.on` false = everything at once. `rememberPageStack(…)` + `PageHost(stack) { when (key) … }`, in a page `open(key)` /
+  `back()`: bound to that page, so a second tap or Back does nothing. The logic is the pure `PageTrail` (`PageTrailTest`).
+  Pages under the top one stay composed but aren't placed: scroll, typed text and loaded data survive. So a page must not
+  assume it is seen: `LocalPageActive` is false under another page (gate nested Back handlers, re-read prefs when it turns true).
+  Root stack = tabs + pages over the bottom bar (`MainActivity`: `task:…`, `habit:<…>`, `tool:<name>`, settings, search…);
+  inner stacks: Lists ↔ a list, Settings, Places, a task's / habit's Remind me. Back from a page opened by a notification or
+  from Search returns to the page before it. The manifest's `enableOnBackInvokedCallback` turns the gesture preview on for Android 14/15.
+  Testing: `am broadcast … DebugSeedReceiver --ei many 400` seeds a long list; an animator scale of 10 didn't slow the pages down
+  on the emulator, so for slow motion build with `PageMotion`'s times × 10 (don't commit); `settings delete global animator_duration_scale` keeps the last value: put 1 first.
 - The macOS app links `-lsqlite3` (SQLDelight's native driver); keep it in `project.yml` `OTHER_LDFLAGS`.
 - This office network inspects TLS (Fortinet): the Android emulator doesn't trust it, so anything hitting
   GitHub/the server from the emulator fails with "Trust anchor not found". To test, build a throwaway APK with a

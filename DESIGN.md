@@ -80,7 +80,7 @@ Android `ui/Theme.kt` (`ZenColors`, Material 3 light/dark schemes).
 | Radii | card 16, tile 10, sidebar row 8, detail card 12, row pill 6, rail 12, event 6 | `Theme.Radius`, area enums |
 | Opacity | chip 0.15, pill 0.18, card 0.5, scrim 0.25, icon fill 0.22, archived 0.7, … | `Theme.Opacity` |
 | Sizes | rail 78 (main item 60 wide, icon 19 + `.caption2` label; tools icon 17 in a 34 pt hit), min row 40, checkbox 19, detail max 640, settings 540 × 560 | `Theme.Rail/Row/Size/Detail` |
-| Motion | rows `.snappy(0.25)`, fade `.easeInOut(0.18)`, pop `.spring(0.3, 0.65)`, fold `.snappy(0.28)`, complete delay 350 ms | `Theme.Anim`, `Theme.List` |
+| Motion | rows `.snappy(0.25)`, fade `.easeInOut(0.18)`, pop `.spring(0.3, 0.65)`, fold `.snappy(0.28)`, complete delay 350 ms; Android pages open 340 ms, close 280 ms | `Theme.Anim`, `Theme.List`; Android `PageMotion` |
 
 ## 4. Typography
 
@@ -157,8 +157,26 @@ theme background). Countdown cards have no shadow: a toned fill and an ink hairl
 
 Every animation goes through `Motion` (`DesignSystem/Motion.swift`): `Motion.rows`, `.fade`, `.pop`,
 `.standard`, `.slide(edge)` → nil / opacity with Reduce Motion. A ticked task shows its check for
-350 ms before leaving; rows animate within one list (≤ 300 rows), another list fades in. Android:
-`animateItem()`, `Crossfade` between areas.
+350 ms before leaving; rows animate within one list (≤ 300 rows), another list fades in.
+
+**macOS: a cross-fade in place** (`Motion.fade`, 180 ms) wherever content is swapped: areas, Habits List / Day / Gallery /
+Review and the selected habit, list / kanban / timeline, Summary, Statistics, countdown filter. Nothing slides, and a side
+panel that stays (habit details) stays still.
+
+**Android: pages slide a short way and fade** (`PageMotion` in `ui/PageHost.kt`, one place for every number):
+
+| What | How |
+|---|---|
+| Open a page | comes in from the right over 96 dp in 340 ms, visible after 110 ms; the page behind moves 28 dp left |
+| Back | the same way out in 280 ms, faded after 160 ms; the page behind comes back |
+| Back gesture | the page shrinks to 90 %, moves to the edge with 28 dp corners, the page behind shows, shaded 20 %; let go early = back in place in 200 ms |
+| Bottom tabs | cross-fade in 180 ms, no direction |
+| Easing | Material "standard" (0.2, 0, 0, 1) |
+| "Remove animations" | everything at once, the gesture shows no preview |
+
+Right-to-left layouts mirror it. `animateItem()` for rows.
+
+Windows and Linux: new areas get the Mac's cross-fade.
 
 ## 9. States
 
