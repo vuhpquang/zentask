@@ -40,7 +40,6 @@ import com.vuhpquang.zentask.tasks.ProductivityStats
 fun StatsScreen(app: ZenApp, close: () -> Unit) {
     val index by app.index.collectAsState()
     val stats = loaded(index) { index?.let { app.core.productivity(it) } }
-    androidx.activity.compose.BackHandler(onBack = close)
     Scaffold(topBar = {
         TopAppBar(title = { Text("Statistics") }, navigationIcon = { IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } })
     }) { padding ->

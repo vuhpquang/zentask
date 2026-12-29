@@ -25,6 +25,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.ZenTask"
+        android:enableOnBackInvokedCallback="true"
         android:supportsRtl="true">
         <activity
             android:name=".MainActivity"

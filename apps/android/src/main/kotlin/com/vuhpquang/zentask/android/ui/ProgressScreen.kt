@@ -128,7 +128,6 @@ private fun line(p: DailyProgress): String = when {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProgressScreen(app: ZenApp, close: () -> Unit) {
-    androidx.activity.compose.BackHandler(onBack = close)
     val index by app.index.collectAsState()
     val revision by app.revision.collectAsState()
     var month by remember { mutableStateOf(LocalDate.now().withDayOfMonth(1)) }

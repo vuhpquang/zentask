@@ -101,7 +101,7 @@ fun TodayScreen(app: ZenApp, openTask: (String) -> Unit, openSearch: () -> Unit,
     LaunchedEffect(quickAddAsked) { if (quickAddAsked) { adding = true; app.quickAdd.value = false } }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("zentask", android.content.Context.MODE_PRIVATE) }
-    val showHabits = remember(revision) { prefs.getBoolean(SHOW_HABITS_KEY, true) }
+    val showHabits = remember(revision, LocalPageActive.current) { prefs.getBoolean(SHOW_HABITS_KEY, true) }
     val plan = remember { context.getSharedPreferences("zentask.plan", android.content.Context.MODE_PRIVATE) }
     var planDismissed by remember { mutableStateOf(plan.getInt("lastShown", 0) == app.core.todayStamp()) }
     val planCount = remember(index) { index?.let { app.core.dayPlan(it).sumOf { s -> s.rows.size } } ?: 0 }

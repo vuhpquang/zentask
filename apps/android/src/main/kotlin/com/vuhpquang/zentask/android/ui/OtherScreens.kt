@@ -133,7 +133,6 @@ private fun Ring(progress: Float, modifier: Modifier, color: Color = MaterialThe
 
 @Composable
 fun CountdownScreen(app: ZenApp, back: (() -> Unit)? = null) {
-    back?.let { androidx.activity.compose.BackHandler(onBack = it) }
     val revision by app.revision.collectAsState()
     var showArchived by remember { mutableStateOf(false) }
     val allCards = loaded(revision) { app.core.countdownCards() } ?: return
@@ -195,7 +194,6 @@ fun CountdownScreen(app: ZenApp, back: (() -> Unit)? = null) {
 /** Pomodoro (25 minutes, then a break) or a stopwatch; finished sessions are saved and synced. */
 @Composable
 fun FocusScreen(app: ZenApp, back: (() -> Unit)? = null) {
-    back?.let { androidx.activity.compose.BackHandler(onBack = it) }
     val revision by app.revision.collectAsState()
     val stats = loaded(revision) { app.core.focusStats() } ?: return
     val stopwatch by app.focusStopwatch.collectAsState()
@@ -273,7 +271,18 @@ const val HABIT_REMINDER_KEY = "habits.defaultReminder"
  */
 @Composable
 fun SettingsScreen(app: ZenApp, close: () -> Unit) {
-    var page by rememberSaveable { mutableStateOf<String?>(null) }
+    PageHost(rememberPageStack(SETTINGS_HOME)) {
+        if (key == SETTINGS_HOME) SettingsPage(app, null, ::open, close) else SettingsPage(app, key, ::open, ::back)
+    }
+}
+
+private const val SETTINGS_HOME = "home"
+
+/** The list of rows ([page] null), or the page a row opens. */
+@Composable
+private fun SettingsPage(app: ZenApp, page: String?, open: (String) -> Unit, back: () -> Unit) {
+    // A value changed on a page is shown when its row can be seen again.
+    val here = LocalPageActive.current
     val signedIn by app.signedIn.collectAsState()
     val status by app.syncStatus.collectAsState()
     val mode by app.themeMode.collectAsState()
@@ -282,9 +291,7 @@ fun SettingsScreen(app: ZenApp, close: () -> Unit) {
     val hidden by app.hiddenTabs.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { context.getSharedPreferences("zentask", android.content.Context.MODE_PRIVATE) }
-    val back = { if (page?.startsWith("timeline:") == true) page = "timeline" else if (page != null) page = null else close() }
     val index by app.index.collectAsState()
-    androidx.activity.compose.BackHandler(onBack = back)
     val title = page?.takeIf { it.startsWith("timeline:") }?.removePrefix("timeline:")?.let { id ->
         if (id == ALL_LISTS) "All lists" else index?.projects?.firstOrNull { it.id == id }?.name ?: "Inbox"
     } ?: when (page) {
@@ -306,7 +313,7 @@ fun SettingsScreen(app: ZenApp, close: () -> Unit) {
                 "account" -> AccountPage(app)
                 "reminders" -> NotificationsSection(app)
                 "calendar" -> CalendarSettingsSection()
-                "timeline" -> TimelineSettingsPage(app) { page = "timeline:$it" }
+                "timeline" -> TimelineSettingsPage(app) { open("timeline:$it") }
                 "habits" -> HabitSettingsPage(app)
                 "tabs" -> TabsSection(app)
                 "look" -> {
@@ -327,34 +334,34 @@ fun SettingsScreen(app: ZenApp, close: () -> Unit) {
                 else -> {
                     CardBox {
                         SettingsRow(Icons.Filled.Refresh, MaterialTheme.colorScheme.primary, if (signedIn) "Signed in" else "Not signed in",
-                            if (signedIn) syncText(status) else "Sign in to sync with the Mac") { page = "account" }
+                            if (signedIn) syncText(status) else "Sign in to sync with the Mac") { open("account") }
                     }
                     Caption("Everyday", modifier = Modifier.padding(top = 10.dp))
                     CardBox {
-                        val n = remember(page) { app.core.notificationPrefs() }
+                        val n = remember(here) { app.core.notificationPrefs() }
                         SettingsRow(Icons.Filled.Notifications, Zen.high, "Reminders",
-                            listOfNotNull("Tasks".takeIf { n.tasks }, "habits".takeIf { n.habits }, "countdowns".takeIf { n.countdowns }).joinToString(", ").ifEmpty { "Off" }) { page = "reminders" }
-                        SettingsRow(Icons.Filled.CalendarMonth, Zen.medium, "Calendar", "Day and week views, start hour") { page = "calendar" }
-                        SettingsRow(Icons.Filled.Schedule, MaterialTheme.colorScheme.primary, "Timeline", "Task length, when to suggest times") { page = "timeline" }
-                        val showOnToday = remember(page) { prefs.getBoolean(SHOW_HABITS_KEY, true) }
-                        SettingsRow(Icons.Filled.Check, Zen.done, "Habits", if (showOnToday) "On Today" else "Not on Today") { page = "habits" }
+                            listOfNotNull("Tasks".takeIf { n.tasks }, "habits".takeIf { n.habits }, "countdowns".takeIf { n.countdowns }).joinToString(", ").ifEmpty { "Off" }) { open("reminders") }
+                        SettingsRow(Icons.Filled.CalendarMonth, Zen.medium, "Calendar", "Day and week views, start hour") { open("calendar") }
+                        SettingsRow(Icons.Filled.Schedule, MaterialTheme.colorScheme.primary, "Timeline", "Task length, when to suggest times") { open("timeline") }
+                        val showOnToday = remember(here) { prefs.getBoolean(SHOW_HABITS_KEY, true) }
+                        SettingsRow(Icons.Filled.Check, Zen.done, "Habits", if (showOnToday) "On Today" else "Not on Today") { open("habits") }
                         SettingsRow(Icons.Filled.Place, Zen.low, "Places", "For location reminders") { app.showPlaces.value = true }
                     }
                     Caption("Layout and look", modifier = Modifier.padding(top = 10.dp))
                     CardBox {
                         SettingsRow(Icons.Filled.ViewAgenda, Zen.low, "Bottom tabs",
-                            com.vuhpquang.zentask.android.Area.entries.filter { it.name !in hidden || it == com.vuhpquang.zentask.android.Area.Today }.joinToString(" · ") { it.title }) { page = "tabs" }
+                            com.vuhpquang.zentask.android.Area.entries.filter { it.name !in hidden || it == com.vuhpquang.zentask.android.Area.Today }.joinToString(" · ") { it.title }) { open("tabs") }
                         SettingsRow(Icons.Filled.Palette, ZenColors.violet, "Look", when (mode) {
                             "light" -> "Light · ${ThemePalettes.light(lightId).name}"
                             "dark" -> "Dark · ${ThemePalettes.dark(darkId).name}"
                             else -> "Follow system · ${ThemePalettes.light(lightId).name} / ${ThemePalettes.dark(darkId).name}"
-                        }) { page = "look" }
+                        }) { open("look") }
                     }
                     Caption("App", modifier = Modifier.padding(top = 10.dp))
                     CardBox {
                         val update by app.updater.state.collectAsState()
                         SettingsRow(Icons.Filled.Info, ZenColors.noPriority, "About & updates",
-                            "Version ${app.updater.currentVersion}" + ((update as? com.vuhpquang.zentask.android.AppUpdater.State.Available)?.let { " · ${it.update.version} available" } ?: "")) { page = "about" }
+                            "Version ${app.updater.currentVersion}" + ((update as? com.vuhpquang.zentask.android.AppUpdater.State.Available)?.let { " · ${it.update.version} available" } ?: "")) { open("about") }
                     }
                 }
             }
@@ -515,10 +522,10 @@ private class Place(val key: String, val title: String, val detail: String, val 
 fun SearchScreen(app: ZenApp, open: (String) -> Unit, openSettings: () -> Unit, close: () -> Unit) {
     val index by app.index.collectAsState()
     val hidden by app.hiddenTabs.collectAsState()
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    androidx.activity.compose.BackHandler(onBack = close)
+    // The keyboard comes up for a new search, not on coming back to one.
+    LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
     val fold = { s: String -> java.text.Normalizer.normalize(s.replace("đ", "d").replace("Đ", "d"), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase() }
     val q = fold(query.trim())
     val hits = remember(index, q) {

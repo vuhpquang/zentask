@@ -1,6 +1,5 @@
 package com.vuhpquang.zentask.android.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,13 +33,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,9 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import com.vuhpquang.zentask.android.Telemetry
 import com.vuhpquang.zentask.android.ZenApp
-import com.vuhpquang.zentask.android.habitFeature
 import com.vuhpquang.zentask.habits.HabitCoins
 import com.vuhpquang.zentask.habits.HabitKinds
 import com.vuhpquang.zentask.habits.HabitRow
@@ -72,31 +67,21 @@ object HabitPage {
     fun rule(id: String) = "rule:$id"
 }
 
-/** Shows [start] and whatever is opened from it; Back goes one page back, then [close]s. */
+/** One page behind the Habits and Rewards tabs, by its [HabitPage] name. */
 @Composable
-fun HabitPages(app: ZenApp, start: String, close: () -> Unit) {
-    var stack by rememberSaveable(start) { mutableStateOf(listOf(start)) }
-    val page = stack.last()
-    val back = { if (stack.size > 1) stack = stack.dropLast(1) else close() }
-    val go: (String) -> Unit = { stack = stack + it }
-    BackHandler(onBack = back)
-    LaunchedEffect(page) { habitFeature(page)?.let(Telemetry::feature) }
-    val kept = rememberSaveableStateHolder()
-    // Each page keeps where it was while another lies on top of it.
-    kept.SaveableStateProvider("${stack.size}:$page") {
-        val id = page.substringAfter(':', "")
-        when (page.substringBefore(':')) {
-            "one" -> HabitDetailScreen(app, id, go, back)
-            "wait" -> WaitScreen(app, id, go, back)
-            "edit" -> HabitEditorScreen(app, id, back)
-            "rule" -> HabitRuleScreen(app, id, back)
-            HabitPage.NEW -> HabitEditorScreen(app, null, back)
-            HabitPage.ARRANGE -> ArrangeScreen(app, back)
-            HabitPage.REVIEW -> ReviewScreen(app, back)
-            HabitPage.BADGES -> BadgesScreen(app, back)
-            HabitPage.ARCHIVED -> ArchivedScreen(app, go, back)
-            else -> LaunchedEffect(Unit) { close() }
-        }
+fun HabitPageScreen(app: ZenApp, page: String, go: (String) -> Unit, back: () -> Unit) {
+    val id = page.substringAfter(':', "")
+    when (page.substringBefore(':')) {
+        "one" -> HabitDetailScreen(app, id, go, back)
+        "wait" -> WaitScreen(app, id, go, back)
+        "edit" -> HabitEditorScreen(app, id, back)
+        "rule" -> HabitRuleScreen(app, id, back)
+        HabitPage.NEW -> HabitEditorScreen(app, null, back)
+        HabitPage.ARRANGE -> ArrangeScreen(app, back)
+        HabitPage.REVIEW -> ReviewScreen(app, back)
+        HabitPage.BADGES -> BadgesScreen(app, back)
+        HabitPage.ARCHIVED -> ArchivedScreen(app, go, back)
+        else -> LaunchedEffect(Unit) { back() }
     }
 }
 

@@ -125,59 +125,61 @@ fun HabitEditorScreen(app: ZenApp, id: String?, close: () -> Unit) {
     val before = remember(world) { world.habit?.let(HabitDraft::of) }
     var draft by remember(world) { mutableStateOf(before ?: presets.getValue(Habit.KIND_BUILD).first().draft) }
     var icons by remember { mutableStateOf(false) }
-    var rule by remember { mutableStateOf(false) }
+    val pages = rememberPageStack("habit")
     val shown = draft.on(world.habit ?: Habit(id = ""))
-    if (rule) {
-        val subject = RuleSubject(draft.name.ifBlank { "New habit" }, RuleFor.Habit, id) { HabitIcon(HabitIcons.idFor(shown), HabitIcons.toneFor(shown), 40.dp, emoji = shown.icon) }
-        RuleEditorScreen(app, subject, draft.reminder, { rule = false }) { draft = draft.copy(reminder = it); rule = false }
-        return
-    }
     if (icons) IconSheet(HabitIcons.idFor(shown), HabitIcons.toneFor(shown), { icons = false }, { draft = draft.copy(tone = it) }) { picked ->
         draft = draft.copy(iconId = picked, tone = draft.tone ?: HabitIcons.toneFor(shown)); icons = false
     }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            PageBar(if (id == null) "New habit" else "Edit habit", close, making = true) {
-                BarButton(if (id == null) "Create" else "Save", enabled = draft.ready) { save(app, world.habit, before, draft); close() }
-            }
-        },
-    ) { padding ->
-        Column(Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 2.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            val own = id != null || presets.values.flatten().none { it.name == draft.name }
-            Tiles(KINDS, 3) { (kind, title, icon) ->
-                PickTile(kind == draft.kind, 52, { draft = draft.turn(kind, presets.getValue(kind), own) }, Arrangement.Center) {
-                    Icon(icon, null, Modifier.size(20.dp), tint = if (kind == draft.kind) MaterialTheme.colorScheme.onPrimaryContainer else Zen.secondary)
-                    Spacer(Modifier.width(8.dp))
-                    Text(title, style = HabitText.label)
+    PageHost(pages) {
+        if (key == "rule") {
+            val subject = RuleSubject(draft.name.ifBlank { "New habit" }, RuleFor.Habit, id) { HabitIcon(HabitIcons.idFor(shown), HabitIcons.toneFor(shown), 40.dp, emoji = shown.icon) }
+            RuleEditorScreen(app, subject, draft.reminder, ::back) { draft = draft.copy(reminder = it); back() }
+            return@PageHost
+        }
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                PageBar(if (id == null) "New habit" else "Edit habit", close, making = true) {
+                    BarButton(if (id == null) "Create" else "Save", enabled = draft.ready) { save(app, world.habit, before, draft); close() }
                 }
-            }
-            if (id == null) Tiles(presets.getValue(draft.kind), 2) { p ->
-                PickTile(p.name == draft.name, 60, { draft = p.draft }, Arrangement.Start) {
-                    Spacer(Modifier.width(9.dp))
-                    HabitIcon(p.draft.iconId, p.draft.tone ?: "violet", 40.dp)
-                    Column(Modifier.padding(start = 10.dp, end = 6.dp)) {
-                        Text(p.name, style = HabitText.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(p.line, style = HabitText.line, color = Zen.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            },
+        ) { padding ->
+            Column(Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 2.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                val own = id != null || presets.values.flatten().none { it.name == draft.name }
+                Tiles(KINDS, 3) { (kind, title, icon) ->
+                    PickTile(kind == draft.kind, 52, { draft = draft.turn(kind, presets.getValue(kind), own) }, Arrangement.Center) {
+                        Icon(icon, null, Modifier.size(20.dp), tint = if (kind == draft.kind) MaterialTheme.colorScheme.onPrimaryContainer else Zen.secondary)
+                        Spacer(Modifier.width(8.dp))
+                        Text(title, style = HabitText.label)
                     }
                 }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = "Change") { icons = true }.semantics { contentDescription = "Icon and colour" }) {
-                    HabitIcon(HabitIcons.idFor(shown), HabitIcons.toneFor(shown), 60.dp, emoji = shown.icon, radius = 18.dp)
-                    Box(Modifier.align(Alignment.BottomEnd).size(24.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Zen.border, CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Edit, null, Modifier.size(14.dp), tint = Zen.secondary)
+                if (id == null) Tiles(presets.getValue(draft.kind), 2) { p ->
+                    PickTile(p.name == draft.name, 60, { draft = p.draft }, Arrangement.Start) {
+                        Spacer(Modifier.width(9.dp))
+                        HabitIcon(p.draft.iconId, p.draft.tone ?: "violet", 40.dp)
+                        Column(Modifier.padding(start = 10.dp, end = 6.dp)) {
+                            Text(p.name, style = HabitText.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(p.line, style = HabitText.line, color = Zen.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
-                Spacer(Modifier.width(14.dp))
-                OutlinedTextField(
-                    draft.name, { draft = draft.copy(name = it) }, singleLine = true, modifier = Modifier.weight(1f).semantics { contentDescription = "Name" },
-                    textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), shape = RoundedCornerShape(14.dp), placeholder = { Text("Name") },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer, focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = "Change") { icons = true }.semantics { contentDescription = "Icon and colour" }) {
+                        HabitIcon(HabitIcons.idFor(shown), HabitIcons.toneFor(shown), 60.dp, emoji = shown.icon, radius = 18.dp)
+                        Box(Modifier.align(Alignment.BottomEnd).size(24.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Zen.border, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.Edit, null, Modifier.size(14.dp), tint = Zen.secondary)
+                        }
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    OutlinedTextField(
+                        draft.name, { draft = draft.copy(name = it) }, singleLine = true, modifier = Modifier.weight(1f).semantics { contentDescription = "Name" },
+                        textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), shape = RoundedCornerShape(14.dp), placeholder = { Text("Name") },
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer, focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    )
+                }
+                HabitCard { Column(Modifier.padding(start = 16.dp, end = 10.dp, top = 4.dp, bottom = 4.dp)) { KindRows(draft, shown, world, { pages.open("rule") }) { draft = it } } }
             }
-            HabitCard { Column(Modifier.padding(start = 16.dp, end = 10.dp, top = 4.dp, bottom = 4.dp)) { KindRows(draft, shown, world, { rule = true }) { draft = it } } }
         }
     }
 }

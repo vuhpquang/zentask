@@ -2,7 +2,6 @@
 
 package com.vuhpquang.zentask.android.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -103,71 +102,73 @@ fun RuleEditorScreen(app: ZenApp, subject: RuleSubject, initial: ReminderRule, c
     var rule by rememberSaveable(stateSaver = RuleSaver) { mutableStateOf(initial) }
     /** Where the sheet adds to: a card's index, -1 for a new card, null = closed. */
     var adding by remember { mutableStateOf<Int?>(null) }
-    var managing by rememberSaveable { mutableStateOf(false) }
-    val world = loaded(managing) {
+    val pages = rememberPageStack("rule")
+    // Places may have been added or renamed on the page over this one.
+    val world = loaded(pages.top.key) {
         RuleWorld(app.core.placeActions.list(), app.core.habits.rows().filter { !it.archived && it.habit.id != subject.habitId }.map { it.habit.id to it.habit.name }, app.core.habits.ruleNames())
     } ?: return
     LaunchedEffect(Unit) { Telemetry.feature("reminder_rule") }
-    if (managing) { PlacesScreen(app) { managing = false }; return }
-    BackHandler(onBack = close)
-    val managePlaces = { managing = true }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = { PageBar("Remind me", close, making = true) { BarButton("Save", enabled = RuleEdit.valid(rule)) { save(rule) } } },
-    ) { padding ->
-        Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 16.dp)) {
-            Row(Modifier.padding(horizontal = 4.dp).padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                subject.icon?.let { it(); Spacer(Modifier.width(12.dp)) }
-                Text(subject.name, style = HabitText.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            HabitCard(Modifier.padding(bottom = 14.dp)) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    if (rule.cards.isEmpty()) Text("No reminder", style = HabitText.body, color = Zen.secondary)
-                    rule.cards.forEachIndexed { i, c -> Sentence(if (i == 0) "when" else "or", c, world.names) }
+    val managePlaces = { pages.open("places") }
+    PageHost(pages) {
+        if (key == "places") { PlacesScreen(app, ::back); return@PageHost }
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = { PageBar("Remind me", close, making = true) { BarButton("Save", enabled = RuleEdit.valid(rule)) { save(rule) } } },
+        ) { padding ->
+            Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 16.dp)) {
+                Row(Modifier.padding(horizontal = 4.dp).padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    subject.icon?.let { it(); Spacer(Modifier.width(12.dp)) }
+                    Text(subject.name, style = HabitText.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-            }
-            rule.cards.forEachIndexed { i, c ->
-                if (i > 0) Row(Modifier.height(38.dp), verticalAlignment = Alignment.CenterVertically) {
-                    HorizontalDivider(Modifier.weight(1f), color = Zen.border)
-                    Text("or", Modifier.padding(horizontal = 14.dp), style = HabitText.label, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    HorizontalDivider(Modifier.weight(1f), color = Zen.border)
+                HabitCard(Modifier.padding(bottom = 14.dp)) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        if (rule.cards.isEmpty()) Text("No reminder", style = HabitText.body, color = Zen.secondary)
+                        rule.cards.forEachIndexed { i, c -> Sentence(if (i == 0) "when" else "or", c, world.names) }
+                    }
                 }
-                HabitCard {
-                    Column(Modifier.padding(start = 14.dp, top = 6.dp, bottom = 4.dp)) {
-                        c.forEachIndexed { j, l ->
-                            LineRow(if (j == 0) "when" else "and", l, world, managePlaces, remove = { rule = RuleEdit.remove(rule, i, j) }) { v -> rule = RuleEdit.set(rule, i, j, v) }
-                        }
-                        if (RuleEdit.choices(c, subject.kind).isNotEmpty()) Row(
-                            Modifier.padding(start = 32.dp).height(48.dp).clip(RoundedCornerShape(12.dp)).clickable { adding = i }.padding(start = 10.dp, end = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Filled.Add, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(9.dp))
-                            Text("And", style = HabitText.label, color = MaterialTheme.colorScheme.primary)
+                rule.cards.forEachIndexed { i, c ->
+                    if (i > 0) Row(Modifier.height(38.dp), verticalAlignment = Alignment.CenterVertically) {
+                        HorizontalDivider(Modifier.weight(1f), color = Zen.border)
+                        Text("or", Modifier.padding(horizontal = 14.dp), style = HabitText.label, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        HorizontalDivider(Modifier.weight(1f), color = Zen.border)
+                    }
+                    HabitCard {
+                        Column(Modifier.padding(start = 14.dp, top = 6.dp, bottom = 4.dp)) {
+                            c.forEachIndexed { j, l ->
+                                LineRow(if (j == 0) "when" else "and", l, world, managePlaces, remove = { rule = RuleEdit.remove(rule, i, j) }) { v -> rule = RuleEdit.set(rule, i, j, v) }
+                            }
+                            if (RuleEdit.choices(c, subject.kind).isNotEmpty()) Row(
+                                Modifier.padding(start = 32.dp).height(48.dp).clip(RoundedCornerShape(12.dp)).clickable { adding = i }.padding(start = 10.dp, end = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Filled.Add, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.width(9.dp))
+                                Text("And", style = HabitText.label, color = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                 }
-            }
-            Row(
-                Modifier.padding(top = if (rule.cards.isEmpty()) 0.dp else 14.dp).fillMaxWidth().height(56.dp).clip(RoundedCornerShape(16.dp)).dashedBorder(MaterialTheme.colorScheme.outline, 16.dp, 1.5.dp).clickable { adding = -1 },
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-            ) {
-                Icon(Icons.Filled.Add, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(9.dp))
-                Text(if (rule.cards.isEmpty()) "When" else "Or when", style = HabitText.label, color = MaterialTheme.colorScheme.primary)
-            }
-            if (rule.cards.isNotEmpty()) HabitCard(Modifier.padding(top = 14.dp)) {
-                Row(Modifier.heightIn(min = 60.dp).padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.NotificationsNone, null, Modifier.size(21.dp), tint = Zen.secondary)
-                    Text("Notify me", style = HabitText.body, modifier = Modifier.padding(start = 13.dp).weight(1f))
-                    MenuPill(THEN.firstOrNull { it.first == rule.then }?.second ?: "once", THEN.map { (k, t) -> t to { rule = rule.copy(then = k) } })
+                Row(
+                    Modifier.padding(top = if (rule.cards.isEmpty()) 0.dp else 14.dp).fillMaxWidth().height(56.dp).clip(RoundedCornerShape(16.dp)).dashedBorder(MaterialTheme.colorScheme.outline, 16.dp, 1.5.dp).clickable { adding = -1 },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                ) {
+                    Icon(Icons.Filled.Add, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(9.dp))
+                    Text(if (rule.cards.isEmpty()) "When" else "Or when", style = HabitText.label, color = MaterialTheme.colorScheme.primary)
+                }
+                if (rule.cards.isNotEmpty()) HabitCard(Modifier.padding(top = 14.dp)) {
+                    Row(Modifier.heightIn(min = 60.dp).padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.NotificationsNone, null, Modifier.size(21.dp), tint = Zen.secondary)
+                        Text("Notify me", style = HabitText.body, modifier = Modifier.padding(start = 13.dp).weight(1f))
+                        MenuPill(THEN.firstOrNull { it.first == rule.then }?.second ?: "once", THEN.map { (k, t) -> t to { rule = rule.copy(then = k) } })
+                    }
                 }
             }
         }
     }
     adding?.let { at ->
         val card = rule.cards.getOrNull(at)
-        AddSheet(if (card == null) (if (rule.cards.isEmpty()) "When" else "Or when") else "And also", RuleEdit.choices(card.orEmpty(), subject.kind), world, { adding = null }, { adding = null; managing = true }) { kind ->
+        AddSheet(if (card == null) (if (rule.cards.isEmpty()) "When" else "Or when") else "And also", RuleEdit.choices(card.orEmpty(), subject.kind), world, { adding = null }, { adding = null; managePlaces() }) { kind ->
             rule = RuleEdit.add(rule, if (card == null) null else at, RuleEdit.line(kind, world.places.firstOrNull()?.id, world.habits.firstOrNull()?.first))
             adding = null
         }

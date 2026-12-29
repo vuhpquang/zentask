@@ -310,7 +310,7 @@ private fun TimeGrid(app: ZenApp, days: List<CalendarDay>, options: CalendarView
     LaunchedEffect(Unit) { scroll.scrollTo(with(density) { (hourHeight * workStart(context) - 12.dp).roundToPx() }) }
     // A task held long enough is being edited: handles on its block, its times in the gutter. A tap elsewhere ends it.
     var editing by remember { mutableStateOf<Editing?>(null) }
-    androidx.activity.compose.BackHandler(editing != null) { editing = null }
+    androidx.activity.compose.BackHandler(editing != null && LocalPageActive.current) { editing = null }
     LaunchedEffect(days) {
         // The reloaded day has the saved time (or the one Undo brought back); a task that moved away ends the editing.
         editing = editing?.let { e -> days.firstOrNull { it.dayStart == e.dayStart }?.timed?.firstOrNull { it.entry.id == e.id }?.let { e.copy(span = MinuteSpan(it.startMinute, it.endMinute)) } }

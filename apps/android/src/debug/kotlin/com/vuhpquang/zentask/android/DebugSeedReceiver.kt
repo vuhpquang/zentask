@@ -17,6 +17,17 @@ class DebugSeedReceiver : BroadcastReceiver() {
         val core = zen.core
         // `--es notify all`: shows one notification of each habit kind, from what is already there.
         if (intent.hasExtra("notify")) { DebugHabits.notify(context, zen); return }
+        // `--ei many 400`: a list that long, for scrolling and page transitions.
+        val many = intent.getIntExtra("many", 0)
+        if (many > 0) {
+            val pending = goAsync()
+            kotlin.concurrent.thread {
+                val list = core.listActions.createList("Books to read", "#2E9E88")
+                for (i in 1..many) core.actions.create("Chapter $i", null, projectId = list.id, priority = if (i % 7 == 0) 3 else 0)
+                pending.finish()
+            }
+            return
+        }
         val zone = ZoneId.systemDefault()
         val midnight = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
         fun at(days: Int, hours: Double = 0.0) = midnight + days * 86_400_000L + (hours * 3_600_000).toLong()

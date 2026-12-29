@@ -78,20 +78,29 @@ import org.osmdroid.views.overlay.Polygon
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlacesScreen(app: ZenApp, close: () -> Unit) {
+    PageHost(rememberPageStack("places")) {
+        val (what, value) = key.substringBefore(':') to key.substringAfter(':', "")
+        when (what) {
+            "new" -> PlaceEditor(app, null, value, ::back)
+            "edit" -> {
+                val place = remember { app.core.placeActions.list().firstOrNull { it.id == value } }
+                if (place == null) LaunchedEffect(Unit) { back() } else PlaceEditor(app, place, place.kind, ::back)
+            }
+            else -> PlaceList(app, edit = { open("edit:${it.id}") }, create = { open("new:$it") }, close)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlaceList(app: ZenApp, edit: (Place) -> Unit, create: (String) -> Unit, close: () -> Unit) {
     val context = LocalContext.current
     val revision by app.revision.collectAsState()
     val places = remember(revision) { app.core.placeActions.list() }
-    var editing by remember { mutableStateOf<Place?>(null) }
-    var creating by remember { mutableStateOf<String?>(null) }
     var fg by remember { mutableStateOf(LocationReminders.hasForeground(context)) }
     var bg by remember { mutableStateOf(LocationReminders.hasBackground(context)) }
     val askForeground = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         fg = LocationReminders.hasForeground(context); bg = LocationReminders.hasBackground(context)
-    }
-    androidx.activity.compose.BackHandler(onBack = { if (editing != null || creating != null) { editing = null; creating = null } else close() })
-    if (editing != null || creating != null) {
-        PlaceEditor(app, editing, creating ?: editing!!.kind) { editing = null; creating = null }
-        return
     }
     Scaffold(topBar = {
         TopAppBar(title = { Text("Places") }, navigationIcon = { IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } })
@@ -109,7 +118,7 @@ fun PlacesScreen(app: ZenApp, close: () -> Unit) {
                 }
             }
             for (p in places) {
-                Row(Modifier.fillMaxWidth().clickable { editing = p }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clickable { edit(p) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(kindIcon(p.kind), null, tint = MaterialTheme.colorScheme.primary)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(p.name)
@@ -121,9 +130,9 @@ fun PlacesScreen(app: ZenApp, close: () -> Unit) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (places.none { it.kind == Place.KIND_HOME }) AssistChip(onClick = { creating = Place.KIND_HOME }, label = { Text("Add Home") }, leadingIcon = { Icon(Icons.Filled.Home, null) })
-                if (places.none { it.kind == Place.KIND_WORK }) AssistChip(onClick = { creating = Place.KIND_WORK }, label = { Text("Add Work") }, leadingIcon = { Icon(Icons.Filled.Business, null) })
-                AssistChip(onClick = { creating = Place.KIND_CUSTOM }, label = { Text("Add place") }, leadingIcon = { Icon(Icons.Filled.Add, null) })
+                if (places.none { it.kind == Place.KIND_HOME }) AssistChip(onClick = { create(Place.KIND_HOME) }, label = { Text("Add Home") }, leadingIcon = { Icon(Icons.Filled.Home, null) })
+                if (places.none { it.kind == Place.KIND_WORK }) AssistChip(onClick = { create(Place.KIND_WORK) }, label = { Text("Add Work") }, leadingIcon = { Icon(Icons.Filled.Business, null) })
+                AssistChip(onClick = { create(Place.KIND_CUSTOM) }, label = { Text("Add place") }, leadingIcon = { Icon(Icons.Filled.Add, null) })
             }
         }
     }
