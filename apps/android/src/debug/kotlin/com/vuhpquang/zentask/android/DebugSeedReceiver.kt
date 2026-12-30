@@ -30,6 +30,12 @@ class DebugSeedReceiver : BroadcastReceiver() {
         }
         val zone = ZoneId.systemDefault()
         val midnight = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
+        // `--es day board`: instead of all this, one made-up day for the large widgets ([DebugDays]).
+        intent.getStringExtra("day")?.let { scene ->
+            val pending = goAsync()
+            kotlin.concurrent.thread { DebugDays(core, midnight).seed(scene); pending.finish() }
+            return
+        }
         fun at(days: Int, hours: Double = 0.0) = midnight + days * 86_400_000L + (hours * 3_600_000).toLong()
         SampleData.addCalendar(core, midnight)
         val personal = core.listActions.createList("Personal", "#E39A52")
