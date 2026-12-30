@@ -525,6 +525,8 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
     `Widget{Today,Now,Habit}Views.swift`. The app compiles them too, for the tests and the shots (DESIGN.md §11).
   - `release.sh` signs the .appex with its entitlements first, then the app WITHOUT `--deep` (`--deep` drops the extension's sandbox and WidgetKit
     won't load it); `scripts/lib/check-widget-sandbox.sh` refuses a build that can write anywhere but `widget-inbox/`.
+  - After an install the old widget process can live on and answer for the new version: the gallery then offers the old widgets (0.29.0, a process
+    twelve days old). `release.sh` prints its PID; look at it, end that one, then `touch` and `lsregister -f` the installed app. Check: `ps -Axo pid=,lstart=,comm=`.
   - The app loads its data at launch (`MenuBarController.start`) so widgets and the menu bar are fresh with no window open.
   - **Check a change on the real desktop**, renders and tests don't show these: a timeline that is too big leaves the widget on grey bars for good
     (`WidgetClock.most`; `/usr/bin/log show --predicate 'process == "chronod"'` says "too large timeline archive"). The system uses one copy per bundle id,
