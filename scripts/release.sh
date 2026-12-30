@@ -128,8 +128,10 @@ install_app() {
     touch /Applications/ZenTask.app
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/ZenTask.app || true
     xattr -dr com.apple.quarantine /Applications/ZenTask.app 2>/dev/null || true
-    # macOS keeps the widgets' old process: one from 19 December was still there three releases later. The next one runs the new version.
-    for pid in $(pgrep -f "^/Applications/ZenTask.app/Contents/PlugIns/" || true); do kill "$pid" 2>/dev/null || true; done
+    # macOS can keep the widgets' old process: one from 19 December was still there three releases later. Only named here, never
+    # killed by the script: look at that one PID and end it by hand.
+    OLD_WIDGET="$(ps -Axo pid=,comm= | awk -v p="/Applications/ZenTask.app/Contents/PlugIns/ZenTaskWidget.appex/Contents/MacOS/ZenTaskWidget" '$2 == p { print $1 }')"
+    [[ -z "$OLD_WIDGET" ]] || echo "    The widgets' old process is still running: PID $OLD_WIDGET"
     open -a /Applications/ZenTask.app
     return 0
 }
