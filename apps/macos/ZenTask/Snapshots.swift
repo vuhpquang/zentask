@@ -12,6 +12,8 @@ enum Snapshots {
 
     static func render(to dir: URL) {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        WidgetShots.render { view, size, name in both(view, size: size, name: name, dir: dir) }
+        if only.allSatisfy({ $0.hasPrefix("widget") }), !only.isEmpty { return }
         // The task shots show the Lists area; Today has its own shots.
         UserDefaults.standard.set(RailTab.lists.rawValue, forKey: RailTab.storageKey)
         let model = AppModel(core: ZenTaskCore.companion.open(dbPath: nil),
@@ -378,7 +380,7 @@ enum Snapshots {
     private static func both(_ view: some View, size: CGSize?, name: String, dir: URL) {
         if !only.isEmpty, !only.contains(where: { name.hasPrefix($0) }) { return }
         // Screens that show habits (the main window, Today) need the model; a view's own one wins.
-        let view = view.environment(sampleHabits)
+        let view = view.environment(sampleHabits ?? HabitsModel(core: ZenTaskCore.companion.open(dbPath: nil)))
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             write(view, size: size, appearance: appearance, to: dir.appendingPathComponent("\(name)-\(suffix).png"))
         }

@@ -58,6 +58,8 @@ struct ZenTaskApp: App {
                 .toggleWindow: { toggleMainWindow() },
             ])
             MenuBarController.shared.start(tasks: tasks)
+            LinkRouter.start(tasks: tasks)
+            WidgetRequestRunner.shared.start(tasks: tasks, signedIn: model.signedIn)
         }
     }
 
@@ -172,16 +174,13 @@ struct MainWindow: View {
             let open = openWindow
             MainWindowOpener.open = { open(id: "main") }
             IntentBridge.openSmart = { tasks.sidebar = .smart($0) }
+            LinkRouter.show = show
+            LinkRouter.windowReady()
         }
         .environment(\.openTask) { id in open(nil, id) }
         .environment(\.startFocus) { id in
             tab = .focus
             if focusModel.phase == .idle { focusModel.mode = .pomo; focusModel.begin(task: id) } else { focusModel.taskId = id }
-        }
-        .onOpenURL { url in
-            // zentask://task/<id> (Copy link): show it in Tasks whatever area is open.
-            guard url.scheme == "zentask", url.host() == "task", let id = url.pathComponents.dropFirst().first else { return }
-            open(nil, id)
         }
         .overlay(alignment: .top) {
             if searching {
@@ -193,6 +192,23 @@ struct MainWindow: View {
                 }
                 .transition(.opacity)
             }
+        }
+    }
+
+    /// A `zentask://` link, whatever area is open.
+    private func show(_ link: WidgetLink) {
+        switch link {
+        case .task(let id): open(nil, id)
+        case .area(let name): if let area = RailTab(rawValue: name) { tab = area }
+        case .week: open(.smart(.next7Days), nil)
+        case .habit(let id): IntentBridge.openHabit?(id)
+        case .newHabit:
+            tab = .habits
+            habits.sheet = .new
+        case .wait(let id):
+            IntentBridge.openHabit?(id)
+            _Concurrency.Task { await habits.wait(id) }
+        case .add: break // only the card, no window (LinkRouter)
         }
     }
 

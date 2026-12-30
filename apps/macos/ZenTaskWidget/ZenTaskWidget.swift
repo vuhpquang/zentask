@@ -1,136 +1,261 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// Desktop / Notification Center widgets: Today's tasks and the next countdowns. Read-only: clicking a task opens
-/// it in ZenTask (zentask://task/<id>). Data comes from the snapshot the app writes after every change.
+/// The desktop / Notification Center widgets. They read the snapshot the app writes (`widget.json`), draw it with the views of
+/// `Shared/`, and leave what is pressed in `widget-inbox/` for the app. Kinds are stored in the owner's widgets: never rename one.
 @main
 struct ZenTaskWidgets: WidgetBundle {
     var body: some Widget {
         TodayWidget()
+        NowWidget()
+        WeekWidget()
+        HabitsWidget()
+        HabitRingWidget()
+        QuitWidget()
         CountdownWidget()
     }
 }
 
-private let isDev = Bundle.main.bundleIdentifier?.contains(".dev.") == true
-
-struct SnapshotEntry: TimelineEntry {
+/// One moment of a widget; nil snapshot = ZenTask hasn't written one yet.
+struct DayEntry: TimelineEntry {
     let date: Date
-    let snapshot: WidgetSnapshot
+    let snapshot: WidgetSnapshot?
+    var pending: [WidgetPress] = []
+    /// What the Edit panel chose: a list, a habit or a countdown.
+    var chosen: String?
+
+    static func now(chosen: String? = nil) -> DayEntry {
+        DayEntry(date: .now, snapshot: .load(dev: WidgetSnapshot.isDev), pending: WidgetInbox.live.pending(), chosen: chosen)
+    }
+
+    /// Every moment until the widget has to be asked again.
+    static func timeline(hours: Bool, chosen: String? = nil) -> Timeline<DayEntry> {
+        let first = now(chosen: chosen)
+        guard let s = first.snapshot else { return Timeline(entries: [first], policy: .after(.now.addingTimeInterval(30 * 60))) }
+        let entries = WidgetClock.entries(s, pending: first.pending, from: first.date, hours: hours)
+            .map { DayEntry(date: $0, snapshot: s, pending: first.pending, chosen: chosen) }
+        return Timeline(entries: entries, policy: .after(max(entries.last?.date ?? .now, .now.addingTimeInterval(30 * 60))))
+    }
+
+    /// The gallery and the moment before the first data.
+    static var sample: DayEntry { let s = WidgetSample(); return DayEntry(date: s.date, snapshot: s.snapshot) }
 }
 
-struct SnapshotProvider: TimelineProvider {
-    func placeholder(in context: Context) -> SnapshotEntry {
-        SnapshotEntry(date: .now, snapshot: WidgetSnapshot(
-            today: [.init(id: "1", title: "Plan the week", detail: "09:00", overdue: false, priority: 5),
-                    .init(id: "2", title: "Call Mom", detail: "", overdue: false, priority: 0)],
-            countdowns: [.init(name: "Trip", daysLeft: 12, date: "Thu, 26 Nov")]))
-    }
+/// Lays a widget's view over the snapshot, or says to open ZenTask.
+struct DayView<Content: View>: View {
+    let entry: DayEntry
+    @ViewBuilder let content: (WidgetSnapshot, WidgetDay) -> Content
 
-    func getSnapshot(in context: Context, completion: @escaping (SnapshotEntry) -> Void) {
-        completion(context.isPreview ? placeholder(in: context) : SnapshotEntry(date: .now, snapshot: WidgetSnapshot.load(dev: isDev) ?? WidgetSnapshot()))
+    var body: some View {
+        if let s = entry.snapshot {
+            content(s.applying(entry.pending, at: entry.date), WidgetDay(s, at: entry.date, pending: entry.pending))
+        } else {
+            WidgetShell(snapshot: WidgetSnapshot(day: 0)) { _ in WidgetOpenApp() }.widgetURL(WidgetLink.area("today").url)
+        }
     }
+}
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotEntry>) -> Void) {
-        let entry = SnapshotEntry(date: .now, snapshot: WidgetSnapshot.load(dev: isDev) ?? WidgetSnapshot())
-        // The app reloads the timelines after each change; refresh at least every 30 minutes (and past midnight).
-        completion(Timeline(entries: [entry], policy: .after(.now.addingTimeInterval(30 * 60))))
-    }
+struct DayProvider: TimelineProvider {
+    /// It has a line or a card that moves with the clock.
+    var hours = false
+
+    func placeholder(in context: Context) -> DayEntry { .sample }
+    func getSnapshot(in context: Context, completion: @escaping (DayEntry) -> Void) { completion(context.isPreview ? .sample : .now()) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<DayEntry>) -> Void) { completion(DayEntry.timeline(hours: hours)) }
+}
+
+// MARK: - Edit panel
+
+struct ListChoice: AppEntity {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "List"
+    static let defaultQuery = ListQuery()
+    let id: String
+    let name: String
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+
+    static let today = ListChoice(id: "today", name: "Today")
+    static let week = ListChoice(id: "week", name: "Next 7 days")
+}
+
+struct ListQuery: EntityQuery {
+    private var all: [ListChoice] { [.today, .week] + (WidgetSnapshot.load(dev: WidgetSnapshot.isDev)?.lists ?? []).map { ListChoice(id: $0.id, name: $0.name) } }
+    func entities(for ids: [String]) async throws -> [ListChoice] { all.filter { ids.contains($0.id) } }
+    func suggestedEntities() async throws -> [ListChoice] { all }
+    func defaultResult() async -> ListChoice? { .today }
+}
+
+struct TodayOptions: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Today"
+    static let isDiscoverable = false
+    @Parameter(title: "List") var list: ListChoice?
+}
+
+struct QuitChoice: AppEntity {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Habit"
+    static let defaultQuery = QuitQuery()
+    let id: String
+    let name: String
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+}
+
+struct QuitQuery: EntityQuery {
+    private var all: [QuitChoice] { (WidgetSnapshot.load(dev: WidgetSnapshot.isDev)?.quits ?? []).map { QuitChoice(id: $0.id, name: $0.name) } }
+    func entities(for ids: [String]) async throws -> [QuitChoice] { all.filter { ids.contains($0.id) } }
+    func suggestedEntities() async throws -> [QuitChoice] { all }
+    func defaultResult() async -> QuitChoice? { all.first }
+}
+
+struct QuitOptions: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Clean days"
+    static let isDiscoverable = false
+    @Parameter(title: "Habit") var habit: QuitChoice?
+}
+
+struct CountdownChoice: AppEntity {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Countdown"
+    static let defaultQuery = CountdownQuery()
+    let id: String
+    let name: String
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+    static let next = CountdownChoice(id: "", name: "Next one")
+}
+
+struct CountdownQuery: EntityQuery {
+    private var all: [CountdownChoice] { [.next] + (WidgetSnapshot.load(dev: WidgetSnapshot.isDev)?.countdowns ?? []).map { CountdownChoice(id: $0.id, name: $0.name) } }
+    func entities(for ids: [String]) async throws -> [CountdownChoice] { all.filter { ids.contains($0.id) } }
+    func suggestedEntities() async throws -> [CountdownChoice] { all }
+    func defaultResult() async -> CountdownChoice? { .next }
+}
+
+struct CountdownOptions: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Countdown"
+    static let isDiscoverable = false
+    @Parameter(title: "Countdown") var countdown: CountdownChoice?
+}
+
+/// A provider for a widget with an Edit panel.
+protocol ChoosingProvider: AppIntentTimelineProvider where Entry == DayEntry {
+    var hours: Bool { get }
+    func chosen(_ options: Intent) -> String?
+}
+
+extension ChoosingProvider {
+    var hours: Bool { false }
+    func placeholder(in context: Context) -> DayEntry { .sample }
+    func snapshot(for options: Intent, in context: Context) async -> DayEntry { context.isPreview ? .sample : .now(chosen: chosen(options)) }
+    func timeline(for options: Intent, in context: Context) async -> Timeline<DayEntry> { DayEntry.timeline(hours: hours, chosen: chosen(options)) }
+}
+
+struct TodayProvider: ChoosingProvider {
+    typealias Entry = DayEntry
+    typealias Intent = TodayOptions
+    /// The extra large one has the hours.
+    var hours: Bool { true }
+    func chosen(_ options: TodayOptions) -> String? { options.list?.id }
+}
+
+struct QuitProvider: ChoosingProvider {
+    typealias Entry = DayEntry
+    typealias Intent = QuitOptions
+    func chosen(_ options: QuitOptions) -> String? { options.habit?.id }
+}
+
+struct CountdownProvider: ChoosingProvider {
+    typealias Entry = DayEntry
+    typealias Intent = CountdownOptions
+    func chosen(_ options: CountdownOptions) -> String? { options.countdown?.id }
+}
+
+// MARK: - Widgets
+
+/// The widget's size, handed to a view that can also be drawn without a widget host.
+private struct Sized<Content: View>: View {
+    @Environment(\.widgetFamily) private var family
+    @ViewBuilder let content: (WidgetFamily) -> Content
+    var body: some View { content(family) }
 }
 
 struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "zentask.today", provider: SnapshotProvider()) { entry in
-            TodayWidgetView(entry: entry).containerBackground(.fill.tertiary, for: .widget)
+        AppIntentConfiguration(kind: "zentask.today", intent: TodayOptions.self, provider: TodayProvider()) { entry in
+            Sized { family in DayView(entry: entry) { TodayWidgetView(snapshot: $0, day: $1, family: family, list: WidgetList(id: entry.chosen)) } }
         }
         .configurationDisplayName("Today")
-        .description("Today's tasks. Click one to open it in ZenTask.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .description("Tick off tasks; the widest size has your hours too.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
+        .contentMarginsDisabled()
     }
 }
 
-struct TodayWidgetView: View {
-    @Environment(\.widgetFamily) private var family
-    let entry: SnapshotEntry
-
-    private var limit: Int { switch family { case .systemSmall: 3; case .systemMedium: 4; default: 10 } }
-
-    var body: some View {
-        let tasks = entry.snapshot.today
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Today").font(.headline).foregroundStyle(.tint)
-                Spacer()
-                Text("\(tasks.count)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-            }
-            if tasks.isEmpty {
-                Spacer()
-                Label("All done", systemImage: "checkmark.circle").foregroundStyle(.secondary)
-                Spacer()
-            } else {
-                ForEach(tasks.prefix(limit), id: \.id) { t in
-                    Link(destination: URL(string: "zentask://task/\(t.id)")!) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Image(systemName: "square").font(.caption).foregroundStyle(priorityColor(t.priority))
-                            Text(t.title).font(.callout).lineLimit(1)
-                            Spacer(minLength: 4)
-                            if !t.detail.isEmpty && family != .systemSmall {
-                                Text(t.detail).font(.caption).foregroundStyle(t.overdue ? .red : .secondary).lineLimit(1)
-                            }
-                        }
-                    }
-                }
-                if tasks.count > limit {
-                    Text("+\(tasks.count - limit) more").font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-            }
+struct NowWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "zentask.now", provider: DayProvider(hours: true)) { entry in
+            Sized { family in DayView(entry: entry) { NowWidgetView(snapshot: $0, day: $1, family: family) } }
         }
-        .widgetURL(URL(string: "zentask://today"))
+        .configurationDisplayName("Now and next")
+        .description("What is on, and what comes after it.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
+        .contentMarginsDisabled()
     }
+}
 
-    private func priorityColor(_ p: Int) -> Color {
-        switch p { case 5: .red; case 3: .orange; case 1: .blue; default: .secondary }
+struct WeekWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "zentask.week", provider: DayProvider()) { entry in
+            DayView(entry: entry) { TodayWidgetView(snapshot: $0, day: $1, family: .systemLarge, list: .week) }
+        }
+        .configurationDisplayName("Next 7 days")
+        .description("The week's tasks by day.")
+        .supportedFamilies([.systemLarge])
+        .contentMarginsDisabled()
+    }
+}
+
+struct HabitsWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "zentask.habits", provider: DayProvider()) { entry in
+            Sized { family in DayView(entry: entry) { HabitsWidgetView(snapshot: $0, day: $1, family: family) } }
+        }
+        .configurationDisplayName("Habits")
+        .description("Check in today's habits.")
+        .supportedFamilies([.systemMedium, .systemLarge])
+        .contentMarginsDisabled()
+    }
+}
+
+struct HabitRingWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "zentask.habitring", provider: DayProvider()) { entry in
+            DayView(entry: entry) { HabitRingWidgetView(snapshot: $0, day: $1) }
+        }
+        .configurationDisplayName("Habit progress")
+        .description("How many of today's habits are done.")
+        .supportedFamilies([.systemSmall])
+        .contentMarginsDisabled()
+    }
+}
+
+struct QuitWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "zentask.quit", intent: QuitOptions.self, provider: QuitProvider()) { entry in
+            DayView(entry: entry) { QuitWidgetView(snapshot: $0, day: $1, chosen: entry.chosen) }
+        }
+        .configurationDisplayName("Clean days")
+        .description("Days without a habit you are quitting.")
+        .supportedFamilies([.systemSmall])
+        .contentMarginsDisabled()
     }
 }
 
 struct CountdownWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "zentask.countdown", provider: SnapshotProvider()) { entry in
-            CountdownWidgetView(entry: entry).containerBackground(.fill.tertiary, for: .widget)
+        AppIntentConfiguration(kind: "zentask.countdown", intent: CountdownOptions.self, provider: CountdownProvider()) { entry in
+            Sized { family in DayView(entry: entry) { CountdownWidgetView(snapshot: $0, day: $1, family: family, chosen: entry.chosen) } }
         }
         .configurationDisplayName("Countdown")
         .description("Days left to your next countdowns.")
         .supportedFamilies([.systemSmall, .systemMedium])
-    }
-}
-
-struct CountdownWidgetView: View {
-    @Environment(\.widgetFamily) private var family
-    let entry: SnapshotEntry
-
-    var body: some View {
-        let items = entry.snapshot.countdowns
-        if let next = items.first {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(next.name).font(.headline).lineLimit(1)
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(next.daysLeft == 0 ? "Today" : "\(next.daysLeft)").font(.system(size: 40, weight: .bold, design: .rounded)).foregroundStyle(.tint)
-                    if next.daysLeft > 0 { Text(next.daysLeft == 1 ? "day" : "days").foregroundStyle(.secondary) }
-                }
-                Text(next.date).font(.caption).foregroundStyle(.secondary)
-                if family == .systemMedium {
-                    ForEach(items.dropFirst().prefix(3), id: \.name) { c in
-                        HStack {
-                            Text(c.name).font(.caption).lineLimit(1)
-                            Spacer()
-                            Text(c.daysLeft == 0 ? "today" : "\(c.daysLeft)d").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-        } else {
-            Label("No countdowns", systemImage: "hourglass").foregroundStyle(.secondary)
-        }
+        .contentMarginsDisabled()
     }
 }
