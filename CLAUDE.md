@@ -505,13 +505,27 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   a `MenuBarExtra` scene made the XCTest runner hang before connecting) showing `MenuBar/MenuBarPanel.swift`: Today's open tasks (tick, click opens the
   task in the main window) + a field adding to Today; Settings → General "Show Today in the menu bar"
   (UserDefaults `menubar.show`).
-- Desktop widgets: target `ZenTaskWidget` (WidgetKit extension: Today S/M/L, Countdown S/M; read-only, a click opens
-  `zentask://task/<id>`). Sandboxed, so it reads `~/Library/Application Support/ZenTask[-dev]/widget.json` through a
-  read-only temporary exception (`ZenTaskWidget.entitlements`); the app writes that file via `Services/WidgetFeed.swift`
-  after each reload (only on change) and calls `WidgetCenter.reloadAllTimelines()`. `Shared/WidgetSnapshot.swift` is
-  compiled into both targets. `release.sh` signs the .appex with its entitlements first, then the app WITHOUT `--deep`
-  (`--deep` drops the extension's sandbox and WidgetKit won't load it) and checks the entitlement survived.
-  The app loads its data at launch (`MenuBarController.start`) so widgets and the menu bar are fresh with no window open.
+- Desktop widgets: target `ZenTaskWidget` (WidgetKit extension; spec `docs/superpowers/specs/2026-12-30-mac-widgets.md`, canvas
+  https://claude.ai/artifact/PYMasEnQxBYt2E65WAsc8W row "macOS"). Kinds, never rename one (the owner's widgets hold them): `zentask.today` S/M/L/XL,
+  `zentask.now` S/M/L/XL, `zentask.week` L, `zentask.habits` M/L, `zentask.habitring` S, `zentask.quit` S, `zentask.countdown` S/M. Edit panel:
+  Today its list, Quit its habit, Countdown its event.
+  - **Data**: sandboxed, so it reads `~/Library/Application Support/ZenTask[-dev]/widget.json` through a read-only exception. `Services/WidgetFeed.swift`
+    writes it off the main thread after each reload or a new look, only on change, and reloads the timelines. `Shared/WidgetSnapshot.swift` = the
+    format: today + 7 days (`ZenTaskCore.boards`), overdue, habits, lists, countdowns, both looks' colours. Another meaning of a field = raise
+    `version` (the widget then says "Open ZenTask" until the app has written). `Shared/WidgetDay.swift` turns it into a moment (`WidgetDay`,
+    `WidgetFit` = what fits, `WidgetHours`, `WidgetRibbon`, `WidgetClock` = when to redraw); pure, tested, the same rules as Android's `DayWidgetModel.kt`.
+  - **A press**: the app is the only writer of the database. `Shared/WidgetIntents.swift` leaves one file per press in `widget-inbox/`
+    (`WidgetPress`; the one folder the extension may write), the widget draws it on top of the snapshot, a ticked task stays 1.5 s so it can be
+    unticked. `Services/WidgetRequestRunner.swift` watches the folder, applies the last press per item through the shared
+    `tasks/WidgetRequests.kt` and deletes the files only after the new snapshot is written. At launch it waits for the first sync (8 s at most), so newer
+    changes from the phone win. The state wanted is stored, never "flip"; a task that was moved, changed later or is gone is left alone.
+  - **Links**: `Shared/WidgetLinks.swift` makes and reads every `zentask://` link (`task/<id>` is also "Copy link"); `Services/LinkRouter.swift` takes the
+    Apple event itself, because `onOpenURL` shows the main window also when only the new-task card is wanted. Opened from a widget = Pulse `widget`.
+  - **Looks**: `Shared/WidgetLooks.swift` (`WidgetInks`: the look's colours, or white with opacities when `widgetRenderingMode` isn't `.fullColor`) and
+    `Widget{Today,Now,Habit}Views.swift`. The app compiles them too, for the tests and the shots (DESIGN.md §11).
+  - `release.sh` signs the .appex with its entitlements first, then the app WITHOUT `--deep` (`--deep` drops the extension's sandbox and WidgetKit
+    won't load it); `scripts/lib/check-widget-sandbox.sh` refuses a build that can write anywhere but `widget-inbox/`.
+  - The app loads its data at launch (`MenuBarController.start`) so widgets and the menu bar are fresh with no window open.
 - CalSlide feed: the Mac app also writes `~/Library/Application Support/ZenTask[-dev]/calendar-feed.json` (`Services/CalSlideFeed.swift`,
   after each reload, only on change, atomic) for CalSlide, the owner's read-only calendar viewer (never advertised). Content from the
   shared `calendar/CalendarFeed.build` (dated tasks + repeat occurrences, 90 days back to 365 ahead, lists with colours). Settings →

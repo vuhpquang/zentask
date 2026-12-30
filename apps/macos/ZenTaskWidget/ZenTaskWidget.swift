@@ -35,7 +35,7 @@ struct DayEntry: TimelineEntry {
         guard let s = first.snapshot else { return Timeline(entries: [first], policy: .after(.now.addingTimeInterval(30 * 60))) }
         let entries = WidgetClock.entries(s, pending: first.pending, from: first.date, hours: hours)
             .map { DayEntry(date: $0, snapshot: s, pending: first.pending, chosen: chosen) }
-        return Timeline(entries: entries, policy: .after(max(entries.last?.date ?? .now, .now.addingTimeInterval(30 * 60))))
+        return Timeline(entries: entries, policy: .after(first.date.addingTimeInterval(WidgetClock.hoursAhead * 3600)))
     }
 
     /// The gallery and the moment before the first data.
@@ -48,10 +48,11 @@ struct DayView<Content: View>: View {
     @ViewBuilder let content: (WidgetSnapshot, WidgetDay) -> Content
 
     var body: some View {
-        if let s = entry.snapshot {
-            content(s.applying(entry.pending, at: entry.date), WidgetDay(s, at: entry.date, pending: entry.pending))
+        let day = entry.snapshot.map { WidgetDay($0, at: entry.date, pending: entry.pending) }
+        if let s = entry.snapshot, let day, day.isKnown {
+            content(s.applying(entry.pending, at: entry.date), day)
         } else {
-            WidgetShell(snapshot: WidgetSnapshot(day: 0)) { _ in WidgetOpenApp() }.widgetURL(WidgetLink.area("today").url)
+            WidgetShell(snapshot: entry.snapshot ?? WidgetSnapshot(day: 0)) { _ in WidgetOpenApp() }.widgetURL(WidgetLink.area("today").url)
         }
     }
 }

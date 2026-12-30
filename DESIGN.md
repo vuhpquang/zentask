@@ -139,6 +139,12 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
   08–22, wider when something lies outside, a label every 2 hours or more. Habits: 42 dp tile with an 18 dp badge, or tile + 28 dp ring + name.
   - Two columns from 600 × 300 dp, otherwise one list; the Now card stands beside the list from 600 dp wide.
   - Smaller than 48 dp to touch: rows and rings 44, rings in the hours 34 wide (28 in narrow blocks), "Move all to today" 48 × 32.
+- Mac desktop widgets (`Shared/Widget*Views.swift`, `WidgetSize`, `WidgetInks`; same canvas, row "macOS", 2026-12-30): fixed sizes in points
+  (S 164², M 344 × 164, L 344², XL 704 × 344), no Dynamic Type. Card in the look's card colour, the hours on the window colour. Header 20 bold
+  (17 medium, 15 small) with the date and a 28 pt "+" tile. Rows 28 (30 large), title 13, side text 11, captions 12 semibold; ring 18 pt in the
+  priority colour in a 28 pt wide target, a calendar glyph for events. Hours 44 pt, blocks radius 6 with a 3 pt bar, now line 2 pt `high`.
+  Now card, day bar and habit marks as on Android. What doesn't fit is one line with a count. Nothing left = green check and tomorrow.
+  - One colour (dimmed, Clear, Tinted): fills are white at 16 to 24 %, rings and bars solid, a check is cut out of its circle, lines stop at blocks.
 - Remind me (`RemindRuleEditor`, habits and tasks): a card = conditions joined by "and", cards joined by "or", and the rule as
   one sentence with the values highlighted (time violet, place green, state amber, device blue).
 - Rewards: every drawn icon can be a reward's (treats first, search); quest cards with a progress ring, store cards whose price bar fills as the coins come in, badges. Review: big ring,
@@ -267,7 +273,8 @@ check outlines and edges.
 
 Renders every screen, light and dark, offscreen (in-memory DB, no Keychain), through `Themed()`, then exits.
 The snapshot set seeds its own sample calendar, habits, lists and tasks (`todayShots`): `today`, `today-detail`,
-`lists`, `habits*`, `review-*`, `rewards`, `sheet-*` (one habit of every kind, `habitSamples`), `settings-pane-<id>` for every pane. Shots that need `~/Downloads/TickTick-backup-2026-11-08.csv` still skip
+`lists`, `habits*`, `review-*`, `rewards`, `sheet-*` (one habit of every kind, `habitSamples`), `settings-pane-<id>` for every pane, `widget-*` (the desktop widgets
+laid out like their boards, made-up day of `WidgetSample`; `-mono` = one colour, `widget-state-*` = other days in every size). Shots that need `~/Downloads/TickTick-backup-2026-11-08.csv` still skip
 without it.
 
 Android: `./gradlew :android:assembleDebug`, install the `.dev` build on the emulator

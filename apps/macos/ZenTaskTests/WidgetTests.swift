@@ -37,6 +37,8 @@ final class WidgetDayTests: XCTestCase {
         // Two weeks later nothing is known any more, and nothing is made up.
         let later = WidgetDay(s, at: sample.at(14, 9))
         XCTAssertTrue(later.timed.isEmpty && later.tomorrow.isEmpty && later.habits.isEmpty)
+        XCTAssertFalse(later.isKnown)
+        XCTAssertTrue(WidgetDay(s, at: sample.at(7, 9)).isKnown)
     }
 
     func testATickStaysAMomentThenLeaves() {
