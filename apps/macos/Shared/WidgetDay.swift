@@ -53,6 +53,8 @@ struct WidgetDay {
     var week: [(stamp: Int, lines: [WidgetLine])] = []
     var habits: [WidgetHabitCell] = []
     var done = 0
+    /// False when ZenTask has been closed for more than a week: an empty list would say "nothing left" about a day nobody knows.
+    let isKnown: Bool
 
     private var now: Int64 { Int64(date.timeIntervalSince1970 * 1000) }
 
@@ -67,6 +69,7 @@ struct WidgetDay {
 
         // The app is closed and the day has changed: what was open is overdue now.
         let gone = s.days.filter { $0.stamp < stamp }
+        isKnown = s.days.contains { $0.stamp == stamp }
         overdue = s.overdue + gone.flatMap { d in
             (d.timed + d.anyTime).filter(\.isTask).map { var l = $0; l.day = d.stamp; return l }
         }
@@ -346,11 +349,14 @@ extension WidgetSnapshot {
 // MARK: - When to draw again
 
 enum WidgetClock {
+    /// How far a timeline goes; then WidgetKit asks for the next one.
+    static let hoursAhead = 12.0
+
     /// The moments a widget changes by itself, `date` first. `hours` = it has a now line or a Now card, which move every
-    /// 5 minutes for two hours, then every 15 for ten more; the last entry asks for a new timeline.
+    /// 5 minutes for two hours, then every 15.
     static func entries(_ snapshot: WidgetSnapshot, pending: [WidgetPress], from date: Date, hours: Bool, calendar: Calendar = .current) -> [Date] {
         var out: Set<Date> = [date]
-        let last = date.addingTimeInterval(12 * 3600)
+        let last = date.addingTimeInterval(hoursAhead * 3600)
         for p in pending { out.insert(Date(timeIntervalSince1970: Double(p.at + WidgetPress.linger) / 1000 + 0.05)) }
         for d in snapshot.days.prefix(3) {
             out.insert(DayStamp.date(d.stamp, calendar))
