@@ -77,3 +77,5 @@ gh run watch "$RUN_ID" -R "$REPO" --exit-status || die "the build run failed (gh
 # the private key never goes to CI, and the app refuses any checksum file without the signature.
 step "Signing the release checksums on this Mac"
 "$(dirname "$0")/sign-desktop-release.sh" "$TAG" "$RUN_ID" || die "signing failed; the release has no signature yet: run scripts/sign-desktop-release.sh $TAG $RUN_ID"
+
+clean_build_cache

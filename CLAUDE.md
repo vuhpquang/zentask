@@ -25,6 +25,7 @@ scripts/build-mac.sh [Debug|Release]            # xcodegen + xcodebuild → buil
 INSTALL=1 scripts/release.sh X.Y.Z [notes.md]   # bump, test, build, sign, verify, tag, push, GitHub release (+ Android APK), install
 scripts/release-wear.sh X.Y.Z notes.md          # the Wear OS app (own version, tag wear-vX.Y.Z, not Latest)
 DRY_RUN=1 scripts/release.sh X.Y.Z              # build + verify only
+# Once published, the release scripts delete their build/ZenTask-* files and the build caches (not with PUBLISH=0).
 scripts/deploy.sh                               # server → vps1 (allowed without asking once tests pass)
 swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appiconset docs/brand/zentask-logo.png apps/macos/ZenTask/ZenTask.icon
 ```

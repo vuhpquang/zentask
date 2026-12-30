@@ -156,6 +156,7 @@ if [[ "$PUBLISH" == "1" ]]; then
 fi
 
 if [[ "${INSTALL:-0}" == "1" ]]; then install_app; fi
+if [[ "$PUBLISH" == "1" ]]; then clean_build_cache; rm -f build/ZenTask-[0-9]*; fi
 
 step "Released ZenTask $VERSION"
 [[ "$PUBLISH" == "1" ]] && echo "    https://github.com/$REPO/releases/tag/$TAG"

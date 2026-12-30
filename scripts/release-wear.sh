@@ -97,6 +97,8 @@ if [[ "$PUBLISH" == "1" ]]; then
     fi
 fi
 
+if [[ "$PUBLISH" == "1" ]]; then clean_build_cache; rm -f build/ZenTask-Wear-*.apk; fi
+
 step "Released ZenTask Wear $VERSION"
 [[ "$PUBLISH" == "1" ]] && echo "    https://github.com/$REPO/releases/tag/$TAG"
 exit 0
