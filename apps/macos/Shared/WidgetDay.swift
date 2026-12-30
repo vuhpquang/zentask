@@ -348,16 +348,24 @@ extension WidgetSnapshot {
 
 // MARK: - When to draw again
 
-enum WidgetClock {
-    /// How far a timeline goes; then WidgetKit asks for the next one.
-    static let hoursAhead = 12.0
+/// The moments a widget changes by itself and when to ask for the next ones.
+struct WidgetClock {
+    /// macOS draws every moment of a timeline at once and refuses the whole of it when the result is too big ("too large timeline
+    /// archive": 70 moments of the widest widget, 12 MB); the widget then never leaves its placeholder. A moment takes about 0.2 MB.
+    static let most = 16
+    /// Right after a press. macOS ignores another press until the new timeline is drawn, so this one has to be short.
+    static let mostAfterPress = 3
 
-    /// The moments a widget changes by itself, `date` first. `hours` = it has a now line or a Now card, which move every
-    /// 5 minutes for two hours, then every 15.
-    static func entries(_ snapshot: WidgetSnapshot, pending: [WidgetPress], from date: Date, hours: Bool, calendar: Calendar = .current) -> [Date] {
+    /// In order, the moment asked for first.
+    let moments: [Date]
+    let next: Date
+
+    /// `hours` = it has a now line or a Now card, which move every 5 minutes for an hour, then every 30 in case the next timeline comes late.
+    init(_ snapshot: WidgetSnapshot, pending: [WidgetPress], from date: Date, hours: Bool, calendar: Calendar = .current) {
         var out: Set<Date> = [date]
-        let last = date.addingTimeInterval(hoursAhead * 3600)
-        for p in pending { out.insert(Date(timeIntervalSince1970: Double(p.at + WidgetPress.linger) / 1000 + 0.05)) }
+        let last = date.addingTimeInterval(hours ? 4 * 3600 : 12 * 3600)
+        let leaving = pending.map { Date(timeIntervalSince1970: Double($0.at + WidgetPress.linger) / 1000 + 0.05) }.filter { $0 > date }
+        out.formUnion(leaving)
         for d in snapshot.days.prefix(3) {
             out.insert(DayStamp.date(d.stamp, calendar))
             // A task turns late when its time is over.
@@ -369,9 +377,13 @@ enum WidgetClock {
             var t = calendar.dateInterval(of: .hour, for: date)!.start.addingTimeInterval(Double((minute / 5 + 1) * 5) * 60)
             while t <= last {
                 out.insert(t)
-                t += t < date.addingTimeInterval(2 * 3600) || calendar.component(.minute, from: t) % 15 != 0 ? 300 : 900
+                t += t < date.addingTimeInterval(3600) || calendar.component(.minute, from: t) % 30 != 0 ? 300 : 1800
             }
         }
-        return out.filter { $0 >= date && $0 <= last }.sorted()
+        let all = out.filter { $0 >= date && $0 <= last }.sorted()
+        let count = leaving.isEmpty ? Self.most : leaving.count + Self.mostAfterPress - 1
+        moments = Array(all.prefix(count))
+        let full = date.addingTimeInterval(hours ? 3600 : 12 * 3600)
+        next = all.count <= count ? full : min(full, max(moments[moments.count - 1], date.addingTimeInterval(leaving.isEmpty ? 15 * 60 : 60)))
     }
 }

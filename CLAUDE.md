@@ -510,7 +510,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
     `version` (the widget then says "Open ZenTask" until the app has written). `Shared/WidgetDay.swift` turns it into a moment (`WidgetDay`,
     `WidgetFit` = what fits, `WidgetHours`, `WidgetRibbon`, `WidgetClock` = when to redraw); pure, tested, the same rules as Android's `DayWidgetModel.kt`.
   - **A press**: the app is the only writer of the database. `Shared/WidgetIntents.swift` leaves one file per press in `widget-inbox/`
-    (`WidgetPress`; the one folder the extension may write), the widget draws it on top of the snapshot, a ticked task stays 1.5 s so it can be
+    (`WidgetPress`; the one folder the extension may write), the widget draws it on top of the snapshot, a ticked task stays 3 s so it can be
     unticked. `Services/WidgetRequestRunner.swift` watches the folder, applies the last press per item through the shared
     `tasks/WidgetRequests.kt` and deletes the files only after the new snapshot is written. At launch it waits for the first sync (8 s at most), so newer
     changes from the phone win. The state wanted is stored, never "flip"; a task that was moved, changed later or is gone is left alone.

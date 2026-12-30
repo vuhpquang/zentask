@@ -33,9 +33,8 @@ struct DayEntry: TimelineEntry {
     static func timeline(hours: Bool, chosen: String? = nil) -> Timeline<DayEntry> {
         let first = now(chosen: chosen)
         guard let s = first.snapshot else { return Timeline(entries: [first], policy: .after(.now.addingTimeInterval(30 * 60))) }
-        let entries = WidgetClock.entries(s, pending: first.pending, from: first.date, hours: hours)
-            .map { DayEntry(date: $0, snapshot: s, pending: first.pending, chosen: chosen) }
-        return Timeline(entries: entries, policy: .after(first.date.addingTimeInterval(WidgetClock.hoursAhead * 3600)))
+        let clock = WidgetClock(s, pending: first.pending, from: first.date, hours: hours)
+        return Timeline(entries: clock.moments.map { DayEntry(date: $0, snapshot: s, pending: first.pending, chosen: chosen) }, policy: .after(clock.next))
     }
 
     /// The gallery and the moment before the first data.
