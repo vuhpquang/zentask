@@ -128,6 +128,8 @@ install_app() {
     touch /Applications/ZenTask.app
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/ZenTask.app || true
     xattr -dr com.apple.quarantine /Applications/ZenTask.app 2>/dev/null || true
+    # macOS keeps the widgets' old process: one from 19 December was still there three releases later. The next one runs the new version.
+    for pid in $(pgrep -f "^/Applications/ZenTask.app/Contents/PlugIns/" || true); do kill "$pid" 2>/dev/null || true; done
     open -a /Applications/ZenTask.app
     return 0
 }
