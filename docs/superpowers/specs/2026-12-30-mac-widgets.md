@@ -1,6 +1,6 @@
 # Mac desktop widgets: what WidgetKit allows, and the design
 
-Status: boards drawn, waiting for the owner's approval. No product code yet.
+Status: approved 2026-12-30 (extra large landscape first, the portrait size later) and built. Pressed on a real desktop 2026-12-31, see "Pressed for real".
 Boards: row "macOS" on https://claude.ai/artifact/PYMasEnQxBYt2E65WAsc8W (below the approved Android boards).
 
 Checked on macOS 27.3, Xcode 27.1, one 1x display, with a throwaway app and widget extension of their own
@@ -14,18 +14,25 @@ Checked on macOS 27.3, Xcode 27.1, one 1x display, with a throwaway app and widg
 | Extension writes a file outside its container | Works with a home-relative read-write sandbox exception | tested |
 | Sizes in points | small 164×164, medium 344×164, large 344×344, extra large 704×344, extra large portrait 344×704; corner radius about 28 | tested at 1x; 2x should have the same points (not checked) |
 | Extra large portrait | macOS 27 and later only; extra large landscape from macOS 14 | SDK |
-| Tick with `Button` / `Toggle` + `AppIntent` | Allowed in every size. The intent runs in the extension by default. `Toggle` changes at once, and the timeline reloads after the intent without costing budget | docs. **A real press is not tested** |
+| Tick with `Button` / `Toggle` + `AppIntent` | Works, in the extension, with the app open or closed. macOS ignores the next press until the widget is drawn again | pressed |
 | Intent in the app's process | `allowedExecutionTargets = .main` (macOS 27), or `openAppWhenRun`, or `AudioPlaybackIntent` | docs, not tested; app closed not tested |
-| Click an empty hour | One `Link` per hour, opens the app with `onOpenURL` | docs, not tested |
-| Now line | 96 entries 5 minutes apart accepted in one timeline. Budget 40 to 70 reloads a day | tested / docs |
+| Click an empty hour | One `Link` per hour. The app reads the Apple event itself (`LinkRouter`) | "+" and a task's title pressed; an hour's link only sent to the app |
+| Now line | One timeline is refused when its drawing is too big: 70 entries of the extra large size (12 MB) failed, 16 (3 MB) load. Budget 40 to 70 reloads a day | seen on the desktop / docs |
 | After sleep | The entry for the current time is already made, so no reload should be needed | inferred, not tested |
 | Dimmed, Clear, Tinted | All on the Mac: System Settings has "Dim widgets on desktop" and "Icon & widget style" with Clear and Tinted | read from System Settings' own text; our widgets not seen in them |
-| Setting per widget | `AppIntentConfiguration` widget is listed and draws its default habit | tested; the Edit panel itself is not |
+| Setting per widget | The Edit panel works with plain names (`DynamicOptionsProvider`). With an `AppEntity` the panel shows the choice and the widget gets nil | pressed |
 | Scroll, drag, type, hover | No API in a widget | docs |
 
-Why the press is not tested: it needs the pointer, or a widget on the desktop, and both were off limits. A click sent to the
-simulator without the pointer does not even reach the simulator's own tabs, so nothing can be concluded from it. Apple's AppIntentsTesting
-framework was refused by macOS because Automation Mode is off; it was left off.
+## Pressed for real
+
+2026-12-31, debug build with made-up data, pointer on the desktop, dimmed look, Mac under heavy load.
+
+- Today XL: tick (gone after about 4 s, 3 s of them on purpose), untick after 1.6 s, habit check-in, "Move all to today", a task's title with ZenTask
+  closed (starts it and shows the task), "+" with ZenTask open (only the card), a tick with ZenTask closed (kept, applied 2 s after it opened).
+- Today L: Edit → List → Home. Now and next XL: loads.
+- Found and fixed there: the timeline that was too big, the check that stayed in its place when the task left, the Edit choice that did nothing.
+- Known: a second press within about half a second of the first is lost. With ZenTask closed, a new-task link also opens the main window.
+- Not tried: `.main`, after sleep, Clear and Tinted, the other kinds and sizes on the desktop, signed in with sync, a widget placed with 0.28.0.
 
 ## How a tick reaches the database
 
@@ -39,7 +46,7 @@ The app stays the only writer of the database.
 
 The extension needs a read-write exception for `widget-inbox/` only; `widget.json` stays read-only.
 While the app is closed a tick shows on the widget but reaches the phone only after ZenTask opens. On macOS 27 `.main` may
-remove that wait; decide after testing it with the app closed.
+remove that wait; not tried yet.
 
 ## Widgets
 

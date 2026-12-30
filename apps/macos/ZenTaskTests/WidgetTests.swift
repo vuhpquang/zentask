@@ -47,7 +47,7 @@ final class WidgetDayTests: XCTestCase {
         let now = WidgetDay(s, at: at.addingTimeInterval(0.2), pending: [p])
         XCTAssertEqual(now.anyTime.first?.ticked, true)
         XCTAssertEqual(now.done, 0)
-        let after = WidgetDay(s, at: at.addingTimeInterval(2), pending: [p])
+        let after = WidgetDay(s, at: at.addingTimeInterval(Double(WidgetPress.linger) / 1000 + 0.5), pending: [p])
         XCTAssertFalse(after.anyTime.contains { $0.id == line.id })
         XCTAssertEqual(after.done, 1)
         // Unticked in time: as if nothing happened.
@@ -131,15 +131,42 @@ final class WidgetDayTests: XCTestCase {
     }
 
     func testWhenToDrawAgain() {
-        let entries = WidgetClock.entries(s, pending: [], from: sample.date, hours: true)
-        XCTAssertEqual(entries.first, sample.date)
-        XCTAssertLessThan(entries.count, 80)
-        XCTAssertEqual(entries, entries.sorted())
-        for at in [sample.at(0, 10, 25), sample.at(0, 11, 30), sample.at(0, 13), sample.at(0, 18, 45)] { XCTAssertTrue(entries.contains(at), "\(at)") }
-        let night = WidgetClock.entries(s, pending: [], from: sample.at(0, 23, 50), hours: false)
-        XCTAssertTrue(night.contains(sample.at(1, 0)))
+        let day = WidgetClock(s, pending: [], from: sample.date, hours: true)
+        XCTAssertEqual(day.moments.first, sample.date)
+        // More than this and macOS refuses the timeline: the widget stays a placeholder.
+        XCTAssertLessThanOrEqual(day.moments.count, 16)
+        XCTAssertEqual(day.moments, day.moments.sorted())
+        for m in stride(from: 25, through: 55, by: 5) { XCTAssertTrue(day.moments.contains(sample.at(0, 10, m)), "10:\(m)") }
+        XCTAssertEqual(day.next, min(sample.date.addingTimeInterval(3600), day.moments.last!))
+        let list = WidgetClock(s, pending: [], from: sample.date, hours: false)
+        XCTAssertLessThanOrEqual(list.moments.count, 16)
+        for l in s.days[0].timed.map({ Date(timeIntervalSince1970: Double($0.over) / 1000) }) where l > sample.date && l < sample.at(0, 22) {
+            XCTAssertTrue(list.moments.contains(l), "\(l)")
+        }
+        XCTAssertEqual(list.next, sample.date.addingTimeInterval(12 * 3600))
+        XCTAssertTrue(WidgetClock(s, pending: [], from: sample.at(0, 23, 50), hours: false).moments.contains(sample.at(1, 0)))
+        // After a press: short, with the moment the ticked task leaves, and the rest is asked for soon.
         let p = press(s.overdue[0], at: sample.date)
-        XCTAssertTrue(WidgetClock.entries(s, pending: [p], from: sample.date, hours: false).contains { abs($0.timeIntervalSince(sample.date) - 1.55) < 0.01 })
+        let pressed = WidgetClock(s, pending: [p], from: sample.date, hours: true)
+        XCTAssertEqual(pressed.moments.count, 3)
+        XCTAssertTrue(pressed.moments.contains { abs($0.timeIntervalSince(sample.date) - Double(WidgetPress.linger) / 1000 - 0.05) < 0.01 })
+        XCTAssertLessThan(pressed.next, sample.date.addingTimeInterval(16 * 60))
+        // ZenTask closed: the press still waits, its moment is over.
+        XCTAssertGreaterThan(WidgetClock(s, pending: [p], from: sample.date.addingTimeInterval(60), hours: true).moments.count, 3)
+    }
+
+    func testTheEditPanel() {
+        let list = s.lists[0], quit = s.quits[0], countdown = s.countdowns[1]
+        XCTAssertEqual(Array(WidgetChoice.lists(s).prefix(3)), ["Today", "Next 7 days", list.name])
+        XCTAssertNil(WidgetChoice.list("Today", s))
+        XCTAssertNil(WidgetChoice.list(nil, s))
+        XCTAssertEqual(WidgetChoice.list("Next 7 days", s), "week")
+        XCTAssertEqual(WidgetChoice.list(list.name, s), list.id)
+        XCTAssertNil(WidgetChoice.list("Renamed", s))
+        XCTAssertEqual(WidgetChoice.quit(quit.name, s), quit.id)
+        XCTAssertEqual(WidgetChoice.countdowns(s).first, "Next one")
+        XCTAssertNil(WidgetChoice.countdown("Next one", s))
+        XCTAssertEqual(WidgetChoice.countdown(countdown.name, s), countdown.id)
     }
 
     func testLinks() throws {

@@ -25,8 +25,8 @@ struct WidgetPress: Codable, Equatable {
     var at: Int64
 
     /// How long a ticked task stays on the widget, checked, before it leaves the list. The app waits as long, so a slip of the
-    /// hand can be taken back.
-    static let linger: Int64 = 1500
+    /// hand can be taken back; macOS takes the next press only once the widget is drawn again, half a second or more after this one.
+    static let linger: Int64 = 3000
 
     /// What the press is about: of two for the same thing only the later one counts.
     var subject: String { kind.rawValue + "|" + (kind == .today ? "" : items.first?.id ?? "") + (kind == .habit ? "@\(day)" : "") }
