@@ -311,6 +311,8 @@ struct WidgetTick: View {
             .frame(width: width, height: height)
             .contentShape(Rectangle())
             .accessibilityLabel(line.title)
+            // The check drawn at the press belongs to this task, not to the place: without it the task that moves up shows ticked.
+            .id(line.id)
     }
 }
 
