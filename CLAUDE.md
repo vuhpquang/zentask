@@ -448,6 +448,11 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   blue → violet tile (`res/drawable/shortcut_tile.xml`); Add task = ensō + "+", Today = calendar, a list = Add task's glyph
   drawn as a bitmap with a dot in the list colour at the top left (the launcher's ZenTask badge takes the bottom right); refreshed with the index (renames, colour), deleted lists
   are disabled. Check with `adb shell dumpsys shortcut`.
+- Nightgrain's hours (Android, 2026-12-31): the owner's sleep app shares best hours, weakest hours and bedtime of today through its
+  ContentProvider `com.vuhpquang.nightgrain.hours`, only while its own switch is on (off by default). `NightgrainHours.kt` reads it when the app
+  comes to the front and on change; nothing is stored or synced, and release builds check the provider's certificate. `ui/BestHours.kt`: lines in
+  Today's Schedule, bands in `TimeGrid`, and one task suggested for the best hours (`TimelineSuggest.inside`, once a day, prefs `zentask.plan` /
+  `bestHours`; kept out of `app.suggested`, which hides the "+"). Debug: `DebugSeedReceiver --es hours 17:15-19:15,12:30-14:30,22:45`.
 - Tabs: Settings → Bottom tabs ("Tabs" where there is a rail; `ui/TabsSettings.kt`), prefs `zentask` key `tabs.hidden` (Area and Tool names; old "Countdown" /
   "Focus" entries now hide those tiles); Today always on; only Today left = no bottom bar. The launcher "Today" shortcut and the
   widgets' "+" open the Today tab.

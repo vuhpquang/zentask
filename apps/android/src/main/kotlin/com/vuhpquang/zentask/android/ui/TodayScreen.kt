@@ -130,6 +130,14 @@ fun TodayScreen(app: ZenApp, openTask: (String) -> Unit, openSearch: () -> Unit,
         app.suggested.value = found
         if (found.isEmpty()) scope.launch { snackbar.showSnackbar("No free time left today for these tasks") }
     })
+    // Nightgrain's best hours: one task is suggested for them, once a day. It doesn't join [slots], which hide the "+".
+    val hours by app.hours.today.collectAsState()
+    var bestAnswered by remember { mutableStateOf(plan.getInt("bestHours", 0) == app.core.todayStamp()) }
+    val best = remember(board, hours, bestAnswered, slots) {
+        val window = hours?.takeIf { it.suggest && it.date == LocalDate.now() }?.best
+        val slot = if (board == null || window == null || bestAnswered || slots.isNotEmpty()) null else app.core.suggestInside(board, window.start, window.end)
+        BestHours(hours?.takeIf { it.date == LocalDate.now() }, slot) { bestAnswered = true; plan.edit().putInt("bestHours", app.core.todayStamp()).apply() }
+    }
     val planCard: @Composable () -> Unit = {
         CardBox(Modifier.padding(bottom = 8.dp)) {
             Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -147,7 +155,7 @@ fun TodayScreen(app: ZenApp, openTask: (String) -> Unit, openSearch: () -> Unit,
 
     PerLayout { wide -> if (wide) TodayWide(
         app, board, progress, slots, showHabits, planCard.takeIf { !planDismissed && planCount > 0 }, snackbar, adding, { adding = it },
-        openTask, openProgress, openTimeline, plan = { planning = true }, suggest = suggest, pickTime = { timing = it }, accept = ::accept,
+        openTask, openProgress, openTimeline, plan = { planning = true }, suggest = suggest, pickTime = { timing = it }, accept = ::accept, best = best,
     ) else Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
@@ -166,7 +174,7 @@ fun TodayScreen(app: ZenApp, openTask: (String) -> Unit, openSearch: () -> Unit,
             }
             if (board != null) {
                 if (showHabits && board.habits.any { !it.habit.isAvoid }) item(key = "habits") { HabitsStrip(app, board) }
-                item(key = "schedule") { Schedule(app, board, slots, openTask, pickTime = { timing = it.row }, accept = ::accept) }
+                item(key = "schedule") { Schedule(app, board, slots, openTask, pickTime = { timing = it.row }, accept = ::accept, best = best) }
                 item(key = "rest") {
                     AnyTimeAndOverdue(app, board, openTask, pickTime = { timing = it }, suggest = suggest)
                 }
@@ -186,10 +194,11 @@ fun TodayScreen(app: ZenApp, openTask: (String) -> Unit, openSearch: () -> Unit,
     if (adding && !LocalRoom.current.rail) AddTaskDialog(app, AddStart(day = LocalDate.now()), snackbar, scope, openTask) { adding = false }
     timing?.let { row ->
         val b = board ?: return@let
-        val slot = slots.firstOrNull { it.taskId == row.task.id }
+        val slot = slots.firstOrNull { it.taskId == row.task.id } ?: best.slot?.takeIf { it.taskId == row.task.id }
         val color = ZenColors.hex(index?.projects?.firstOrNull { it.id == row.task.projectId }?.color) ?: MaterialTheme.colorScheme.primary
         TimeSheet(app, row, b, slot, slots.filter { it.taskId != row.task.id }, color, close = { timing = null }) { start, end ->
             timing = null
+            if (best.slot?.taskId == row.task.id) best.answer()
             app.suggested.value = app.suggested.value.filter { it.taskId != row.task.id }
             place(listOf(Triple(row.task.id, start, end)))
         }
@@ -249,11 +258,11 @@ private fun HabitTile(row: HabitRow, check: () -> Unit) {
 }
 
 @Composable
-internal fun Schedule(app: ZenApp, board: TodayBoard, slots: List<SuggestedSlot>, openTask: (String) -> Unit, pickTime: (SuggestedSlot) -> Unit, accept: (List<SuggestedSlot>) -> Unit) {
+internal fun Schedule(app: ZenApp, board: TodayBoard, slots: List<SuggestedSlot>, openTask: (String) -> Unit, pickTime: (SuggestedSlot) -> Unit, accept: (List<SuggestedSlot>) -> Unit, best: BestHours) {
     Column {
         Caption("Schedule")
         CardBox {
-            if (board.schedule.isEmpty() && board.allDay.isEmpty() && slots.isEmpty()) {
+            if (board.schedule.isEmpty() && board.allDay.isEmpty() && slots.isEmpty() && best.marks.isEmpty() && best.slot == null) {
                 CardRow { Text("Nothing scheduled", color = Zen.secondary) }
             }
             for (e in board.allDay) {
@@ -265,9 +274,11 @@ internal fun Schedule(app: ZenApp, board: TodayBoard, slots: List<SuggestedSlot>
                 }
             }
             // Suggested times sit between the day's own lines, in time order.
-            val lines = (board.schedule.map { it.start to it } + slots.map { it.start to it }).sortedBy { it.first }
+            val lines = (best.marks.map { it.window.start to it } + board.schedule.map { it.start to it } + (slots + listOfNotNull(best.slot)).map { it.start to it }).sortedBy { it.first }
             for ((_, line) in lines) when (line) {
                 is ScheduleItem -> ScheduleLine(app, line, openTask)
+                is Mark -> MarkLine(line)
+                best.slot -> best.slot?.let { slot -> SlotLine(slot, pickTime = { pickTime(slot) }, dismiss = best.answer, accept = { best.answer(); accept(listOf(slot)) }) }
                 is SuggestedSlot -> SlotLine(line, pickTime = { pickTime(line) }, dismiss = { app.suggested.value = slots - line }, accept = { accept(listOf(line)) })
             }
             if (slots.isNotEmpty()) {

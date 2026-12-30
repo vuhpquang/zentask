@@ -262,6 +262,10 @@ class ZenTaskCore(
     fun suggestTimes(board: com.vuhpquang.zentask.tasks.TodayBoard): List<com.vuhpquang.zentask.tasks.SuggestedSlot> =
         com.vuhpquang.zentask.tasks.TimelineSuggest.plan(board, timelinePrefs(), now(), zone())
 
+    /** One task for the hours [from] to [to] (epoch ms), or null; nothing is saved. */
+    fun suggestInside(board: com.vuhpquang.zentask.tasks.TodayBoard, from: Long, to: Long): com.vuhpquang.zentask.tasks.SuggestedSlot? =
+        com.vuhpquang.zentask.tasks.TimelineSuggest.inside(board, timelinePrefs(), from, to, now(), zone())
+
     /** Settings → Timeline (synced). */
     fun timelinePrefs(): com.vuhpquang.zentask.tasks.TimelinePrefs =
         store.get(EntityTypes.preference, com.vuhpquang.zentask.tasks.TimelinePrefs.KEY)?.takeIf { !it.deleted }

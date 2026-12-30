@@ -67,7 +67,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 internal fun TodayWide(
     app: ZenApp, board: TodayBoard?, progress: DailyProgress?, slots: List<SuggestedSlot>, showHabits: Boolean, planCard: (@Composable () -> Unit)?, snackbar: SnackbarHostState,
-    adding: Boolean, setAdding: (Boolean) -> Unit, openTask: (String) -> Unit, openProgress: () -> Unit, openTimeline: () -> Unit, plan: () -> Unit, suggest: (() -> Unit)?, pickTime: (TaskRow) -> Unit, accept: (List<SuggestedSlot>) -> Unit,
+    adding: Boolean, setAdding: (Boolean) -> Unit, openTask: (String) -> Unit, openProgress: () -> Unit, openTimeline: () -> Unit, plan: () -> Unit, suggest: (() -> Unit)?, pickTime: (TaskRow) -> Unit, accept: (List<SuggestedSlot>) -> Unit, best: BestHours,
 ) {
     val room = LocalRoom.current
     val desk = LocalDesk.current
@@ -102,7 +102,7 @@ internal fun TodayWide(
                     if (board != null) {
                         val habits = board.habits.filter { !it.habit.isAvoid }
                         if (showHabits && habits.isNotEmpty()) item(key = "habits") { HabitsGrid(app, board, habits, if (width >= 640.dp) 3 else if (width >= 460.dp) 2 else 0) }
-                        item(key = "schedule") { Schedule(app, board, slots, openTask, pickTime = { pickTime(it.row) }, accept = accept) }
+                        item(key = "schedule") { Schedule(app, board, slots, openTask, pickTime = { pickTime(it.row) }, accept = accept, best = best) }
                         // The timeline is where a task gets a time; without it the rows have their clock.
                         item(key = "rest") { Rest(app, board, width >= 560.dp, openTask, plan, suggest, pickTime.takeIf { !room.panes }) }
                         if (board.suggestions.isNotEmpty()) item(key = "picks") { Suggestions(app, board, openTask, pickTime) }

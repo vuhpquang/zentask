@@ -346,6 +346,7 @@ internal fun TimeGrid(
     val context = LocalContext.current
     val desk = LocalDesk.current
     val index by app.index.collectAsState()
+    val shared by app.hours.today.collectAsState()
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     val today = LocalDate.now(zone)
@@ -488,6 +489,7 @@ internal fun TimeGrid(
                         for (h in 1 until 24) {
                             HorizontalDivider(Modifier.offset(y = hourHeight * h), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         }
+                        shared?.takeIf { it.mark && it.date == Instant.ofEpochMilli(d.dayStart).atZone(zone).toLocalDate() }?.let { HourBands(it, hourHeight) }
                         for (p in d.timed) {
                             if (editing?.id == p.entry.id && editing?.dayStart == d.dayStart) continue // drawn last, with its handles
                             if (desk != null) {

@@ -17,6 +17,16 @@ class DebugSeedReceiver : BroadcastReceiver() {
         val zen = (context.applicationContext as ZenTaskApplication).zen
         val core = zen.core
         // `--es notify all`: shows one notification of each habit kind, from what is already there.
+        // `--es hours 17:15-19:15,12:30-14:30,22:45`: as if Nightgrain shared best, weakest and bedtime. "" takes them away.
+        intent.getStringExtra("hours")?.let { words ->
+            val day = LocalDate.now()
+            fun ms(clock: String) = java.time.LocalTime.parse(clock).atDate(day).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val rows = words.split(',').filter { it.isNotBlank() }.zip(listOf("best", "weakest", "bedtime")).map { (span, kind) ->
+                SharedHours.Row(kind, day.toString(), ms(span.substringBefore('-')), ms(span.substringAfter('-')), mark = true, suggest = true)
+            }
+            zen.hours.pretend(SharedHours.of(rows, day, ZoneId.systemDefault()))
+            return
+        }
         if (intent.hasExtra("notify")) { DebugHabits.notify(context, zen); return }
         // `--ei many 400`: a list that long, for scrolling and page transitions.
         val many = intent.getIntExtra("many", 0)

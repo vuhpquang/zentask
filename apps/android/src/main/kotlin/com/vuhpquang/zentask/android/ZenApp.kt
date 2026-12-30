@@ -54,6 +54,8 @@ class ZenApp(private val context: Context) {
     val showFocus = MutableStateFlow(false)
     private val prefs = context.getSharedPreferences("zentask", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, e -> Log.e(TAG, "Unexpected error", e) })
+    /** Best hours, weakest hours and bedtime, while the owner shares them from Nightgrain. */
+    val hours = NightgrainHours(context, scope)
     /** Attachment bytes (cache, upload, download). */
     val files by lazy { AttachmentFiles(context, core, scope) }
 

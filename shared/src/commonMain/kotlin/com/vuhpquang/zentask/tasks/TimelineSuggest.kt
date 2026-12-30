@@ -31,7 +31,16 @@ object TimelineSuggest {
      * inside the hours of the task's list, clear of events, timed tasks, lunch and the slots given before it. A task
      * that doesn't fit gets none.
      */
-    fun plan(board: TodayBoard, prefs: TimelinePrefs, now: Instant, zone: TimeZone): List<SuggestedSlot> {
+    fun plan(board: TodayBoard, prefs: TimelinePrefs, now: Instant, zone: TimeZone): List<SuggestedSlot> = plan(board, prefs, now, zone, null)
+
+    /**
+     * One task for the hours from [from] to [to] (Nightgrain's best hours): the highest priority first, the first free slot
+     * that lies wholly inside them. Null when nothing fits.
+     */
+    fun inside(board: TodayBoard, prefs: TimelinePrefs, from: Long, to: Long, now: Instant, zone: TimeZone): SuggestedSlot? =
+        plan(board, prefs, now, zone, from to to).firstOrNull()
+
+    private fun plan(board: TodayBoard, prefs: TimelinePrefs, now: Instant, zone: TimeZone, only: Pair<Long, Long>?): List<SuggestedSlot> {
         val local = now.toLocalDateTime(zone)
         val today = local.date
         val dayStart = today.atStartOfDayIn(zone).toEpochMilliseconds()
@@ -50,12 +59,14 @@ object TimelineSuggest {
         val nowMinute = local.hour * 60 + local.minute
         val first = (nowMinute + STEP - 1) / STEP * STEP
         val length = prefs.suggestMinutes.coerceAtLeast(STEP)
+        val earliest = only?.let { minute(it.first) } ?: 0
+        val latest = only?.let { minute(it.second) } ?: DAY
 
         return board.anyTime.filter { it.task.isOpen }.sortedByDescending { it.task.priority }.mapNotNull { row ->
             val hours = prefs.hoursFor(row.task.projectId)
             if (today.dayOfWeek.isoDayNumber !in hours.days) return@mapNotNull null
-            var at = maxOf(first, (hours.from + STEP - 1) / STEP * STEP)
-            while (at + length <= minOf(hours.to, DAY)) {
+            var at = maxOf(first, (maxOf(hours.from, earliest) + STEP - 1) / STEP * STEP)
+            while (at + length <= minOf(hours.to, latest)) {
                 val end = at + length
                 if (busy.none { (from, to) -> at < to && end > from }) {
                     busy += at to end

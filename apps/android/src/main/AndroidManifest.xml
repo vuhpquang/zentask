@@ -14,9 +14,10 @@
     <!-- In-app update: installs the newer APK from the GitHub release. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Lets ZenTask see whether App Depot is installed (it then owns the updates). -->
+    <!-- App Depot: whether it is installed (it then owns the updates). Nightgrain: the hours its owner shares with ZenTask. -->
     <queries>
         <package android:name="com.vuhpquang.appdepot" />
+        <package android:name="com.vuhpquang.nightgrain" />
     </queries>
 
     <application

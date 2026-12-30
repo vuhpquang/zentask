@@ -56,6 +56,19 @@ class TimelineSuggestTest {
     }
 
     @Test
+    fun bestHoursGetOneTaskThatFitsInsideThem() {
+        fun best(now: String, schedule: List<ScheduleItem> = emptyList(), any: List<TaskRow> = listOf(row("a"), row("b", priority = 5))) =
+            TimelineSuggest.inside(TodayBoard(emptyList(), emptyList(), schedule, any, emptyList()), TimelinePrefs(), ms("2026-12-21T17:20"), ms("2026-12-21T19:15"), LocalDateTime.parse(now).toInstant(zone), zone)
+                ?.let { "${it.taskId} ${hm(it.start)}-${hm(it.end)}" }
+        assertEquals("b 17:30-18:00", best("2026-12-21T09:00"))
+        assertEquals("b 18:30-19:00", best("2026-12-21T09:00", listOf(busy("17:00", "18:30"))))
+        assertEquals("b 18:15-18:45", best("2026-12-21T18:05"))
+        assertNull(best("2026-12-21T18:50"))
+        assertNull(best("2026-12-21T09:00", listOf(busy("17:00", "19:00"))))
+        assertNull(best("2026-12-21T09:00", any = emptyList()))
+    }
+
+    @Test
     fun acceptedTasksLeaveAndOthersStayPut() {
         val slots = listOf(SuggestedSlot(row("a"), 1, 2), SuggestedSlot(row("b"), 3, 4))
         val board = TodayBoard(emptyList(), emptyList(), emptyList(), listOf(row("b")), emptyList())

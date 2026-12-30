@@ -121,7 +121,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        val updater = (application as ZenTaskApplication).zen.updater
+        val zen = (application as ZenTaskApplication).zen
+        zen.hours.refresh()
+        val updater = zen.updater
         lifecycleScope.launch {
             updater.resumeAfterPermission()
             updater.checkIfDue()

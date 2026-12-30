@@ -107,6 +107,9 @@ object Zen {
     val heatMid: Color @Composable get() = if (dark) Color(0xFF326650) else Color(0xFFB4D9C6)
     val heatHigh: Color @Composable get() = if (dark) Color(0xFF3F7F62) else Color(0xFF8CC4A8)
     /** A slip, going over a limit, and "Missed yesterday". */
+    /** Best hours from Nightgrain: warm, so they never read as a task's block. */
+    val best: Color @Composable get() = if (dark) Color(0xFF4A3A1C) else Color(0xFFF8E7BE)
+    val bestInk: Color @Composable get() = if (dark) Color(0xFFF0C878) else Color(0xFF6B4A08)
     val slip: Color @Composable get() = if (dark) Color(0xFFE0924A) else Color(0xFFC06A20)
     val slipInk: Color @Composable get() = if (dark) Color(0xFFF2C08F) else Color(0xFF7A3F0C)
     val onSlip: Color @Composable get() = if (dark) Color(0xFF17181D) else Color.White
