@@ -67,71 +67,40 @@ struct DayProvider: TimelineProvider {
 
 // MARK: - Edit panel
 
-struct ListChoice: AppEntity {
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "List"
-    static let defaultQuery = ListQuery()
-    let id: String
-    let name: String
-    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+// The choices are plain names, not an `AppEntity`: macOS 27.3 shows an entity in the panel and then hands the widget nil
+// ("is not a registered AppEntity identifier"), so the choice did nothing. A renamed list, habit or countdown = the default again.
 
-    static let today = ListChoice(id: "today", name: "Today")
-    static let week = ListChoice(id: "week", name: "Next 7 days")
-}
-
-struct ListQuery: EntityQuery {
-    private var all: [ListChoice] { [.today, .week] + (WidgetSnapshot.load(dev: WidgetSnapshot.isDev)?.lists ?? []).map { ListChoice(id: $0.id, name: $0.name) } }
-    func entities(for ids: [String]) async throws -> [ListChoice] { all.filter { ids.contains($0.id) } }
-    func suggestedEntities() async throws -> [ListChoice] { all }
-    func defaultResult() async -> ListChoice? { .today }
+struct ListNames: DynamicOptionsProvider {
+    func results() async throws -> [String] { WidgetChoice.lists(.load(dev: WidgetSnapshot.isDev)) }
+    func defaultResult() async -> String? { WidgetChoice.today }
 }
 
 struct TodayOptions: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Today"
     static let isDiscoverable = false
-    @Parameter(title: "List") var list: ListChoice?
+    @Parameter(title: "List", optionsProvider: ListNames()) var list: String?
 }
 
-struct QuitChoice: AppEntity {
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Habit"
-    static let defaultQuery = QuitQuery()
-    let id: String
-    let name: String
-    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
-}
-
-struct QuitQuery: EntityQuery {
-    private var all: [QuitChoice] { (WidgetSnapshot.load(dev: WidgetSnapshot.isDev)?.quits ?? []).map { QuitChoice(id: $0.id, name: $0.name) } }
-    func entities(for ids: [String]) async throws -> [QuitChoice] { all.filter { ids.contains($0.id) } }
-    func suggestedEntities() async throws -> [QuitChoice] { all }
-    func defaultResult() async -> QuitChoice? { all.first }
+struct QuitNames: DynamicOptionsProvider {
+    func results() async throws -> [String] { WidgetChoice.quits(.load(dev: WidgetSnapshot.isDev)) }
+    func defaultResult() async -> String? { WidgetChoice.quits(.load(dev: WidgetSnapshot.isDev)).first }
 }
 
 struct QuitOptions: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Clean days"
     static let isDiscoverable = false
-    @Parameter(title: "Habit") var habit: QuitChoice?
+    @Parameter(title: "Habit", optionsProvider: QuitNames()) var habit: String?
 }
 
-struct CountdownChoice: AppEntity {
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Countdown"
-    static let defaultQuery = CountdownQuery()
-    let id: String
-    let name: String
-    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
-    static let next = CountdownChoice(id: "", name: "Next one")
-}
-
-struct CountdownQuery: EntityQuery {
-    private var all: [CountdownChoice] { [.next] + (WidgetSnapshot.load(dev: WidgetSnapshot.isDev)?.countdowns ?? []).map { CountdownChoice(id: $0.id, name: $0.name) } }
-    func entities(for ids: [String]) async throws -> [CountdownChoice] { all.filter { ids.contains($0.id) } }
-    func suggestedEntities() async throws -> [CountdownChoice] { all }
-    func defaultResult() async -> CountdownChoice? { .next }
+struct CountdownNames: DynamicOptionsProvider {
+    func results() async throws -> [String] { WidgetChoice.countdowns(.load(dev: WidgetSnapshot.isDev)) }
+    func defaultResult() async -> String? { WidgetChoice.next }
 }
 
 struct CountdownOptions: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Countdown"
     static let isDiscoverable = false
-    @Parameter(title: "Countdown") var countdown: CountdownChoice?
+    @Parameter(title: "Countdown", optionsProvider: CountdownNames()) var countdown: String?
 }
 
 /// A provider for a widget with an Edit panel.
@@ -152,19 +121,19 @@ struct TodayProvider: ChoosingProvider {
     typealias Intent = TodayOptions
     /// The extra large one has the hours.
     var hours: Bool { true }
-    func chosen(_ options: TodayOptions) -> String? { options.list?.id }
+    func chosen(_ options: TodayOptions) -> String? { WidgetChoice.list(options.list, .load(dev: WidgetSnapshot.isDev)) }
 }
 
 struct QuitProvider: ChoosingProvider {
     typealias Entry = DayEntry
     typealias Intent = QuitOptions
-    func chosen(_ options: QuitOptions) -> String? { options.habit?.id }
+    func chosen(_ options: QuitOptions) -> String? { WidgetChoice.quit(options.habit, .load(dev: WidgetSnapshot.isDev)) }
 }
 
 struct CountdownProvider: ChoosingProvider {
     typealias Entry = DayEntry
     typealias Intent = CountdownOptions
-    func chosen(_ options: CountdownOptions) -> String? { options.countdown?.id }
+    func chosen(_ options: CountdownOptions) -> String? { WidgetChoice.countdown(options.countdown, .load(dev: WidgetSnapshot.isDev)) }
 }
 
 // MARK: - Widgets

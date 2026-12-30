@@ -166,3 +166,28 @@ enum DayStamp {
         calendar.dateComponents([.day], from: date(from, calendar), to: date(to, calendar)).day ?? 0
     }
 }
+
+/// The names a widget's Edit panel offers and what they stand for; nil = the widget's default.
+enum WidgetChoice {
+    static let today = "Today", week = "Next 7 days", next = "Next one"
+
+    static func lists(_ s: WidgetSnapshot?) -> [String] { unique([today, week] + (s?.lists ?? []).map(\.name)) }
+    static func list(_ name: String?, _ s: WidgetSnapshot?) -> String? {
+        switch name {
+        case nil, today: nil
+        case week: "week"
+        default: s?.lists.first { $0.name == name }?.id
+        }
+    }
+
+    static func quits(_ s: WidgetSnapshot?) -> [String] { unique((s?.quits ?? []).map(\.name)) }
+    static func quit(_ name: String?, _ s: WidgetSnapshot?) -> String? { s?.quits.first { $0.name == name }?.id }
+
+    static func countdowns(_ s: WidgetSnapshot?) -> [String] { unique([next] + (s?.countdowns ?? []).map(\.name)) }
+    static func countdown(_ name: String?, _ s: WidgetSnapshot?) -> String? { name == next ? nil : s?.countdowns.first { $0.name == name }?.id }
+
+    private static func unique(_ names: [String]) -> [String] {
+        var seen: Set<String> = []
+        return names.filter { seen.insert($0).inserted }
+    }
+}

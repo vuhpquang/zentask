@@ -155,6 +155,20 @@ final class WidgetDayTests: XCTestCase {
         XCTAssertGreaterThan(WidgetClock(s, pending: [p], from: sample.date.addingTimeInterval(60), hours: true).moments.count, 3)
     }
 
+    func testTheEditPanel() {
+        let list = s.lists[0], quit = s.quits[0], countdown = s.countdowns[1]
+        XCTAssertEqual(Array(WidgetChoice.lists(s).prefix(3)), ["Today", "Next 7 days", list.name])
+        XCTAssertNil(WidgetChoice.list("Today", s))
+        XCTAssertNil(WidgetChoice.list(nil, s))
+        XCTAssertEqual(WidgetChoice.list("Next 7 days", s), "week")
+        XCTAssertEqual(WidgetChoice.list(list.name, s), list.id)
+        XCTAssertNil(WidgetChoice.list("Renamed", s))
+        XCTAssertEqual(WidgetChoice.quit(quit.name, s), quit.id)
+        XCTAssertEqual(WidgetChoice.countdowns(s).first, "Next one")
+        XCTAssertNil(WidgetChoice.countdown("Next one", s))
+        XCTAssertEqual(WidgetChoice.countdown(countdown.name, s), countdown.id)
+    }
+
     func testLinks() throws {
         let all: [WidgetLink] = [.task("a1"), .area("today"), .week, .habit("h"), .newHabit, .wait("h"), .add(day: nil, minute: nil), .add(day: 20_261_230, minute: 840)]
         for link in all {
