@@ -132,6 +132,13 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
   `Segments`, `ProgressRing`, `HabitCheck`, `LevelRing`, `RowPill` (`ui/HabitParts.kt`), `HabitCard` (`ui/HabitsScreen.kt`); checks 30 dp in a 48 dp
   target. `Zen.track` is the fill of switches, rings, bars and heat maps: on a dark card `Zen.chip` can't be told from the card.
   Widgets use day and night colour pairs and tinted shapes, never a finished picture of one mode (`HabitWidgets.kt`).
+- Android large widgets (`DayWidgets.kt`, colours `WidgetInks`; canvas PYMasEnQxBYt2E65WAsc8W, A and C, 2026-12-30): card in the look's
+  card colour with the system's widget radius, the hours on the window colour. Rows 44 dp, title 15, side text 13, captions 13 bold; ring 22 dp
+  in the priority colour, a calendar glyph in the calendar's colour for events. Blocks use `blockTone` with a 3 dp bar, an hour is 56 dp, the now
+  line is `high`. The Now card is filled with the event's or list's tone, neutral when free, green when nothing is left. Bar of the day:
+  08–22, wider when something lies outside, a label every 2 hours or more. Habits: 42 dp tile with an 18 dp badge, or tile + 28 dp ring + name.
+  - Two columns from 600 × 300 dp, otherwise one list; the Now card stands beside the list from 600 dp wide.
+  - Smaller than 48 dp to touch: rows and rings 44, rings in the hours 34 wide (28 in narrow blocks), "Move all to today" 48 × 32.
 - Remind me (`RemindRuleEditor`, habits and tasks): a card = conditions joined by "and", cards joined by "or", and the rule as
   one sentence with the values highlighted (time violet, place green, state amber, device blue).
 - Rewards: every drawn icon can be a reward's (treats first, search); quest cards with a progress ring, store cards whose price bar fills as the coins come in, badges. Review: big ring,
@@ -267,6 +274,10 @@ Android: `./gradlew :android:assembleDebug`, install the `.dev` build on the emu
 (`emulator -avd Medium_API37_1 -no-window`), seed sample data with
 `adb shell am broadcast -n com.vuhpquang.zentask.dev/com.vuhpquang.zentask.android.DebugSeedReceiver` (debug only),
 then `adb shell cmd uimode night no|yes` and `adb exec-out screencap -p > <file>.png` (restore the mode after).
+
+Widgets: `… DebugSeedReceiver --es day board` (also `empty`, `edge`, `many`, `none`; replaces the .dev app's data), the clock with
+`adb shell cmd alarm set-time <ms>`, then `… DebugWidgetActivity --es show day:788x424` (large), `520x336` (medium), `now:…` for the other one.
+Judge them on the real home screen too (`--es pin day`): the launcher decides the size.
 
 Tablet: `emulator -avd Tab_S10FE -read-only -no-window -port 5554` (2304 × 1440). `wm density` 360 / 320 / 288 / 240 = 1024 / 1152 /
 1280 / 1536 dp wide; `settings put system user_rotation 1` = portrait; `wm size 1140x1440` = half, `1000x1440` = a third;

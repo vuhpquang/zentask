@@ -467,6 +467,9 @@ Cách 2, không cần cáp: gửi file APK sang điện thoại (Google Drive, T
 3. Widget: giữ ngón tay trên màn hình chính → Widget → tìm "ZenTask" → kéo widget **Today** ra màn hình.
    Bấm ô vuông để hoàn thành task, bấm tên task để mở app. Cho habit có ba widget: **Habits** (danh sách, bấm vòng
    tròn để check-in), **Habits today** (đã xong bao nhiêu) và **Clean days** (habit đang bỏ, có nút hẹn giờ chờ).
+   Hai widget lớn, hợp nhất với màn hình chính của tablet: **Today with hours** (việc quá hạn, việc chưa có giờ và habit bên trái,
+   các giờ trong ngày bên phải; bấm một giờ trống để thêm việc vào giờ đó) và **Now and next** (việc đang diễn ra, việc sắp tới,
+   thanh cả ngày, habit). Kéo viền để đổi cỡ, nội dung tự sắp lại theo cỡ.
 4. Chọn loại thông báo (từ 0.11.0): ☰ → **Settings** → **Notifications** — nhắc task, nhắc habit, countdown,
    tóm tắt mỗi ngày (giờ gửi), giờ nhắc task cả ngày, nhắc mặc định cho task mới, âm thanh. Cài đặt này đồng bộ
    với Mac (Mac: Settings → **Notifications**). Thông báo task có nút **Done** và

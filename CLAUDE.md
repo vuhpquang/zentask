@@ -180,7 +180,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   pomo end alarm. The Focus timer lives in `ZenApp` (prefs `focus.*`), not in the screen. `TodayWidget.kt`: Glance
   home-screen widgets (Today and `UpcomingWidget` = Next 7 days, tick to complete, "+" opens quick add via
   `MainActivity.EXTRA_QUICK_ADD` → `ZenApp.quickAdd`); `MoreWidgets.kt`: `CountdownWidget`;
-  `HabitWidgets.kt`: `HabitsWidget` (list, tick = check in), `HabitRingWidget`, `HabitQuitWidget` (wait timer). All reload on `ZenApp.revision`; `TodayWidget.refresh` redraws every kind. Screens read data off the main
+  `HabitWidgets.kt`: `HabitsWidget` (list, tick = check in), `HabitRingWidget`, `HabitQuitWidget` (wait timer). All reload on `ZenApp.revision`; `TodayWidget.refresh` redraws every kind. The two large ones: "Large widgets" below. Screens read data off the main
   thread with `loaded(keys) { … }`. Release APK is signed with the Mac's debug key (`~/.android/debug.keystore`:
   in-app updates only install over a copy signed with the same key, so keep that file).
   `AppUpdater.kt`: in-app update (GitHub latest release → `ZenTask-X.Y.Z-android.apk` → PackageInstaller,
@@ -202,6 +202,25 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   calendar's day is kept only while the app runs. New view state goes here, not in a bare `remember`; Archived toggles
   are left out on purpose. Widget titles open their own screen: `EXTRA_OPEN_LIST` (Today, Next 7 days),
   `EXTRA_OPEN_AREA` (Habits, Countdown).
+  **Large widgets** (canvas https://claude.ai/artifact/PYMasEnQxBYt2E65WAsc8W; the owner picked A and C, 2026-12-30): `DayWidget` ("Today with
+  hours": add bar, Overdue / Any time, habits | the day's hours) and `NowWidget` ("Now and next": Now card, what comes next, the day as a
+  bar, habits; leaves out overdue tasks and tasks without an hour on purpose).
+  - What they show = `DayWidgetModel.kt`, pure and tested (`DayWidgetTest`): `DayGlance` (lists, `card()`), `DayHours` (first hour, blocks with
+    overlap columns), `DayRibbon`, `NowFit` (what fits), `HabitCells`, `WidgetClock` (when to redraw), `ClockWords` (12 / 24 h). How they look =
+    `DayWidgets.kt` over `WidgetKit.kt` (`InkWidget`, `WidgetInks`, `Letters`, `Layers`), which the habit widgets use too.
+  - They lay themselves out by the size they really get (`SizeMode.Exact`), never by a cell count. `Letters` measures text at the device's
+    font size, so heights follow it. Default size: `values/widgets.xml` (4 × 4 cells), `values-sw600dp` (6 × 5).
+  - Glance 1.1.1: ten children per Row / Column / Box, the rest is dropped without a word (`Layers`); no scroll position (the hours start
+    one hour before now); no absolute position: a box that fills its parent with a padding around the thing itself. What is placed so must fill
+    the parent, or TalkBack reads it from the bottom up. Glyphs are tinted vectors.
+  - `WidgetTicker`: one inexact alarm that doesn't wake the device (`setWindow`, `RTC`), only while one of the two is on a home screen: quarters
+    of an hour 06:00–23:00, starts and ends, midnight. It can be ten minutes late. Their `updatePeriodMillis` is 0 (that one would wake).
+  - A tap goes through `TodayWidget.answer`, which redraws these two first: data → `widgetTick` → `refreshNow`. An empty hour opens
+    `QuickAddActivity` with `EXTRA_MINUTE` (only together with `today`).
+  - Debug: `DebugSeedReceiver --es day board|empty|edge|many|none` **replaces everything in the .dev app** with a made-up day (`DebugDays`);
+    `DebugWidgetActivity --es show day:788x424` (or `now`, `habits`, `ring`, `quit`, `today`) shows one widget at an exact size, `--es pin day|now` asks the launcher to place it.
+    Once per install: `adb shell appwidget grantbind --package com.vuhpquang.zentask.dev`. The picker's pictures (`drawable*/widget_preview_*`)
+    are such renders of `board` at 10:20: 372x432 for phones, 788x424 for `sw600dp`, each light and `night`.
   **Wide window** (0.26.0, 2026-12-30; layouts and widths: `DESIGN.md` §5 and §6; canvas https://claude.ai/artifact/XBWk2WuujkLzvBKWHhGkGZ):
   `ui/Wide.kt` `Room` / `LocalRoom` = what fits (`rail` ≥ 600 dp and 480 dp high, `panes` ≥ 840, `sidebar` ≥ 1000, `three` ≥ 1280). Below `rail`
   nothing may differ from before: wide code sits behind `room.rail` or `LocalDesk.current != null`. `ui/Rail.kt`; `ui/TodayWide.kt`,
