@@ -88,7 +88,7 @@ step "Verifying the release"
 codesign --verify --deep --strict "$APP"
 for ext in "$APP"/Contents/PlugIns/*.appex; do
     [[ -e "$ext" ]] || continue
-    codesign -d --entitlements - "$ext" 2>&1 | grep -q "com.apple.security.app-sandbox" || die "$(basename "$ext") lost its sandbox entitlement"
+    scripts/lib/check-widget-sandbox.sh "$ext" || die "$(basename "$ext") doesn't have the sandbox it should"
 done
 codesign -d --entitlements - "$APP" 2>&1 | grep -q "com.apple.security.personal-information.location" \
     || die "ZenTask.app lost its location entitlement (place reminders can't ask for Location Services)"

@@ -70,12 +70,15 @@ targets:
           - CFBundleURLName: com.vuhpquang.zentask.task-link
             CFBundleURLSchemes: [zentask]
   ZenTaskWidget:
-    # Desktop widgets (Today, Countdown). Sandboxed; reads the app's widget.json (read-only exception).
+    # Desktop widgets. Sandboxed; reads the app's widget.json (read-only exception), writes only into its widget-inbox/.
     type: app-extension
     platform: macOS
     sources:
       - ZenTaskWidget
       - Shared
+      # The habits' drawings.
+      - path: ../../art/habits/habit-icons.json
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.vuhpquang.zentask.widget

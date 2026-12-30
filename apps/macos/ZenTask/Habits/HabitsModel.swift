@@ -264,6 +264,13 @@ final class HabitsModel {
         ReminderRunner.shared.waitOver(row.habit, at: until, minutes: minutes)
     }
 
+    /// "Wait 5 min" on the widget: the habit's own time, or the timer that runs already.
+    func wait(_ id: String) async {
+        if row(id) == nil { await reload() }
+        guard let row = row(id), row.kind == .quit, waits[id] == nil else { return }
+        startWait(row, minutes: row.habit.waitMinutes?.int32Value ?? HabitKinds.shared.DEFAULT_WAIT)
+    }
+
     /// Waited it out: coins, and the timer goes.
     func wonWait(_ row: HabitRow) {
         endWait(row)

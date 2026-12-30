@@ -9,5 +9,10 @@
 		<string>/Library/Application Support/ZenTask/</string>
 		<string>/Library/Application Support/ZenTask-dev/</string>
 	</array>
+	<key>com.apple.security.temporary-exception.files.home-relative-path.read-write</key>
+	<array>
+		<string>/Library/Application Support/ZenTask/widget-inbox/</string>
+		<string>/Library/Application Support/ZenTask-dev/widget-inbox/</string>
+	</array>
 </dict>
 </plist>

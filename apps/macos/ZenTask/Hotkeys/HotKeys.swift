@@ -155,7 +155,8 @@ final class QuickAddWindow {
         override func cancelOperation(_ sender: Any?) { close() }
     }
 
-    func show(tasks: TasksModel) {
+    /// [start] = the day or time already filled in (an hour clicked on a widget).
+    func show(tasks: TasksModel, start: ComposerStart? = nil) {
         Usage.opened("quick_add")
         panel?.close()
         let p = KeyPanel(contentRect: NSRect(x: 0, y: 0, width: Theme.Composer.width, height: 300),
@@ -167,7 +168,7 @@ final class QuickAddWindow {
         p.hidesOnDeactivate = false
         p.isReleasedWhenClosed = false
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        let host = NSHostingView(rootView: TaskComposer(start: nil) { [weak p] in p?.close() }.environment(tasks).modifier(Themed()))
+        let host = NSHostingView(rootView: TaskComposer(start: start) { [weak p] in p?.close() }.environment(tasks).modifier(Themed()))
         p.contentView = host
         p.setContentSize(host.fittingSize)
         p.center()
@@ -190,16 +191,26 @@ enum MainWindowOpener {
 /// Shows ZenTask's main window (reopening it if it was closed), or hides the app when it's already in front.
 @MainActor
 func toggleMainWindow() {
-    let mains = NSApp.windows.filter { $0.identifier?.rawValue.hasPrefix("main") == true && !($0 is NSPanel) }
-    if NSApp.isActive, mains.contains(where: { $0.isVisible && $0.isKeyWindow }) {
+    if NSApp.isActive, mainWindows.contains(where: { $0.isVisible && $0.isKeyWindow }) {
         NSApp.hide(nil)
         return
     }
+    showMainWindow()
+}
+
+@MainActor
+private var mainWindows: [NSWindow] { NSApp.windows.filter { $0.identifier?.rawValue.hasPrefix("main") == true && !($0 is NSPanel) } }
+
+/// Brings the main window to the front; false = it was closed and is being opened.
+@MainActor
+@discardableResult
+func showMainWindow() -> Bool {
     NSApp.activate()
-    if let window = mains.first(where: { $0.isVisible || $0.isMiniaturized }) {
+    if let window = mainWindows.first(where: { $0.isVisible || $0.isMiniaturized }) {
         window.deminiaturize(nil)
         window.makeKeyAndOrderFront(nil)
-    } else {
-        MainWindowOpener.open?()
+        return true
     }
+    MainWindowOpener.open?()
+    return false
 }
