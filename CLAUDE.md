@@ -503,7 +503,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
 - Desktop widgets: target `ZenTaskWidget` (WidgetKit extension; spec `docs/superpowers/specs/2026-12-30-mac-widgets.md`, canvas
   https://claude.ai/artifact/PYMasEnQxBYt2E65WAsc8W row "macOS"). Kinds, never rename one (the owner's widgets hold them): `zentask.today` S/M/L/XL,
   `zentask.now` S/M/L/XL, `zentask.week` L, `zentask.habits` M/L, `zentask.habitring` S, `zentask.quit` S, `zentask.countdown` S/M. Edit panel:
-  Today its list, Quit its habit, Countdown its event.
+  Today its list, Quit its habit, Countdown its event, chosen by name (`WidgetChoice`): with an `AppEntity` macOS 27.3 hands the widget nil.
   - **Data**: sandboxed, so it reads `~/Library/Application Support/ZenTask[-dev]/widget.json` through a read-only exception. `Services/WidgetFeed.swift`
     writes it off the main thread after each reload or a new look, only on change, and reloads the timelines. `Shared/WidgetSnapshot.swift` = the
     format: today + 7 days (`ZenTaskCore.boards`), overdue, habits, lists, countdowns, both looks' colours. Another meaning of a field = raise
@@ -521,6 +521,9 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   - `release.sh` signs the .appex with its entitlements first, then the app WITHOUT `--deep` (`--deep` drops the extension's sandbox and WidgetKit
     won't load it); `scripts/lib/check-widget-sandbox.sh` refuses a build that can write anywhere but `widget-inbox/`.
   - The app loads its data at launch (`MenuBarController.start`) so widgets and the menu bar are fresh with no window open.
+  - **Check a change on the real desktop**, renders and tests don't show these: a timeline that is too big leaves the widget on grey bars for good
+    (`WidgetClock.most`; `/usr/bin/log show --predicate 'process == "chronod"'` says "too large timeline archive"). The system uses one copy per bundle id,
+    the highest build number, and finds the Edit options only of an app outside `/private/tmp`.
 - CalSlide feed: the Mac app also writes `~/Library/Application Support/ZenTask[-dev]/calendar-feed.json` (`Services/CalSlideFeed.swift`,
   after each reload, only on change, atomic) for CalSlide, the owner's read-only calendar viewer (never advertised). Content from the
   shared `calendar/CalendarFeed.build` (dated tasks + repeat occurrences, 90 days back to 365 ahead, lists with colours). Settings →
