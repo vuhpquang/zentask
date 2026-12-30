@@ -122,7 +122,8 @@ class DebugDays(private val core: ZenTaskCore, private val midnight: Long) {
         task("Uống thuốc", home, 1, from = 23.9)
     }
 
-    private companion object {
-        val COLOURS = mapOf("amber" to "#E39A52", "green" to "#6CBF7A", "blue" to "#5F8FE0", "violet" to "#9479E0", "pink" to "#DD78A8")
+    companion object {
+        val SCENES = listOf("board", "empty", "edge", "many", "none")
+        private val COLOURS = mapOf("amber" to "#E39A52", "green" to "#6CBF7A", "blue" to "#5F8FE0", "violet" to "#9479E0", "pink" to "#DD78A8")
     }
 }

@@ -3,8 +3,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <application>
         <activity android:name="com.vuhpquang.zentask.android.QuickAddActivity" android:exported="true" tools:replace="android:exported" />
-        <!-- Sample data for checking screens on an empty emulator. -->
-        <receiver android:name="com.vuhpquang.zentask.android.DebugSeedReceiver" android:exported="true" />
+        <!-- Sample data for checking screens on an empty emulator. It can replace everything in the app, so only adb may send it (other apps don't hold DUMP). -->
+        <receiver android:name="com.vuhpquang.zentask.android.DebugSeedReceiver" android:exported="true" android:permission="android.permission.DUMP" />
         <!-- One widget of an exact size, for pictures. -->
         <activity android:name="com.vuhpquang.zentask.android.DebugWidgetActivity" android:exported="true" android:launchMode="singleTask" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
         <!-- What the debug build does with usage events: send, log (default) or off. -->

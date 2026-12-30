@@ -217,7 +217,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
     of an hour 06:00–23:00, starts and ends, midnight. It can be ten minutes late. Their `updatePeriodMillis` is 0 (that one would wake).
   - A tap goes through `TodayWidget.answer`, which redraws these two first: data → `widgetTick` → `refreshNow`. An empty hour opens
     `QuickAddActivity` with `EXTRA_MINUTE` (only together with `today`).
-  - Debug: `DebugSeedReceiver --es day board|empty|edge|many|none` **replaces everything in the .dev app** with a made-up day (`DebugDays`);
+  - Debug: `DebugSeedReceiver --es day board|empty|edge|many|none` **replaces everything in the .dev app** with a made-up day (`DebugDays`; refused while signed in);
     `DebugWidgetActivity --es show day:788x424` (or `now`, `habits`, `ring`, `quit`, `today`) shows one widget at an exact size, `--es pin day|now` asks the launcher to place it.
     Once per install: `adb shell appwidget grantbind --package com.vuhpquang.zentask.dev`. The picker's pictures (`drawable*/widget_preview_*`)
     are such renders of `board` at 10:20: 372x432 for phones, 788x424 for `sw600dp`, each light and `night`.

@@ -3,6 +3,7 @@ package com.vuhpquang.zentask.android
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import com.vuhpquang.zentask.SampleData
 import java.time.LocalDate
 import java.time.ZoneId
@@ -32,6 +33,8 @@ class DebugSeedReceiver : BroadcastReceiver() {
         val midnight = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
         // `--es day board`: instead of all this, one made-up day for the large widgets ([DebugDays]).
         intent.getStringExtra("day")?.let { scene ->
+            // It deletes what is there, and a signed-in app would sync that: never on real data.
+            if (zen.signedIn.value || core.token != null || scene !in DebugDays.SCENES) { Log.w("ZenTaskSeed", "Not seeded: signed in, or not one of ${DebugDays.SCENES}"); return }
             val pending = goAsync()
             kotlin.concurrent.thread { DebugDays(core, midnight).seed(scene); pending.finish() }
             return
