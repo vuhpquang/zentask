@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.vuhpquang.zentask.android.HourWindow
 import com.vuhpquang.zentask.android.SharedHours
 import com.vuhpquang.zentask.android.minutes
+import com.vuhpquang.zentask.tasks.MinuteSpan
 import com.vuhpquang.zentask.tasks.SuggestedSlot
 import java.time.Instant
 import java.time.ZoneId
@@ -81,7 +82,7 @@ internal fun MarkLine(mark: Mark) {
 
 /** Behind the blocks of the day the hours belong to. Takes no taps: an empty hour still opens the add card. */
 @Composable
-internal fun HourBands(hours: SharedHours, hourHeight: Dp) {
+internal fun HourBands(hours: SharedHours, busy: List<MinuteSpan>, hourHeight: Dp) {
     val zone = ZoneId.systemDefault()
     for (mark in BestHours(hours, null) {}.marks) {
         val span = mark.window.minutes(hours.date, zone)
@@ -95,15 +96,24 @@ internal fun HourBands(hours: SharedHours, hourHeight: Dp) {
             }
             continue
         }
+        val end = minOf(span.last, 24 * 60)
+        val label = freeSpot(span.first, end, (24.dp / hourHeight * 60).toInt() + 1, busy)
         BoxWithConstraints(
-            Modifier.offset(y = top).fillMaxWidth().height(hourHeight * ((minOf(span.last, 24 * 60) - span.first) / 60f)).clip(RoundedCornerShape(10.dp)).background(mark.kind.wash)
+            Modifier.offset(y = top).fillMaxWidth().height(hourHeight * ((end - span.first) / 60f)).clip(RoundedCornerShape(10.dp)).background(mark.kind.wash)
                 .semantics { contentDescription = "${mark.kind.title}, ${clock(mark.window.start)} to ${clock(mark.window.end)}" },
         ) {
             Box(Modifier.width(4.dp).fillMaxHeight().background(if (mark.kind == Mark.Kind.Best) ink else ink.copy(alpha = 0.4f)))
-            Row(Modifier.align(Alignment.TopEnd).padding(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (label != null) Row(Modifier.align(Alignment.TopEnd).offset(y = hourHeight * ((label - span.first) / 60f)).padding(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(mark.kind.icon, null, Modifier.size(16.dp), tint = ink)
                 if (this@BoxWithConstraints.maxWidth > 140.dp) Text(mark.kind.title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
             }
         }
     }
+}
+
+/** The first minute from [from] on with [length] minutes no block covers, so the title is never cut; null when there is none. */
+internal fun freeSpot(from: Int, to: Int, length: Int, busy: List<MinuteSpan>): Int? {
+    var at = from
+    for (block in busy.sortedBy { it.start }) if (block.start < at + length && block.end > at) at = block.end
+    return at.takeIf { it + length <= to }
 }

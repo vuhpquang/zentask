@@ -489,7 +489,7 @@ internal fun TimeGrid(
                         for (h in 1 until 24) {
                             HorizontalDivider(Modifier.offset(y = hourHeight * h), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         }
-                        shared?.takeIf { it.mark && it.date == Instant.ofEpochMilli(d.dayStart).atZone(zone).toLocalDate() }?.let { HourBands(it, hourHeight) }
+                        shared?.takeIf { it.mark && it.date == Instant.ofEpochMilli(d.dayStart).atZone(zone).toLocalDate() }?.let { HourBands(it, d.timed.map { p -> MinuteSpan(p.startMinute, maxOf(p.endMinute, p.startMinute + 20)) }, hourHeight) }
                         for (p in d.timed) {
                             if (editing?.id == p.entry.id && editing?.dayStart == d.dayStart) continue // drawn last, with its handles
                             if (desk != null) {

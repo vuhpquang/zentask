@@ -1,5 +1,7 @@
 package com.vuhpquang.zentask.android
 
+import com.vuhpquang.zentask.android.ui.freeSpot
+import com.vuhpquang.zentask.tasks.MinuteSpan
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -32,5 +34,15 @@ class NightgrainHoursTest {
     fun nothingSharedOrNonsenseIsNothing() {
         assertNull(SharedHours.of(emptyList(), day, zone))
         assertNull(SharedHours.of(listOf(row("best", "2026-12-29T19:15", "2026-12-29T17:15"), row("best", "2026-12-20T09:00", "2026-12-20T11:00"), row("score", "2026-12-29T09:00", "2026-12-29T11:00")), day, zone))
+    }
+
+    @Test
+    fun theTitleStandsWhereNoBlockCoversIt() {
+        fun spot(vararg busy: MinuteSpan) = freeSpot(1035, 1155, 25, busy.toList())
+        assertEquals(1035, spot(MinuteSpan(600, 1035)))
+        assertEquals(1050, spot(MinuteSpan(1140, 1260), MinuteSpan(1020, 1050)))
+        assertEquals(1110, spot(MinuteSpan(1050, 1110)))
+        assertNull(spot(MinuteSpan(1050, 1140)))
+        assertNull(spot(MinuteSpan(900, 1200)))
     }
 }
