@@ -258,6 +258,27 @@ class ZenTaskCore(
         return com.vuhpquang.zentask.tasks.TodayBoard.build(index, calendarDays(start.toEpochMilliseconds(), 1).firstOrNull(), emptyList(), start, z)
     }
 
+    /**
+     * Today and the [days] days after it, one board each, for places that must stay right while the app is closed (the Mac's
+     * widgets). Like [tomorrowBoard]: no habits, and "overdue" of a later day is what is still open before it.
+     */
+    fun boards(index: TaskIndex, days: Int): List<com.vuhpquang.zentask.tasks.TodayBoard> {
+        val z = zone()
+        val first = today()
+        val content = calendarDays(first.atStartOfDayIn(z).toEpochMilliseconds(), days + 1)
+        return (0..days).map { i ->
+            val at = if (i == 0) now() else first.plus(i, DateTimeUnit.DAY).atStartOfDayIn(z)
+            com.vuhpquang.zentask.tasks.TodayBoard.build(index, content.getOrNull(i), emptyList(), at, z)
+        }
+    }
+
+    private val widgetRequests = com.vuhpquang.zentask.tasks.WidgetRequests(store)
+
+    /** A press on a widget, or null when [text] isn't one. */
+    fun widgetRequest(text: String): com.vuhpquang.zentask.tasks.WidgetRequest? = widgetRequests.parse(text)
+
+    fun applyWidgetRequest(request: com.vuhpquang.zentask.tasks.WidgetRequest): com.vuhpquang.zentask.tasks.WidgetOutcome = widgetRequests.apply(request)
+
     /** Times for today's Any time tasks (nothing is saved; see [placeOnTimeline]). */
     fun suggestTimes(board: com.vuhpquang.zentask.tasks.TodayBoard): List<com.vuhpquang.zentask.tasks.SuggestedSlot> =
         com.vuhpquang.zentask.tasks.TimelineSuggest.plan(board, timelinePrefs(), now(), zone())
