@@ -27,12 +27,14 @@ class QuickAddActivity : ComponentActivity() {
         if (savedInstanceState == null) Telemetry.feature("quick_add_card")
         val projectId = intent.getStringExtra(EXTRA_PROJECT)
         val today = intent.getStringExtra(EXTRA_TODAY) != null || intent.getBooleanExtra(EXTRA_TODAY, false)
+        // An hour tapped on a widget; only together with the day.
+        val minute = intent.getStringExtra(EXTRA_MINUTE)?.toIntOrNull()?.takeIf { today && it in 0 until 24 * 60 }
         setContent {
             val mode by zen.themeMode.collectAsState()
             val lightId by zen.themeLight.collectAsState()
             val darkId by zen.themeDark.collectAsState()
             ZenTaskTheme(mode, lightId, darkId) {
-                AddTaskCard(zen, AddStart(listId = projectId, day = if (today) LocalDate.now() else null), close = { finish() }, added = { task ->
+                AddTaskCard(zen, AddStart(listId = projectId, day = if (today) LocalDate.now() else null, minute = minute), close = { finish() }, added = { task ->
                     Toast.makeText(this, "Added “${task.title}”", Toast.LENGTH_SHORT).show()
                 }, open = { id ->
                     startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_TASK, id)
@@ -58,6 +60,8 @@ class QuickAddActivity : ComponentActivity() {
     companion object {
         const val EXTRA_PROJECT = "projectId"
         const val EXTRA_TODAY = "today"
+        /** Minutes after midnight, as text (a widget's parameters are all of one kind). */
+        const val EXTRA_MINUTE = "minute"
 
         fun intent(c: Context, projectId: String? = null, today: Boolean = false): Intent =
             Intent(c, QuickAddActivity::class.java).setAction(Intent.ACTION_VIEW)

@@ -251,6 +251,13 @@ class ZenTaskCore(
         return com.vuhpquang.zentask.tasks.TodayBoard.build(index, day, habitRows(), now(), z, countdownCards(), timelinePrefs())
     }
 
+    /** What is known of tomorrow, for places that show it once today is empty. No habits; its "overdue" is what is still open today. */
+    fun tomorrowBoard(index: TaskIndex): com.vuhpquang.zentask.tasks.TodayBoard {
+        val z = zone()
+        val start = today().plus(1, DateTimeUnit.DAY).atStartOfDayIn(z)
+        return com.vuhpquang.zentask.tasks.TodayBoard.build(index, calendarDays(start.toEpochMilliseconds(), 1).firstOrNull(), emptyList(), start, z)
+    }
+
     /** Times for today's Any time tasks (nothing is saved; see [placeOnTimeline]). */
     fun suggestTimes(board: com.vuhpquang.zentask.tasks.TodayBoard): List<com.vuhpquang.zentask.tasks.SuggestedSlot> =
         com.vuhpquang.zentask.tasks.TimelineSuggest.plan(board, timelinePrefs(), now(), zone())

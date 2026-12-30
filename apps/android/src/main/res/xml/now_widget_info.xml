@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn by its own alarm (WidgetTicker), so the system's half-hourly update, which wakes the device, is off. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_now_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:minWidth="300dp"
+    android:minHeight="280dp"
+    android:targetCellWidth="@integer/widget_large_columns"
+    android:targetCellHeight="@integer/widget_large_rows"
+    android:minResizeWidth="230dp"
+    android:minResizeHeight="110dp"
+    android:resizeMode="horizontal|vertical"
+    android:previewImage="@drawable/widget_preview_now"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

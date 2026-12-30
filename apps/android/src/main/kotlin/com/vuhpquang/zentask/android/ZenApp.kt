@@ -64,6 +64,9 @@ class ZenApp(private val context: Context) {
     private val _revision = MutableStateFlow(0)
     val revision: StateFlow<Int> = _revision.asStateFlow()
 
+    /** Bumped when only the clock moved on: the widgets that show "now" read the day again ([WidgetTicker]). */
+    val widgetTick = MutableStateFlow(0)
+
     private val _signedIn = MutableStateFlow(false)
     val signedIn: StateFlow<Boolean> = _signedIn.asStateFlow()
 
@@ -255,6 +258,16 @@ class ZenApp(private val context: Context) {
     }
 
     fun syncNow() = core.requestSync()
+
+    /** Today for [DayWidget] and [NowWidget]; also sets when they have to be drawn again. */
+    suspend fun dayGlance(): DayGlance {
+        val index = core.loadIndex()
+        val now = System.currentTimeMillis()
+        val zone = java.time.ZoneId.systemDefault()
+        return DayGlance.of(core.todayBoard(index), core.tomorrowBoard(index), now, zone) { task ->
+            core.taskDayMillis(index, task)?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+        }.also { WidgetTicker.arm(context, WidgetClock.next(now, it.timed, zone)) }
+    }
 
     fun refreshWidgets() { scope.launch(Dispatchers.Default) { TodayWidget.refresh(context) } }
 

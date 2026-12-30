@@ -139,6 +139,14 @@ open class TodayWidget(private val list: SmartList = SmartList.TODAY, private va
 
         val QUICK_ADD_KEY = ActionParameters.Key<String>(MainActivity.EXTRA_QUICK_ADD)
         val TODAY_KEY = ActionParameters.Key<String>(QuickAddActivity.EXTRA_TODAY)
+        val MINUTE_KEY = ActionParameters.Key<String>(QuickAddActivity.EXTRA_MINUTE)
+
+        /** After a tap on a widget: the two large ones read the day at once, not only when the change has gone round the app. */
+        suspend fun answer(context: Context) {
+            (context.applicationContext as ZenTaskApplication).zen.widgetTick.value += 1
+            refreshNow(context)
+            refresh(context)
+        }
 
         /** Redraws every ZenTask widget (after a data change). */
         suspend fun refresh(context: Context) {
@@ -148,6 +156,13 @@ open class TodayWidget(private val list: SmartList = SmartList.TODAY, private va
             HabitRingWidget().updateAll(context)
             HabitQuitWidget().updateAll(context)
             CountdownWidget().updateAll(context)
+            refreshNow(context)
+        }
+
+        /** The two that show what time it is. */
+        suspend fun refreshNow(context: Context) {
+            DayWidget().updateAll(context)
+            NowWidget().updateAll(context)
         }
     }
 }
@@ -157,7 +172,16 @@ class CompleteTaskAction : ActionCallback {
         val id = parameters[TodayWidget.TASK_KEY] ?: return
         val zen = (context.applicationContext as ZenTaskApplication).zen
         zen.core.task(id)?.takeIf { it.isOpen && !it.deleted && it.trashedAt == null }?.let { zen.core.actions.complete(id) }
-        TodayWidget.refresh(context)
+        TodayWidget.answer(context)
+    }
+}
+
+/** "Move all to today", as on Today: times are kept. */
+class MoveOverdueAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val core = (context.applicationContext as ZenTaskApplication).zen.core
+        core.moveOverdueToToday(core.loadIndex())
+        TodayWidget.answer(context)
     }
 }
 

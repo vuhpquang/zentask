@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The size the two large widgets start with, in cells of the home screen. -->
+    <integer name="widget_large_columns">4</integer>
+    <integer name="widget_large_rows">4</integer>
+</resources>

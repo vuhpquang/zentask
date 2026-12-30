@@ -2,6 +2,10 @@
 <resources>
     <string name="app_name">ZenTask</string>
     <string name="note_title">Add a task</string>
+    <string name="widget_day">Today with hours</string>
+    <string name="widget_day_description">Tasks, the hours of the day and habits</string>
+    <string name="widget_now">Now and next</string>
+    <string name="widget_now_description">What is on, what comes next, and habits</string>
     <string name="widget_today">Today</string>
     <string name="widget_today_description">Today\'s tasks; tick to complete</string>
     <string name="widget_upcoming">Next 7 days</string>
