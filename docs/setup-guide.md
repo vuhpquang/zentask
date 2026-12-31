@@ -170,6 +170,36 @@ unset ZT_PW
 
 Lệnh `DELETE` in ra `204`. Sau đó token kia trả `401`, tức là thu hồi đã có hiệu lực. App ZenTask trên Mac sẽ đăng nhập riêng (P2/P3), anh không cần giữ token này.
 
+### 2.4 Sao lưu trước khi deploy, và quay lại bản cũ
+
+Trước mỗi lần `scripts/deploy.sh`, chép dữ liệu (chép bằng SQLite nên không cần dừng server) và giữ image đang chạy:
+
+```bash
+ssh vps1 'python3 - <<PY
+import sqlite3, time, os
+os.umask(0o077)
+src = "/var/lib/docker/volumes/zentask_zentask_data/_data/"
+stamp = time.strftime("%Y%m%d-%H%M")
+for name in ("zentask", "mcp"):
+    to = f"/root/backups/{name}-pre-deploy-{stamp}.db"
+    a = sqlite3.connect(f"file:{src}{name}.db?mode=ro", uri=True); b = sqlite3.connect(to)
+    a.backup(b); print(to, b.execute("pragma integrity_check").fetchone()[0], os.path.getsize(to)); b.close(); a.close()
+PY
+cp /root/zentask/docker-compose.yml /root/backups/zentask-compose-pre-deploy.yml
+docker tag zentask-api:latest zentask-api:previous'
+```
+
+Mỗi file phải in `ok`. Quay lại bản cũ (dữ liệu giữ nguyên, bản cũ đọc được):
+
+```bash
+ssh vps1 'cp /root/backups/zentask-compose-pre-deploy.yml /root/zentask/docker-compose.yml
+docker tag zentask-api:previous zentask-api:latest
+cd /root/zentask && docker compose up -d --no-build'
+```
+
+Chỉ khi dữ liệu hỏng mới chép file `.db` trong `/root/backups` về: `docker compose stop api`, thay `zentask.db`, xoá `zentask.db-wal` và `zentask.db-shm`, rồi
+`docker compose start api`. Những thay đổi sau lúc sao lưu mà thiết bị đã gửi lên sẽ mất.
+
 ---
 
 ## 3. Google Cloud OAuth (Google Calendar, chỉ đọc)
@@ -315,8 +345,11 @@ Vì anh đăng nhập TickTick bằng Google, ZenTask không dùng mật khẩu 
 
 ### 5.1 Đăng nhập ZenTask (làm một lần trên mỗi máy)
 
-1. Mở ZenTask, nhấn `⌘,` (Settings) rồi chọn tab **Account**.
-2. Nhập mật khẩu (`ZENTASK_PASSWORD` trong `.env` ở bước 2) và bấm **Sign in**.
+1. Mở ZenTask, nhấn `⌘,` (Settings) rồi chọn **Account & sync**.
+2. Có hai cách:
+   - **Quét bằng điện thoại** (điện thoại phải đăng nhập ZenTask rồi): trên điện thoại mở Settings → **Account & sync** → **Sign in a device**, quét mã trên máy,
+     chọn đúng con số máy đang hiện, bấm **Sign in**. Không quét được thì bấm **Enter code** và gõ 8 ký tự dưới mã.
+   - **Mật khẩu**: nhập mật khẩu (`ZENTASK_PASSWORD` trong `.env` ở bước 2) và bấm **Sign in**.
 3. Dòng **Status** chuyển thành "Synced …". Token đăng nhập được lưu trên Mac (cùng chỗ với cookie ở trên), nên lần sau không phải nhập lại và không có hộp thoại Keychain nào hỏi.
 
 ### 5.2 Lấy cookie `t`
@@ -418,6 +451,8 @@ curl -s -o /dev/null -w '%{http_code}\n' -X DELETE \
 claude mcp remove zentask --scope user
 ```
 
+Hoặc nhanh hơn: trong app, Settings → **Account & sync** → **Devices**, đăng xuất dòng của Claude.
+
 Lệnh `DELETE` phải chạy bằng token của **app** (một token phạm vi đầy đủ, ví dụ token tạo ở bước 2.3), vì token MCP không gọi được `/v1`. Lệnh in ra `204`. Từ lúc đó token của Claude trả `401`.
 
 
@@ -456,8 +491,10 @@ Cách 2, không cần cáp: gửi file APK sang điện thoại (Google Drive, T
 ### 7.3 Đăng nhập và sync
 
 1. Mở ZenTask → ☰ → Settings.
-2. Nhập mật khẩu server ZenTask (cái ở bước 2.1) → Sign in.
-3. Dữ liệu từ Mac tải về sau vài giây. Mỗi điện thoại là một thiết bị riêng (xem/thu hồi như bước 6.4).
+2. Nhập mật khẩu server ZenTask (cái ở bước 2.1) → Sign in. Tablet còn hiện mã QR để quét bằng điện thoại đã đăng nhập (như bước 5.1).
+3. Dữ liệu từ Mac tải về sau vài giây. Mỗi máy là một thiết bị riêng.
+4. Settings → **Account & sync** → **Devices** liệt kê mọi thiết bị, ai cho vào, dùng lần cuối lúc nào; bấm biểu tượng bên phải để đăng xuất thiết bị đó từ xa.
+   Tắt **Sign in with a phone** nếu không muốn đăng nhập bằng mã QR nữa.
 
 ### 7.4 Nhắc nhở và widget
 

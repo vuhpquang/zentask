@@ -158,6 +158,13 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
     "3 h free" from an hour up. What is over and done is at 60 %, at most two of them. A long day opens at now.
 - Menu bar icon (`MenuBarIcon`): 18 pt on whole points. Colour (default) = the logo's gradient with a white check and a light 1 pt edge, so it stands out on light, dark and
   tinted bars; Black and white = the same mark in the bar's colour with the check cut out; Outline = the thin circle from before.
+- Signing in (Mac, Windows, Linux, tablet; canvas https://claude.ai/artifact/KNzRkBtBFZHsg1E44F8xu8, direction A): one card, the phone's half on the left (252 wide, one
+  224 square under one title), a line, the password on the right. The square holds the code (black on white in both appearances, whole pixels), then the number
+  (88 bold on the accent's container), then how it ended: expired = the code at 25 % under "New code", refused = red wash, signed in = green wash. Under it the code
+  to type and the time left. Off = the password alone; a phone always shows the password alone. Watch: the code fills a white screen (61 % of its width, no clock).
+- Letting a device in (phone): what it is, where and when; "Another network" in the warning colour; three numbers 64 high; Sign in stays grey until one is picked.
+  Afterwards one page with a round mark, one line and "Done", "Sign it out" under it.
+- Devices: icon, name, "This phone" as a green tag, last seen and "let in by …". Signing out one that let others in asks "Only …" or "Sign out all N".
 - Settings (Mac): General, Reminders, Calendar, Habits, Lists & smart lists, Look, Keyboard shortcuts, Account & sync,
   Import from TickTick, then Updates, About; each pane opens with a one-line summary (`PaneSummary`). Android: one list
   of rows with their current values → pages.

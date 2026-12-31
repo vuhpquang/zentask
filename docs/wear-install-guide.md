@@ -53,8 +53,9 @@ $ADB -s <IP>:<cổng kết nối> install -r ~/Downloads/ZenTask-Wear-0.1.0.apk
 ## 4. Mở lần đầu
 
 1. Mở **ZenTask** trên đồng hồ → đồng hồ hỏi quyền **thông báo** → **Cho phép** (để nhắc việc hiện trên đồng hồ).
-2. Kéo xuống cuối màn Today → nhập **mật khẩu server** → **Sign in**. Đồng hồ là một thiết bị riêng
-   (xem/thu hồi trong app Mac như bước 6.4 của `setup-guide.md`).
+2. Kéo xuống cuối màn Today → **Sign in with a phone** → trên điện thoại mở ZenTask → Settings → **Account & sync** → **Sign in a device**, quét mã
+   trên đồng hồ rồi chọn đúng con số đồng hồ đang hiện. Không quét được thì bấm **Enter code** trên điện thoại và gõ mã dưới hình QR. Vẫn có thể nhập
+   **mật khẩu server** → **Sign in** như trước. Đồng hồ là một thiết bị riêng (đăng xuất từ xa trong **Account & sync** → **Devices**).
 3. Xong thì tắt **Gỡ lỗi ADB** cho đỡ tốn pin, và bật lại Bluetooth nếu đã tắt ở bước 2.
 
 ## 5. Tile, thẻ và complication (không bắt buộc)
