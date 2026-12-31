@@ -25,6 +25,8 @@ class SyncEngine(
     private val api: SyncApi,
     private val pushBatch: Int = 200,
     private val wall: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    /** Told after every sync when a phone last let another device in ([SyncResponse.deviceNews]). A failure here is not the sync's. */
+    private val deviceNews: suspend (Long) -> Unit = {},
 ) {
     private val mutex = Mutex()
     private val state = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
@@ -70,7 +72,14 @@ class SyncEngine(
             store.applyRemote(response.changes)
             store.checkpoint = response.checkpoint
             store.serverId = response.serverId
-            if (!response.hasMore && store.pending(1).isEmpty()) return
+            if (!response.hasMore && store.pending(1).isEmpty()) {
+                try {
+                    deviceNews(response.deviceNews)
+                } catch (_: SyncException) {
+                    // Comes round again with the next sync.
+                }
+                return
+            }
         }
         throw SyncException(SyncErrorKind.CLIENT, "sync did not settle after $MAX_ROUNDS rounds")
     }

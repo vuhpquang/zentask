@@ -9,8 +9,12 @@ import com.vuhpquang.zentask.model.TaskStatus
 import com.vuhpquang.zentask.model.draft
 import com.vuhpquang.zentask.store.ZenStore
 import com.vuhpquang.zentask.store.createSqlDriver
+import com.vuhpquang.zentask.account.Account
+import com.vuhpquang.zentask.account.QrSignIn
+import com.vuhpquang.zentask.sync.QrRequest
 import com.vuhpquang.zentask.sync.SyncApi
 import com.vuhpquang.zentask.sync.SyncEngine
+import com.vuhpquang.zentask.sync.SyncException
 import com.vuhpquang.zentask.sync.SyncScheduler
 import com.vuhpquang.zentask.sync.SyncStatus
 import com.vuhpquang.zentask.ticktick.SyncPlan
@@ -23,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import com.vuhpquang.zentask.calendar.CalendarDay
 import com.vuhpquang.zentask.calendar.CalendarQueries
 import com.vuhpquang.zentask.calendar.CalendarViewOptions
@@ -88,7 +93,7 @@ data class Counts(val lists: Int, val openTasks: Int, val completedTasks: Int, v
  */
 class ZenTaskCore(
     dbPath: String?,
-    serverUrl: String = DEFAULT_SERVER,
+    private val serverUrl: String = DEFAULT_SERVER,
     private val http: HttpClient = defaultHttpClient(),
 ) {
     val store: ZenStore = ZenStore(createSqlDriver(dbPath))
@@ -98,7 +103,11 @@ class ZenTaskCore(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val api = SyncApi(http, serverUrl, token = { token })
-    private val engine = SyncEngine(store, api)
+
+    /** The devices that are signed in, and letting another one in. */
+    val account: Account = Account(api, serverUrl, store)
+
+    private val engine = SyncEngine(store, api, deviceNews = account::heard)
     private val scheduler = SyncScheduler(scope, engine, store.changes)
     private val ticktick = TickTickSync(store)
 
@@ -578,12 +587,41 @@ class ZenTaskCore(
 
     // ---- ZenTask server ----
 
-    /** Signs this device in; returns the device token (also set on [token]). */
+    /** Signs this device in; returns the device token (also set on [token]). [platform]: one of `DevicePlatform`. */
     @Throws(Exception::class)
-    suspend fun login(password: String, deviceName: String): String {
-        val response = api.login(password, deviceName)
-        token = response.token
-        return response.token
+    suspend fun login(password: String, deviceName: String, platform: String? = null): String =
+        api.login(password, deviceName, platform).token.also(::use)
+
+    /**
+     * Signs this device in with a phone that already is: one per sign-in screen. [app]: "ZenTask for Mac". [signedIn] gets the device token (already set on
+     * [token]) once, on a background thread.
+     */
+    fun qrSignIn(deviceName: String, app: String, platform: String, signedIn: (String) -> Unit): QrSignIn =
+        QrSignIn(api, serverUrl, scope, QrRequest(deviceName, app, platform)) { token ->
+            use(token)
+            signedIn(token)
+        }
+
+    private fun use(token: String) {
+        store.deviceNewsSeen = null
+        this.token = token
+    }
+
+    /**
+     * Signs this device out: here at once, and on the server when it can be reached (otherwise the device stays in the list, to be signed out from another
+     * one). Tasks and changes that aren't synced yet stay on the device. [withLetIn]: also the devices that came in through this one.
+     */
+    fun signOut(withLetIn: Boolean = false) {
+        stopSync()
+        val old = token ?: return
+        token = null
+        scope.launch {
+            try {
+                api.signOutDevice("current", withLetIn, bearer = old)
+            } catch (_: SyncException) {
+                // Offline, or signed out there already.
+            }
+        }
     }
 
     /** Starts background sync (debounced on changes, every 5 minutes) and syncs once now. */
@@ -652,5 +690,8 @@ class ZenTaskCore(
 
         /** Swift-friendly constructor: default server and the platform HTTP client. */
         fun open(dbPath: String?): ZenTaskCore = ZenTaskCore(dbPath)
+
+        /** Another server, for debug builds against one on this machine. */
+        fun open(dbPath: String?, serverUrl: String): ZenTaskCore = ZenTaskCore(dbPath, serverUrl)
     }
 }

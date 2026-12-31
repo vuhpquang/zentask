@@ -162,6 +162,16 @@ class ZenStore(
         get() = meta(KEY_SERVER_ID)
         set(value) = setMeta(KEY_SERVER_ID, value.orEmpty())
 
+    /** The newest "a phone let a device in" this device has looked at; null = it hasn't since it signed in. */
+    var deviceNewsSeen: Long?
+        get() = meta(KEY_DEVICE_NEWS)?.toLongOrNull()
+        set(value) = setMeta(KEY_DEVICE_NEWS, value?.toString().orEmpty())
+
+    /** Ids of the devices the owner was told of here (the ones that are still signed in). Outlives signing out. */
+    var devicesTold: Set<String>
+        get() = meta(KEY_DEVICES_TOLD).orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
+        set(value) = setMeta(KEY_DEVICES_TOLD, value.joinToString(","))
+
     fun rawRecord(entity: String, id: String): SyncRecord? =
         db.recordQueries.byId(entity, id).executeAsOneOrNull()?.toSyncRecord()
 
@@ -310,6 +320,8 @@ class ZenStore(
         const val KEY_HLC = "hlc"
         const val KEY_CHECKPOINT = "checkpoint"
         const val KEY_SERVER_ID = "serverId"
+        const val KEY_DEVICE_NEWS = "deviceNewsSeen"
+        const val KEY_DEVICES_TOLD = "devicesTold"
         const val KEY_OUTBOX_SEQ = "outboxSeq"
         const val CREATED_AT = "createdAt"
         const val UPDATED_AT = "updatedAt"
