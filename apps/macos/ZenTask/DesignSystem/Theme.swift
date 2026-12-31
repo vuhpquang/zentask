@@ -390,6 +390,8 @@ enum Theme {
         // Habits
         static let habit: CGFloat = 40
         static let habitTile: CGFloat = 29
+        /** Up to here habits are tiles with names. */
+        static let habitTiles = 3
         static let habitRing: CGFloat = 2.5
         static let habitsPerRow = 6
         static let habitRows = 3

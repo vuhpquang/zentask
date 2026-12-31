@@ -178,6 +178,13 @@ enum Snapshots {
             defaults.removeObject(forKey: AppTheme.lightKey)
             defaults.removeObject(forKey: AppTheme.darkKey)
         }
+        for count in 1...3 {
+            let core = ZenTaskCore.companion.open(dbPath: nil)
+            let tasks = TasksModel(core: core), habits = HabitsModel(core: core)
+            menuBarSample(core, habits, many: false, done: false, habitCount: count)
+            wait { await tasks.reload() }
+            shoot("habits\(count)", tasks, habits, layouts: [.list])
+        }
         both(AnyView(MenuBarIconShot()), size: nil, name: "menubar-icon", dir: dir)
     }
 
@@ -193,7 +200,7 @@ enum Snapshots {
         return (tasks, habits)
     }
 
-    private static func menuBarSample(_ core: ZenTaskCore, _ habits: HabitsModel, many: Bool, done: Bool) {
+    private static func menuBarSample(_ core: ZenTaskCore, _ habits: HabitsModel, many: Bool, done: Bool, habitCount: Int = 4) {
         let midnight = Calendar.current.startOfDay(for: .now)
         func add(_ title: String, _ priority: Int32 = 0, day: Int = 0, at hour: Double? = nil, done: Bool) {
             let ms = Int64(midnight.addingTimeInterval(Double(day) * 86_400 + (hour ?? 0) * 3_600).timeIntervalSince1970 * 1000)
@@ -216,7 +223,7 @@ enum Snapshots {
                 add(title + ", tuần trước", 0, day: -6, done: false)
             }
         }
-        for (name, icon, tone, number) in [("Water", "glass", "blue", true), ("Walk", "shoe", "green", false), ("Read", "book", "amber", false), ("In bed by 23:00", "moon", "violet", false)] {
+        for (name, icon, tone, number) in [("Water", "glass", "blue", true), ("Walk", "shoe", "green", false), ("Read", "book", "amber", false), ("In bed by 23:00", "moon", "violet", false)].suffix(habitCount) {
             var d = HabitDraft()
             d.name = name; d.iconId = icon; d.tone = tone; d.isNumber = number
             if number { d.goal = 8; d.unit = "cups" }

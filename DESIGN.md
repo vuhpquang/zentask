@@ -153,11 +153,11 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
 - Menu bar panel (Mac, `MenuBar/`, tokens `Theme.MenuBar`; canvas https://claude.ai/artifact/DdyQ7dRNXHXNsNh1E8258n, page ZenTask, 2026-12-31): 340 wide on the window colour,
   as high as what is in it. Header 20 bold with the date, done / total and a 28 pt ring. Add bar 40 with a 30 pt accent "+". Footer: Open ZenTask, Focus, Settings, "…".
   - List: one card, captions Overdue / Today / Any time, rows 36, ring 19; the next task's time is a pill ("in 25 min" within the hour). Scrolls from 356 pt with a fade; with
-    more than eight tasks the overdue ones fold to three, so today stays in sight. Below it today's habits as 40 pt rings, one click checks in.
+    more than eight tasks the overdue ones fold to three, so today stays in sight. Below it today's habits, one click checks in: up to three are tiles with their names that fill the row, from four on they are 40 pt rings.
   - Timeline: tasks without an hour as chips (overdue ones in their colour), then the day as a line: blocks 34 in a wash of the priority colour, the now line in `high`,
     "3 h free" from an hour up. What is over and done is at 60 %, at most two of them. A long day opens at now.
 - Menu bar icon (`MenuBarIcon`): 18 pt on whole points. Colour (default) = the logo's gradient with a white check and a light 1 pt edge, so it stands out on light, dark and
-  tinted bars; Filled = the same mark in the bar's colour with the check cut out; Outline = the thin circle from before.
+  tinted bars; Black and white = the same mark in the bar's colour with the check cut out; Outline = the thin circle from before.
 - Settings (Mac): General, Reminders, Calendar, Habits, Lists & smart lists, Look, Keyboard shortcuts, Account & sync,
   Import from TickTick, then Updates, About; each pane opens with a one-line summary (`PaneSummary`). Android: one list
   of rows with their current values → pages.

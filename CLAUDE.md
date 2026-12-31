@@ -507,7 +507,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
     the day's line with free hours, words), pure, tested in `MenuBarTests`. `MenuBarClock` ticks only while the panel is open.
   - The panel is as high as what is in it (`AtMost`, `MenuBarScroll`; `sizingOptions = .preferredContentSize`): a `frame(maxHeight:)` on a ScrollView takes all of it,
     which is how the old one ended up half empty.
-  - The icon is drawn in code (`MenuBarIcon.swift`): Colour is no template image, so it keeps its colours on every menu bar; Filled and Outline follow the bar.
+  - The icon is drawn in code (`MenuBarIcon.swift`): Colour is no template image, so it keeps its colours on every menu bar; Black and white (raw value `filled`) and Outline follow the bar.
   - Settings → General → Menu bar, UserDefaults, never rename: `menubar.show`, `menubar.layout` (`list` / `timeline`), `menubar.icon` (`colour` / `filled` / `outline`),
     `menubar.count`, `menubar.habits` (List only).
   - macOS remembers a removed item as hidden (`NSStatusItem VisibleCC Item-0`), so a new item sets `isVisible = true`, or switching it back on shows nothing.

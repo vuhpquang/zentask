@@ -15,7 +15,7 @@ enum MenuBarIcon: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .colour: "Colour"
-        case .filled: "Filled"
+        case .filled: "Black and white"
         case .outline: "Outline"
         }
     }

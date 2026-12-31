@@ -354,10 +354,20 @@ struct AtMost: Layout {
 
 // MARK: Habits
 
+/// A few habits are tiles with their names and fill the row; from four on they are rings beside each other.
 private struct MenuBarHabits: View {
     let habits: [HabitRow]
 
     var body: some View {
+        if habits.count <= Theme.MenuBar.habitTiles {
+            HStack(spacing: Theme.Space.s) { ForEach(habits, id: \.habit.id) { MenuBarHabit(row: $0, tile: true) } }
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            rings
+        }
+    }
+
+    @ViewBuilder private var rings: some View {
         let columns = min(habits.count, Theme.MenuBar.habitsPerRow)
         let shown = Array(habits.prefix(columns * Theme.MenuBar.habitRows))
         let rows = stride(from: 0, to: shown.count, by: columns).map { Array(shown[$0..<min($0 + columns, shown.count)]) }
@@ -396,6 +406,7 @@ private struct MenuBarHabits: View {
 private struct MenuBarHabit: View {
     @Environment(TasksModel.self) private var tasks
     let row: HabitRow
+    var tile = false
     @State private var asking = false
 
     var body: some View {
@@ -403,22 +414,37 @@ private struct MenuBarHabit: View {
         Button {
             if row.asksAmount { asking = true } else { CheckIns.toggle(tasks.core, habitId: row.habit.id, stamp: tasks.core.todayStamp()) }
         } label: {
-            ZStack {
-                HabitIcon(habit: row.habit, size: Theme.MenuBar.habitTile, round: true)
-                Circle().stroke(Palette.border, lineWidth: Theme.MenuBar.habitRing).padding(Theme.MenuBar.habitRing / 2 + 1)
-                Circle().trim(from: 0, to: share)
-                    .stroke(DrawnArt.tone(HabitIcons.shared.toneFor(h: row.habit)).ink, style: StrokeStyle(lineWidth: Theme.MenuBar.habitRing, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .padding(Theme.MenuBar.habitRing / 2 + 1)
+            if tile {
+                HStack(spacing: Theme.Space.s) {
+                    ring(share)
+                    Text(row.habit.name).font(.callout.weight(.medium)).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                        .foregroundStyle(row.doneToday ? AnyShapeStyle(Palette.secondaryText) : AnyShapeStyle(.primary))
+                }
+                .padding(Theme.Space.xs)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .modifier(MenuBarCard())
+                .contentShape(Rectangle())
+            } else {
+                ring(share).contentShape(Circle())
             }
-            .frame(width: Theme.MenuBar.habit, height: Theme.MenuBar.habit)
-            .contentShape(Circle())
-            .animation(Motion.pop, value: share)
         }
         .buttonStyle(.plain)
         .help("\(row.habit.name): \(state)")
         .accessibilityLabel("\(row.habit.name), \(state)")
         .popover(isPresented: $asking, arrowEdge: .bottom) { AmountPopover(row: row, stamp: row.todayStamp) { asking = false } }
+    }
+
+    private func ring(_ share: Double) -> some View {
+        ZStack {
+            HabitIcon(habit: row.habit, size: Theme.MenuBar.habitTile, round: true)
+            Circle().stroke(Palette.border, lineWidth: Theme.MenuBar.habitRing).padding(Theme.MenuBar.habitRing / 2 + 1)
+            Circle().trim(from: 0, to: share)
+                .stroke(DrawnArt.tone(HabitIcons.shared.toneFor(h: row.habit)).ink, style: StrokeStyle(lineWidth: Theme.MenuBar.habitRing, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .padding(Theme.MenuBar.habitRing / 2 + 1)
+        }
+        .frame(width: Theme.MenuBar.habit, height: Theme.MenuBar.habit)
+        .animation(Motion.pop, value: share)
     }
 
     private var state: String {
