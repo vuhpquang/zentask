@@ -4,7 +4,11 @@ import com.vuhpquang.zentask.sync.DeviceInfo
 import com.vuhpquang.zentask.sync.DevicePlatform
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 /** What a device is, for its icon and for the question on the phone. */
 enum class DeviceKind { MAC, COMPUTER, PHONE, TABLET, WATCH, AI, OTHER }
@@ -50,6 +54,19 @@ object DeviceText {
         day == today -> "Today"
         day == today.minus(1, DateTimeUnit.DAY) -> "Yesterday"
         else -> "${day.day} ${MONTHS[day.month.ordinal]}" + if (day.year == today.year) "" else " ${day.year}"
+    }
+
+    /** The same for a moment, on this device's calendar. */
+    fun day(at: Long, now: Long = Clock.System.now().toEpochMilliseconds()): String {
+        val zone = TimeZone.currentSystemDefault()
+        fun date(ms: Long) = Instant.fromEpochMilliseconds(ms).toLocalDateTime(zone).date
+        return day(date(at), date(now))
+    }
+
+    /** "1:48" until [until]; never below "0:00". */
+    fun left(until: Long, now: Long = Clock.System.now().toEpochMilliseconds()): String {
+        val s = ((until - now).coerceAtLeast(0) + 500) / 1000
+        return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
     }
 
     /** "Da Lat, with Pixel 9": the line under "MacBook signed in". */

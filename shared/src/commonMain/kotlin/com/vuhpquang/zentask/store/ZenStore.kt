@@ -162,7 +162,7 @@ class ZenStore(
         get() = meta(KEY_SERVER_ID)
         set(value) = setMeta(KEY_SERVER_ID, value.orEmpty())
 
-    /** The newest "a phone let a device in" this device has looked at; null = it hasn't since it signed in. */
+    /** The newest "a phone let a device in" whose devices were all told of here; null = none since this device signed in. */
     var deviceNewsSeen: Long?
         get() = meta(KEY_DEVICE_NEWS)?.toLongOrNull()
         set(value) = setMeta(KEY_DEVICE_NEWS, value?.toString().orEmpty())

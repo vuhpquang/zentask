@@ -42,6 +42,7 @@ class AccountTextTest {
         assertEquals("Another network", DeviceText.where(null, false))
         val today = LocalDate(2027, 1, 1)
         assertEquals(listOf("Today", "Yesterday", "29 Dec 2026", "2 Feb"), listOf(today, LocalDate(2026, 12, 31), LocalDate(2026, 12, 29), LocalDate(2027, 2, 2)).map { DeviceText.day(it, today) })
+        assertEquals(listOf("2:00", "1:48", "0:07", "0:00"), listOf(120_000L, 108_000L, 7_000L, -5L).map { DeviceText.left(it, now = 0) })
         fun d(name: String, place: String? = null, by: String? = null) = DeviceInfo(name, name, 0, 0, place = place, approvedByName = by)
         assertEquals("Da Lat, with Pixel 9", DeviceText.arrival(d("Mac", "Da Lat", "Pixel 9")))
         assertEquals("With Pixel 9", DeviceText.arrival(d("Mac", by = "Pixel 9")))

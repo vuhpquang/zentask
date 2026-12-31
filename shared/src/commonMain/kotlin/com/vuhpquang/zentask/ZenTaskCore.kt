@@ -93,7 +93,7 @@ data class Counts(val lists: Int, val openTasks: Int, val completedTasks: Int, v
  */
 class ZenTaskCore(
     dbPath: String?,
-    private val serverUrl: String = DEFAULT_SERVER,
+    val serverUrl: String = DEFAULT_SERVER,
     private val http: HttpClient = defaultHttpClient(),
 ) {
     val store: ZenStore = ZenStore(createSqlDriver(dbPath))
@@ -603,7 +603,7 @@ class ZenTaskCore(
         }
 
     private fun use(token: String) {
-        store.deviceNewsSeen = null
+        account.startOver()
         this.token = token
     }
 

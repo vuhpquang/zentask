@@ -9,9 +9,10 @@ import com.vuhpquang.zentask.sync.QrAsk
 import com.vuhpquang.zentask.sync.SyncApi
 import com.vuhpquang.zentask.sync.SyncErrorKind
 import com.vuhpquang.zentask.sync.SyncException
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /** What came of a scanned or typed code, on the phone. */
 sealed interface QrOpened {
@@ -31,10 +32,30 @@ enum class SwitchSet { DONE, PASSWORD_NEEDED, FAILED }
 
 /** The devices that are signed in, and letting another one in. */
 class Account internal constructor(private val api: SyncApi, private val server: String, private val store: ZenStore) {
-    private val arrived = MutableSharedFlow<List<DeviceInfo>>(extraBufferCapacity = 8)
+    private val pending = MutableStateFlow<List<DeviceInfo>>(emptyList())
+    /** The [SyncResponse.deviceNews][com.vuhpquang.zentask.sync.SyncResponse.deviceNews] behind [pending], and what this process has looked up already. */
+    private val lookedAt = MutableStateFlow(0L)
 
-    /** Devices another phone let in since the last look: each app tells its owner. Never this device, nor one it let in itself. */
-    val arrivals: SharedFlow<List<DeviceInfo>> = arrived.asSharedFlow()
+    /**
+     * Devices another phone let in that the owner hasn't been told of here: never this device, nor one it let in itself. They stay, over restarts too, until the
+     * app has really shown them and says so with [acknowledge].
+     */
+    val arrivals: StateFlow<List<DeviceInfo>> = pending.asStateFlow()
+
+    /** The owner has seen these [ids] (a notification that was posted, the device list on screen): they don't come back. */
+    fun acknowledge(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        store.devicesTold += ids
+        pending.update { left -> left.filter { it.id !in ids } }
+        if (pending.value.isEmpty() && lookedAt.value > 0) store.deviceNewsSeen = lookedAt.value
+    }
+
+    /** Another session on this device: look again at what came in, except what was told already. */
+    internal fun startOver() {
+        store.deviceNewsSeen = null
+        lookedAt.value = 0
+        pending.value = emptyList()
+    }
 
     @Throws(Exception::class)
     suspend fun load(): AccountInfo = api.account()
@@ -100,19 +121,20 @@ class Account internal constructor(private val api: SyncApi, private val server:
 
     /**
      * After a sync: [news] is when a phone last let a device in, within the last week. Asks for the devices only when that is newer than the last look, or
-     * right after signing in: a device that came in earlier is told of too, since it may be what signed this one out. Each device is told once.
+     * right after signing in: a device that came in earlier counts too, since it may be what signed this one out.
      */
     internal suspend fun heard(news: Long) {
-        if (news <= (store.deviceNewsSeen ?: 0)) return
+        if (news <= maxOf(store.deviceNewsSeen ?: 0, lookedAt.value)) return
         val devices = api.account().devices
         val me = devices.firstOrNull { it.current }
         val told = store.devicesTold
         // By the server's clock: this device was there a moment ago.
         val since = (me?.lastSeenAt ?: news) - DEVICE_NEWS_MS
         val fresh = devices.filter { it.approvedBy != null && it.approvedBy != me?.id && !it.current && it.createdAt > since && it.id !in told }
-        store.devicesTold = devices.map { it.id }.filter { it in told }.toSet() + fresh.map { it.id }
-        store.deviceNewsSeen = news
-        if (fresh.isNotEmpty()) arrived.emit(fresh)
+        store.devicesTold = devices.map { it.id }.filter { it in told }.toSet()
+        lookedAt.value = news
+        pending.value = fresh
+        if (fresh.isEmpty()) store.deviceNewsSeen = news
     }
 
     private fun problem(e: SyncException): String =

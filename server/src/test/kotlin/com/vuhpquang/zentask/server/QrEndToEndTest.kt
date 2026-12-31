@@ -12,12 +12,9 @@ import io.ktor.client.HttpClient
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -35,6 +32,11 @@ class QrEndToEndTest {
     }
 
     private suspend inline fun <reified T : QrStep> com.vuhpquang.zentask.account.QrSignIn.next(): T = withTimeout(15_000) { step.first { it is T } as T }
+
+    private suspend fun ZenTaskCore.syncUntil(done: () -> Boolean) {
+        startSync()
+        withTimeout(10_000) { while (!done()) { requestSync(); delay(50) } }
+    }
 
     private suspend fun letIn(phone: ZenTaskCore, new: ZenTaskCore, name: String): String {
         val token = CompletableDeferred<String>()
@@ -61,13 +63,10 @@ class QrEndToEndTest {
         assertEquals(listOf("Pixel 9", "Tab S10", "MacBook"), devices.map { it.name })
         assertEquals("Pixel 9", devices.last().approvedByName)
 
-        val heard = coroutineScope {
-            val waiting = async { withTimeout(10_000) { tablet.account.arrivals.first() } }
-            yield()
-            tablet.requestSync()
-            waiting.await()
-        }
-        assertEquals(listOf("MacBook"), heard.map(DeviceInfo::name))
+        // Nobody is looking when the news comes; it waits for whoever looks later.
+        tablet.syncUntil { tablet.account.arrivals.value.isNotEmpty() }
+        assertEquals(listOf("MacBook"), withTimeout(1_000) { tablet.account.arrivals.first { it.isNotEmpty() } }.map(DeviceInfo::name))
+        assertEquals(emptyList(), phone.account.arrivals.value, "the phone that let it in knows")
     }
 
     /** A device that came in and signed the others out can't keep it quiet, and nobody is told twice. */
@@ -77,17 +76,18 @@ class QrEndToEndTest {
         letIn(phone, stranger, "Laptop")
         stranger.account.signOutOthers()
 
-        suspend fun toldAfterSigningIn(): List<String>? {
+        suspend fun toldAfterSigningIn(): List<String> {
             phone.login(TEST_PASSWORD, "Pixel 9")
-            return coroutineScope {
-                val waiting = async { withTimeoutOrNull(3_000) { phone.account.arrivals.first() } }
-                yield()
-                phone.startSync()
-                waiting.await()?.map(DeviceInfo::name)
-            }.also { phone.stopSync() }
+            val before = System.currentTimeMillis()
+            phone.syncUntil { (phone.syncStatus.value as? SyncStatus.Synced)?.let { it.at >= before } == true }
+            phone.stopSync()
+            return phone.account.arrivals.value.map(DeviceInfo::name)
         }
         assertEquals(listOf("Laptop"), toldAfterSigningIn())
-        assertNull(toldAfterSigningIn())
+        assertEquals(listOf("Laptop"), toldAfterSigningIn(), "nobody has seen it yet")
+        phone.account.acknowledge(phone.account.arrivals.value.map { it.id })
+        assertEquals(emptyList(), phone.account.arrivals.value)
+        assertEquals(emptyList(), toldAfterSigningIn())
     }
 
     @Test fun turningItOnAgainTakesThePassword() = cores { core ->
@@ -108,7 +108,7 @@ class QrEndToEndTest {
         val token = letIn(phone, mac, "MacBook")
         mac.signOut()
         assertNull(mac.token)
-        withTimeout(5_000) { while (phone.account.load().devices.size > 1) kotlinx.coroutines.delay(20) }
+        withTimeout(5_000) { while (phone.account.load().devices.size > 1) delay(20) }
         mac.token = token
         mac.startSync()
         val failed = withTimeout(10_000) { mac.syncStatus.first { it is SyncStatus.Failed } } as SyncStatus.Failed
