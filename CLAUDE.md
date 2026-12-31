@@ -334,7 +334,8 @@ boards: https://claude.ai/artifact/KNzRkBtBFZHsg1E44F8xu8 (direction A).
   - A session made by QR can't let others in, make an MCP token or switch the feature on (403 `password_needed`) until the password was typed on it once
     (`POST /v1/auth/confirm`). Switching it off works from any session (`PUT /v1/account/phone-sign-in`).
   - The new session's id = the request's id, so "Sign it out" also works before the device collected its token, and the phone must still be signed in then.
-  - `DELETE /v1/devices/{id}?letIn=true` follows the chain (who let in whom). `approved_by_name` stays when the phone's session is gone.
+  - `DELETE /v1/devices/{id}?letIn=true` follows the chain (who let in whom). A signed-out device keeps its row (`revoked_at`), so the list
+    still says who let a device in after that phone is gone.
   - `CF-Connecting-IP` is believed only because the container is published on 127.0.0.1 and the tunnel is the only way in (`ComposeFileTest`).
   - City: Pulse's DB-IP file, its folder mounted read-only (`GEO_CITY_DB`); no file = no such row. The IP itself is never stored or logged.
   - `/link` (what a browser shows for a scanned code; the code is in the fragment, so no log has it) and `/.well-known/assetlinks.json` (only the release
