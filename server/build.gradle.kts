@@ -22,6 +22,7 @@ dependencies {
     implementation(libs.sqlite.jdbc)
     implementation(libs.ktor.serialization.kotlinx.json)
     implementation(libs.logback.classic)
+    implementation(libs.maxmind.db)
 
     testImplementation(kotlin("test"))
     testImplementation(libs.ktor.server.test.host)

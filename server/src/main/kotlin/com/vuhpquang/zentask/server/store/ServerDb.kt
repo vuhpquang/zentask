@@ -3,6 +3,7 @@ package com.vuhpquang.zentask.server.store
 import com.vuhpquang.zentask.model.ZenJson
 import com.vuhpquang.zentask.sync.Hlc
 import com.vuhpquang.zentask.sync.HlcClock
+import com.vuhpquang.zentask.sync.MADE_BY_PASSWORD
 import com.vuhpquang.zentask.sync.SyncRecord
 import kotlinx.serialization.json.JsonElement
 import com.vuhpquang.zentask.sync.merge
@@ -16,7 +17,10 @@ import java.sql.Connection
 import java.sql.DriverManager
 import java.util.UUID
 
-data class DeviceRow(val id: String, val name: String, val createdAt: Long, val lastSeenAt: Long, val revokedAt: Long?, val scope: String = "full")
+data class DeviceRow(
+    val id: String, val name: String, val createdAt: Long, val lastSeenAt: Long, val revokedAt: Long?, val scope: String = "full",
+    val platform: String? = null, val madeBy: String = MADE_BY_PASSWORD, val approvedBy: String? = null, val place: String? = null,
+)
 
 /**
  * The server's SQLite database (`<dataDir>/zentask.db`): synced records, devices and a little metadata.
@@ -60,9 +64,12 @@ class ServerDb(file: Path, private val now: () -> Long = System::currentTimeMill
                     created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, revoked_at INTEGER)""",
             )
         }
-        // Migration (P3b): device scope; existing devices are full app devices.
-        val hasScope = conn.createStatement().use { st -> st.executeQuery("PRAGMA table_info(devices)").use { rs -> generateSequence { if (rs.next()) rs.getString("name") else null }.toList() } }.contains("scope")
-        if (!hasScope) conn.createStatement().use { it.execute("ALTER TABLE devices ADD COLUMN scope TEXT NOT NULL DEFAULT 'full'") }
+        // Migrations, each a new column. Scope (P3b): existing devices are full app devices. QR sign-in: they were all made with the password.
+        val columns = conn.createStatement().use { st -> st.executeQuery("PRAGMA table_info(devices)").use { rs -> generateSequence { if (rs.next()) rs.getString("name") else null }.toList() } }
+        for ((name, type) in listOf(
+            "scope" to "TEXT NOT NULL DEFAULT 'full'", "platform" to "TEXT", "made_by" to "TEXT NOT NULL DEFAULT '$MADE_BY_PASSWORD'",
+            "approved_by" to "TEXT", "place" to "TEXT",
+        )) if (name !in columns) conn.createStatement().use { it.execute("ALTER TABLE devices ADD COLUMN $name $type") }
         serverId = meta("serverId") ?: UUID.randomUUID().toString().also { setMeta("serverId", it) }
     }
 
@@ -243,15 +250,64 @@ class ServerDb(file: Path, private val now: () -> Long = System::currentTimeMill
         }
 
     @Synchronized
-    fun createDevice(name: String, tokenHash: String, scope: String = "full"): String {
-        val id = UUID.randomUUID().toString()
+    fun createDevice(
+        name: String, tokenHash: String, scope: String = "full", id: String = UUID.randomUUID().toString(), platform: String? = null,
+        madeBy: String = MADE_BY_PASSWORD, approvedBy: String? = null, place: String? = null,
+    ): String {
         val t = now()
-        conn.prepareStatement("INSERT INTO devices(id, name, token_hash, created_at, last_seen_at, scope) VALUES (?, ?, ?, ?, ?, ?)").use {
+        conn.prepareStatement(
+            "INSERT INTO devices(id, name, token_hash, created_at, last_seen_at, scope, platform, made_by, approved_by, place) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ).use {
             it.setString(1, id); it.setString(2, name); it.setString(3, tokenHash); it.setLong(4, t); it.setLong(5, t); it.setString(6, scope)
+            it.setString(7, platform); it.setString(8, madeBy); it.setString(9, approvedBy); it.setString(10, place)
             it.executeUpdate()
         }
         return id
     }
+
+    /** Also one that was signed out. */
+    @Synchronized
+    fun device(id: String): DeviceRow? =
+        conn.prepareStatement("SELECT * FROM devices WHERE id = ?").use { st ->
+            st.setString(1, id)
+            st.executeQuery().use { rs -> if (rs.next()) rs.toDevice() else null }
+        }
+
+    /** The password was typed on a device that a phone had let in. Who let it in stays known. */
+    @Synchronized
+    fun passwordTyped(id: String) {
+        conn.prepareStatement("UPDATE devices SET made_by = '$MADE_BY_PASSWORD' WHERE id = ?").use { it.setString(1, id); it.executeUpdate() }
+    }
+
+    /**
+     * Who came in through whom: for every device, the ids of the devices it let in, and those they let in. Signed-out devices count as links
+     * (a lost phone's tablet can be signed out while the watch that tablet let in is not) and are in the result.
+     */
+    @Synchronized
+    fun letIn(): Map<String, Set<String>> {
+        val direct = conn.prepareStatement("SELECT id, approved_by FROM devices WHERE approved_by IS NOT NULL").use { st ->
+            st.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.getString(2) to rs.getString(1)) } }
+        }.groupBy({ it.first }, { it.second })
+        return direct.keys.associateWith { from ->
+            val found = linkedSetOf<String>()
+            val left = ArrayDeque(direct.getValue(from))
+            while (left.isNotEmpty()) left.removeFirst().let { if (it != from && found.add(it)) left.addAll(direct[it].orEmpty()) }
+            found
+        }
+    }
+
+    /** When a phone last let a device in that is still signed in, leaving out [asking] itself and what it let in; 0 = never. */
+    @Synchronized
+    fun deviceNews(asking: String): Long =
+        conn.prepareStatement("SELECT coalesce(max(created_at), 0) FROM devices WHERE approved_by IS NOT NULL AND approved_by <> ? AND id <> ? AND revoked_at IS NULL").use { st ->
+            st.setString(1, asking); st.setString(2, asking)
+            st.executeQuery().use { rs -> rs.next(); rs.getLong(1) }
+        }
+
+    /** A small server setting (the `meta` table). */
+    fun setting(key: String): String? = synchronized(this) { meta("setting.$key") }
+
+    fun setSetting(key: String, value: String) = synchronized(this) { setMeta("setting.$key", value) }
 
     @Synchronized
     fun deviceByTokenHash(hash: String): DeviceRow? =
@@ -307,5 +363,9 @@ class ServerDb(file: Path, private val now: () -> Long = System::currentTimeMill
         lastSeenAt = getLong("last_seen_at"),
         revokedAt = getLong("revoked_at").takeIf { !wasNull() },
         scope = getString("scope") ?: "full",
+        platform = getString("platform"),
+        madeBy = getString("made_by") ?: MADE_BY_PASSWORD,
+        approvedBy = getString("approved_by"),
+        place = getString("place"),
     )
 }

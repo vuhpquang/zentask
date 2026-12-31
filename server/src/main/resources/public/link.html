@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Sign in a device · ZenTask</title><style>:root{color-scheme:light dark;--bg:#e9e9ee;--card:#fbfbfc;--line:#cfcfd9;--fg:#121219;--muted:#3d3f50;--accent:#4044be;--on:#fff}@media (prefers-color-scheme:dark){:root{--bg:#1b1c22;--card:#24262e;--line:#3a3d49;--fg:#f0f0f5;--muted:#b9bccb;--accent:#8d91f2;--on:#17171d}}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}main{width:100%;max-width:360px;padding:28px 24px;background:var(--card);border:1px solid var(--line);border-radius:16px;text-align:center}h1{margin:0 0 20px;font-size:1.25rem}output{display:block;font:700 1.75rem/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em}p{margin:12px 0 0;color:var(--muted)}a{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:24px;border-radius:24px;background:var(--accent);color:var(--on);font-weight:600;text-decoration:none}a:focus-visible{outline:3px solid var(--fg);outline-offset:2px}[hidden]{display:none}</style></head><body><main>
+<h1>Sign in a device</h1>
+<output id="code" hidden></output>
+<p id="say">This link has no code. Scan the QR code on the new device again.</p>
+<a id="open" hidden>Open in ZenTask</a>
+</main><script>
+(function () {
+  var code = decodeURIComponent(location.hash.slice(1)).toUpperCase().replace(/[^0-9A-Z]/g, "");
+  if (!/^[2-9A-HJKMNP-Z]{8}$/.test(code)) return;
+  var out = document.getElementById("code"), say = document.getElementById("say"), open = document.getElementById("open");
+  out.textContent = code.slice(0, 4) + " " + code.slice(4);
+  out.hidden = false;
+  if (/Android/.test(navigator.userAgent)) {
+    say.hidden = true;
+    open.href = "intent://link/" + code + "#Intent;scheme=zentask;package=com.vuhpquang.zentask;S.browser_fallback_url=" + encodeURIComponent(location.href) + ";end";
+    open.hidden = false;
+  } else {
+    say.textContent = "Enter this code in ZenTask on your phone: Settings, Account & sync.";
+  }
+})();
+</script></body></html>

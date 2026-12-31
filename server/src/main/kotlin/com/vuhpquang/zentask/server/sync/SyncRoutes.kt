@@ -1,6 +1,7 @@
 package com.vuhpquang.zentask.server.sync
 
 import com.vuhpquang.zentask.model.EntityTypes
+import com.vuhpquang.zentask.server.auth.DevicePrincipal
 import com.vuhpquang.zentask.server.store.ServerDb
 import com.vuhpquang.zentask.sync.ApiError
 import com.vuhpquang.zentask.sync.Hlc
@@ -10,6 +11,7 @@ import com.vuhpquang.zentask.sync.SyncRecord
 import com.vuhpquang.zentask.sync.SyncRequest
 import com.vuhpquang.zentask.sync.SyncResponse
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.auth.principal
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
@@ -50,6 +52,7 @@ fun Route.syncRoutes(db: ServerDb, now: () -> Long) {
                 changes = rows.map { it.second },
                 hasMore = hasMore,
                 rejected = rejected,
+                deviceNews = call.principal<DevicePrincipal>()?.let { db.deviceNews(it.deviceId) } ?: 0,
             ),
         )
     }

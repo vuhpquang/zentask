@@ -14,6 +14,8 @@ data class ServerConfig(
     val googleClientSecret: String = "",
     /** Base64 32-byte AES key for calendar refresh tokens (`ZENTASK_ENCRYPTION_KEY`). */
     val encryptionKey: String = "",
+    /** A city database on disk (DB-IP Lite, `GEO_CITY_DB`); without it nothing is said about where a device is. */
+    val cityDb: Path? = null,
 ) {
     override fun toString() = "ServerConfig(host=$host, port=$port, dataDir=$dataDir, publicUrl=$publicUrl)"
 
@@ -31,6 +33,7 @@ data class ServerConfig(
                 googleClientId = env["GOOGLE_CLIENT_ID"].orEmpty().trim(),
                 googleClientSecret = env["GOOGLE_CLIENT_SECRET"].orEmpty().trim(),
                 encryptionKey = env["ZENTASK_ENCRYPTION_KEY"].orEmpty().trim(),
+                cityDb = env["GEO_CITY_DB"]?.trim()?.takeIf { it.isNotEmpty() }?.let { Paths.get(it) },
             )
         }
     }

@@ -10,8 +10,12 @@ services:
     environment:
       - PORT=3100
       - DATA_DIR=/app/data
+      - GEO_CITY_DB=/app/geo/dbip-city-lite.mmdb
     volumes:
       - zentask_data:/app/data
+      # Pulse's city database, and only that folder: the volume around it holds Pulse's own data. Missing = no place on the phone's confirm screen.
+      - /var/lib/docker/volumes/pulse_pulse_data/_data/geo:/app/geo:ro
+    # 127.0.0.1 only: CF-Connecting-IP is believed because nothing but the tunnel on this machine gets in (ComposeFileTest).
     ports:
       - "127.0.0.1:3100:3100"
 

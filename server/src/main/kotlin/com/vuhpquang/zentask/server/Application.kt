@@ -7,11 +7,15 @@ import com.vuhpquang.zentask.ZenTaskInfo
 import com.vuhpquang.zentask.model.ZenJson
 import com.vuhpquang.zentask.server.auth.DEVICE_AUTH
 import com.vuhpquang.zentask.server.auth.FullScopeOnly
-import com.vuhpquang.zentask.server.auth.SCOPE_FULL
-import com.vuhpquang.zentask.server.auth.SCOPE_MCP
 import com.vuhpquang.zentask.server.auth.LoginLimiter
+import com.vuhpquang.zentask.server.auth.NetworkKeys
 import com.vuhpquang.zentask.server.auth.PasswordCheck
-import com.vuhpquang.zentask.server.auth.Tokens
+import com.vuhpquang.zentask.server.auth.PasswordGate
+import com.vuhpquang.zentask.server.auth.Places
+import com.vuhpquang.zentask.server.auth.QrRequests
+import com.vuhpquang.zentask.server.auth.accountRoutes
+import com.vuhpquang.zentask.server.auth.linkPages
+import com.vuhpquang.zentask.server.auth.signInRoutes
 import com.vuhpquang.zentask.server.auth.deviceBearer
 import com.vuhpquang.zentask.defaultHttpClient
 import com.vuhpquang.zentask.server.calendar.CalendarService
@@ -30,9 +34,6 @@ import com.vuhpquang.zentask.server.mcp.mcpRoutes
 import com.vuhpquang.zentask.server.store.ServerDb
 import com.vuhpquang.zentask.server.sync.syncRoutes
 import com.vuhpquang.zentask.sync.ApiError
-import com.vuhpquang.zentask.sync.DeviceInfo
-import com.vuhpquang.zentask.sync.LoginRequest
-import com.vuhpquang.zentask.sync.LoginResponse
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.URLDecodeException
@@ -45,15 +46,13 @@ import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.plugins.ContentTransformationException
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
-import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
-import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
-import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import kotlinx.serialization.Serializable
@@ -77,8 +76,10 @@ fun Application.module(
 ) {
     val db = ServerDb(config.dataDir.resolve("zentask.db"), now)
     monitor.subscribe(ApplicationStopped) { db.close() }
-    val password = PasswordCheck(config.password)
-    val limiter = LoginLimiter(now)
+    val gate = PasswordGate(PasswordCheck(config.password), LoginLimiter(now))
+    val qr = QrRequests(db, now)
+    val networks = NetworkKeys()
+    val places = Places(config.cityDb)
     val replica = McpReplica(db, config.dataDir.resolve("mcp.db"), now)
     val mcpLimiter = McpRateLimiter(now)
     val box = config.encryptionKey.takeIf { it.isNotBlank() }?.let { runCatching { SecretBox(it) }.onFailure { e -> log.error("Calendar disabled: {}", e.message) }.getOrNull() }
@@ -118,6 +119,10 @@ fun Application.module(
         exception<URLDecodeException> { call, _ ->
             call.respond(HttpStatusCode.BadRequest, ApiError("bad_request"))
         }
+        // No body, or not JSON.
+        exception<ContentTransformationException> { call, _ ->
+            call.respond(HttpStatusCode.BadRequest, ApiError("bad_request"))
+        }
         exception<Throwable> { call, cause ->
             log.error("Unhandled error on ${call.request.local.uri}", cause)
             call.respond(HttpStatusCode.InternalServerError, ApiError("internal"))
@@ -131,6 +136,7 @@ fun Application.module(
         publicPage("/", "index.html")
         publicPage("/privacy", "privacy.html")
         publicPage("/terms", "terms.html")
+        linkPages()
 
         authenticate(DEVICE_AUTH) {
             mcpRoutes(db, replica, mcpLimiter)
@@ -138,43 +144,13 @@ fun Application.module(
         calendarCallback(calendars)
 
         route("/v1") {
-            post("/auth/login") {
-                val req = call.receive<LoginRequest>()
-                val slot = limiter.reserve()
-                if (slot == null) {
-                    log.warn("Login refused: too many failed attempts")
-                    return@post call.respond(HttpStatusCode.TooManyRequests, ApiError("too_many_attempts"))
-                }
-                if (!password.matches(req.password)) {
-                    log.warn("Login failed (wrong password)")
-                    return@post call.respond(HttpStatusCode.Unauthorized, ApiError("unauthorized"))
-                }
-                limiter.succeeded(slot)
-                if (req.scope != SCOPE_FULL && req.scope != SCOPE_MCP) {
-                    limiter.succeeded(slot)
-                    return@post call.respond(HttpStatusCode.BadRequest, ApiError("bad_request"))
-                }
-                val token = Tokens.issue()
-                val name = req.deviceName.trim().take(100).ifEmpty { "Unknown device" }
-                val deviceId = db.createDevice(name, Tokens.hash(token), req.scope)
-                log.info("Device logged in: $name ($deviceId)")
-                call.respond(LoginResponse(token = token, deviceId = deviceId))
-            }
+            signInRoutes(db, gate, qr, networks, places)
             authenticate(DEVICE_AUTH) {
                 install(FullScopeOnly)
-                get("/devices") {
-                    call.respond(db.listDevices().map { DeviceInfo(it.id, it.name, it.createdAt, it.lastSeenAt, it.scope) })
-                }
+                accountRoutes(db, gate, qr, networks)
                 syncRoutes(db, now)
                 calendarRoutes(calendars)
                 fileRoutes(files, FileLimits()) { files.freeBytes() }
-                delete("/devices/{id}") {
-                    if (db.revoke(call.parameters["id"].orEmpty())) {
-                        call.respond(HttpStatusCode.NoContent)
-                    } else {
-                        call.respond(HttpStatusCode.NotFound, ApiError("not_found"))
-                    }
-                }
             }
         }
     }

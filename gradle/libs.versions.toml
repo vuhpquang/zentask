@@ -40,6 +40,8 @@ sqldelight-jvm = { module = "app.cash.sqldelight:sqlite-driver", version.ref = "
 sqldelight-json = { module = "app.cash.sqldelight:sqlite-json-module", version.ref = "sqldelight" }
 sqldelight-coroutines = { module = "app.cash.sqldelight:coroutines-extensions", version.ref = "sqldelight" }
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }
+maxmind-db = { module = "com.maxmind.db:maxmind-db", version = "4.2.0" }
+zxing-core = { module = "com.google.zxing:core", version = "3.6.0" }
 logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
 
 sqldelight-android = { module = "app.cash.sqldelight:android-driver", version.ref = "sqldelight" }

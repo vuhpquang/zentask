@@ -131,6 +131,9 @@ class AuthTest {
             val status = client.request(path) { this.method = method }.status
             if (path == "/v1/auth/login") {
                 assertTrue(status != HttpStatusCode.OK, "login without body must not succeed")
+            } else if (path == "/v1/auth/qr") {
+                // Public on purpose: a device that isn't signed in asks for a code here. Without a body it gets none.
+                assertTrue(status.value in 400..499, "$method $path: $status")
             } else if (path == "/v1/calendar/google/callback") {
                 // Public on purpose (Google redirects the browser here); guarded by a one-time state.
                 assertEquals(HttpStatusCode.BadRequest, status, "no code/state → nothing happens")
