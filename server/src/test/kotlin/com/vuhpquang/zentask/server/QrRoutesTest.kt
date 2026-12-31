@@ -7,6 +7,7 @@ import com.vuhpquang.zentask.server.auth.RELEASE_SIGNER
 import com.vuhpquang.zentask.server.auth.parseAddress
 import com.vuhpquang.zentask.server.store.ServerDb
 import com.vuhpquang.zentask.sync.AccountInfo
+import com.vuhpquang.zentask.sync.DEVICE_NEWS_MS
 import com.vuhpquang.zentask.sync.DeviceInfo
 import com.vuhpquang.zentask.sync.LoginResponse
 import com.vuhpquang.zentask.sync.QrAsk
@@ -106,6 +107,48 @@ class QrRoutesTest {
         assertEquals(HttpStatusCode.OK, client.open(client.ask(), mac).status)
     }
 
+    /** Refusing isn't enough: what was refused must not have happened either. */
+    @Test fun aRefusedDeviceChangesNothing() = run {
+        val phone = client.loginToken("Pixel 9")
+        val mac = client.letIn(phone).token!!
+        suspend fun names() = client.account(phone).devices.map { it.name }
+
+        // Letting another one in: the code isn't touched, and answering it anyway does nothing.
+        val c = client.ask()
+        assertEquals(HttpStatusCode.Forbidden, client.open(c, mac).status)
+        assertEquals("waiting", client.poll(c).state, "not even seen")
+        client.call(HttpMethod.Post, "/v1/auth/qr/${c.id}/answer", mac, """{"allow":true,"number":11}""")
+        client.call(HttpMethod.Post, "/v1/auth/qr/${c.id}/answer", mac, """{"allow":false}""")
+        assertEquals("waiting", client.poll(c).state)
+        val ask = ZenJson.decodeFromString(QrAsk.serializer(), client.open(c, phone).bodyAsText())
+        val number = client.poll(c).number
+        client.call(HttpMethod.Post, "/v1/auth/qr/${ask.id}/answer", mac, """{"allow":true,"number":$number}""")
+        assertEquals("seen", client.poll(c).state, "only the phone that opened it answers")
+        assertEquals(listOf("Pixel 9", "MacBook"), names())
+
+        // Making a token takes the password, whoever asks.
+        for (scope in listOf("full", "mcp")) {
+            val res = client.call(HttpMethod.Post, "/v1/auth/login", mac, """{"password":"","deviceName":"Claude","scope":"$scope"}""")
+            assertEquals(HttpStatusCode.Unauthorized, res.status)
+        }
+        assertEquals(listOf("Pixel 9", "MacBook"), names())
+
+        // The switch: off from anywhere, on only with the password.
+        assertEquals(HttpStatusCode.NoContent, client.call(HttpMethod.Put, "/v1/account/phone-sign-in", mac, """{"on":false}""").status)
+        assertFalse(client.account(phone).phoneSignIn)
+        val refused = client.call(HttpMethod.Put, "/v1/account/phone-sign-in", mac, """{"on":true}""")
+        assertEquals(HttpStatusCode.Forbidden, refused.status)
+        assertEquals("""{"error":"password_needed"}""", refused.bodyAsText())
+        assertFalse(client.account(phone).phoneSignIn, "still off")
+        assertEquals(HttpStatusCode.NotFound, client.call(HttpMethod.Post, "/v1/auth/qr", body = """{"name":"x","app":"y"}""").status)
+        client.call(HttpMethod.Post, "/v1/auth/confirm", mac, """{"password":"nope"}""")
+        client.call(HttpMethod.Put, "/v1/account/phone-sign-in", mac, """{"on":true}""")
+        assertFalse(client.account(phone).phoneSignIn, "a wrong password opens nothing")
+        client.call(HttpMethod.Post, "/v1/auth/confirm", mac, """{"password":"$TEST_PASSWORD"}""")
+        assertEquals(HttpStatusCode.NoContent, client.call(HttpMethod.Put, "/v1/account/phone-sign-in", mac, """{"on":true}""").status)
+        assertTrue(client.account(phone).phoneSignIn)
+    }
+
     @Test fun confirmingSharesTheLimitOnWrongPasswords() = run {
         val phone = client.loginToken("Pixel 9")
         repeat(3) { assertEquals(HttpStatusCode.Unauthorized, client.login(password = "bad").status) }
@@ -201,6 +244,21 @@ class QrRoutesTest {
         client.letIn(phone)
         assertTrue(news(mac) > 0)
         assertEquals(0, news(phone))
+    }
+
+    /** A device that got in and signed the others out: whoever signs in again must still hear of it. */
+    @Test fun aSessionMadeAfterwardsHearsOfItForAWeek() = run {
+        val stranger = client.letIn(client.loginToken("Pixel 9"))
+        val cameIn = now
+        client.call(HttpMethod.Delete, "/v1/devices", stranger.token)
+        now += 60_000
+        val again = client.loginToken("Pixel 9")
+        suspend fun news() = ZenJson.decodeFromString(SyncResponse.serializer(), client.call(HttpMethod.Post, "/v1/sync", again, """{"checkpoint":0,"changes":[]}""").bodyAsText()).deviceNews
+        assertTrue(news() in cameIn - 10_000..cameIn)
+        now = cameIn + DEVICE_NEWS_MS - 60_000
+        assertTrue(news() > 0)
+        now = cameIn + DEVICE_NEWS_MS + 60_000
+        assertEquals(0, news())
     }
 
     @Test fun oldClientsSeeWhatTheySawBefore() = run {

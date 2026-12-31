@@ -7,6 +7,7 @@ import com.vuhpquang.zentask.sync.DeviceInfo
 import com.vuhpquang.zentask.sync.DevicePlatform
 import com.vuhpquang.zentask.sync.LoginRequest
 import com.vuhpquang.zentask.sync.LoginResponse
+import com.vuhpquang.zentask.sync.MADE_BY_PASSWORD
 import com.vuhpquang.zentask.sync.PasswordRequest
 import com.vuhpquang.zentask.sync.PhoneSignInRequest
 import com.vuhpquang.zentask.sync.QrAnswerRequest
@@ -131,8 +132,11 @@ fun Route.accountRoutes(db: ServerDb, gate: PasswordGate, qr: QrRequests, networ
 
     get("/devices") { call.respond(db.devicesFor(call.device())) }
     get("/account") { call.respond(AccountInfo(db.devicesFor(call.device()), qr.on)) }
+    // Off from any device, so a doubt can be acted on at once; on again only where the password was typed.
     put("/account/phone-sign-in") {
-        qr.on = call.receive<PhoneSignInRequest>().on
+        val on = call.receive<PhoneSignInRequest>().on
+        if (on && db.device(call.device())?.madeBy != MADE_BY_PASSWORD) return@put call.respond(HttpStatusCode.Forbidden, ApiError("password_needed"))
+        qr.on = on
         call.respond(HttpStatusCode.NoContent)
     }
     // Every other device, AI clients included.

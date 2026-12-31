@@ -1,6 +1,7 @@
 package com.vuhpquang.zentask.server.store
 
 import com.vuhpquang.zentask.model.ZenJson
+import com.vuhpquang.zentask.sync.DEVICE_NEWS_MS
 import com.vuhpquang.zentask.sync.Hlc
 import com.vuhpquang.zentask.sync.HlcClock
 import com.vuhpquang.zentask.sync.MADE_BY_PASSWORD
@@ -296,11 +297,11 @@ class ServerDb(file: Path, private val now: () -> Long = System::currentTimeMill
         }
     }
 
-    /** When a phone last let a device in that is still signed in, leaving out [asking] itself and what it let in; 0 = never. */
+    /** When a phone last let a device in that is still signed in, leaving out [asking] itself and what it let in; 0 = not in the last [DEVICE_NEWS_MS]. */
     @Synchronized
     fun deviceNews(asking: String): Long =
-        conn.prepareStatement("SELECT coalesce(max(created_at), 0) FROM devices WHERE approved_by IS NOT NULL AND approved_by <> ? AND id <> ? AND revoked_at IS NULL").use { st ->
-            st.setString(1, asking); st.setString(2, asking)
+        conn.prepareStatement("SELECT coalesce(max(created_at), 0) FROM devices WHERE approved_by IS NOT NULL AND approved_by <> ? AND id <> ? AND revoked_at IS NULL AND created_at > ?").use { st ->
+            st.setString(1, asking); st.setString(2, asking); st.setLong(3, now() - DEVICE_NEWS_MS)
             st.executeQuery().use { rs -> rs.next(); rs.getLong(1) }
         }
 

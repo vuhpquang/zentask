@@ -118,9 +118,15 @@ data class SyncResponse(
     val hasMore: Boolean,
     /** Pushed changes the server refused; every other pushed change was applied. */
     val rejected: List<RejectedChange> = emptyList(),
-    /** When a phone last let another device in (one the asking device neither is nor let in itself); 0 = never. */
+    /**
+     * When a phone last let another device in (one the asking device neither is nor let in itself); 0 = not in the last [DEVICE_NEWS_MS]. A device that
+     * signed in after it hears of it too: whoever came in may have signed the others out.
+     */
     val deviceNews: Long = 0,
 )
+
+/** How long a device that came in is news. */
+const val DEVICE_NEWS_MS: Long = 7 * 24 * 60 * 60 * 1000L
 
 /** [reason]: `clock_skew` (re-stamp and resend) or `bad_request` (the client parks it). */
 @Serializable
