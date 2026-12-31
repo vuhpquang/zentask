@@ -11,6 +11,8 @@
     <!-- Task reminders fire at the minute set, like a calendar app's. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- "Sign in a device": the owner's fingerprint or screen lock before another device gets in. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- In-app update: installs the newer APK from the GitHub release. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -28,6 +30,8 @@
         android:theme="@style/Theme.ZenTask"
         android:enableOnBackInvokedCallback="true"
         android:supportsRtl="true">
+        <!-- Google's code scanner is fetched when ZenTask is installed, not at the first scan. -->
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -37,6 +41,20 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- The code another device shows, scanned with the camera app. The server vouches for the link (/.well-known/assetlinks.json, release key). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="zentask-api.vuhpquang.com" android:path="/link" />
+            </intent-filter>
+            <!-- The button on that page, where the link itself opened in a browser. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="zentask" android:host="link" />
             </intent-filter>
         </activity>
         <activity
@@ -123,6 +141,7 @@
         <receiver android:name=".GeofenceReceiver" android:exported="false" />
         <receiver android:name=".WifiChangeReceiver" android:exported="false" />
         <receiver android:name=".ReminderReceiver" android:exported="false" />
+        <receiver android:name=".DeviceNoticeReceiver" android:exported="false" />
         <receiver android:name=".UpdateInstallReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>

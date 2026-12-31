@@ -1,15 +1,22 @@
 package com.vuhpquang.zentask.android
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.util.Log
 import com.vuhpquang.zentask.ZenTaskCore
+import com.vuhpquang.zentask.account.DeviceText
+import com.vuhpquang.zentask.account.QrSignIn
+import com.vuhpquang.zentask.account.SignedOut
 import com.vuhpquang.zentask.android.ui.HabitArt
 import com.vuhpquang.zentask.appearance.ThemePalettes
 import com.vuhpquang.zentask.habits.HabitRow
 import com.vuhpquang.zentask.habits.Stamp
 import com.vuhpquang.zentask.model.Habit
 import com.vuhpquang.zentask.model.HabitCheckin
+import com.vuhpquang.zentask.sync.DevicePlatform
+import com.vuhpquang.zentask.sync.SyncErrorKind
+import com.vuhpquang.zentask.sync.SyncException
 import com.vuhpquang.zentask.sync.SyncStatus
 import com.vuhpquang.zentask.tasks.TaskIndex
 import kotlinx.coroutines.CancellationException
@@ -18,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,7 +38,10 @@ import kotlinx.coroutines.launch
  * and the task index reloaded (off the main thread) whenever any record changes.
  */
 class ZenApp(private val context: Context) {
-    val core: ZenTaskCore = ZenTaskCore.open("zentask.db")
+    private val prefs = context.getSharedPreferences("zentask", Context.MODE_PRIVATE)
+    /** A debug build can be pointed at a server on this Mac (`DebugSeedReceiver`), with tasks of its own. */
+    private val testServer = if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) prefs.getString(DEBUG_SERVER, null) else null
+    val core: ZenTaskCore = testServer?.let { ZenTaskCore.open("zentask-test.db", it) } ?: ZenTaskCore.open("zentask.db")
     private val reminders = Reminders(context)
     val updater = AppUpdater(context)
 
@@ -52,7 +63,6 @@ class ZenApp(private val context: Context) {
     val view = ViewState(context)
     /** Set to show the Focus area (from a task's "Start focus"). */
     val showFocus = MutableStateFlow(false)
-    private val prefs = context.getSharedPreferences("zentask", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, e -> Log.e(TAG, "Unexpected error", e) })
     /** Best hours, weakest hours and bedtime, while the owner shares them from Nightgrain. */
     val hours = NightgrainHours(context, scope)
@@ -71,6 +81,22 @@ class ZenApp(private val context: Context) {
 
     private val _signedIn = MutableStateFlow(false)
     val signedIn: StateFlow<Boolean> = _signedIn.asStateFlow()
+
+    /** Why the password is asked again, when it wasn't the owner's doing. */
+    private val _ended = MutableStateFlow<String?>(null)
+    val ended: StateFlow<String?> = _ended.asStateFlow()
+
+    /** The code of a device that wants in (scanned, typed or opened as a link): its page opens. */
+    val letIn = MutableStateFlow<String?>(null)
+
+    /** Settings → Account & sync: the phone's own check before a device gets in. */
+    private val _askOwner = MutableStateFlow(prefs.getBoolean("account.askOwner", true))
+    val askOwner: StateFlow<Boolean> = _askOwner.asStateFlow()
+
+    fun setAskOwner(on: Boolean) {
+        prefs.edit().putBoolean("account.askOwner", on).apply()
+        _askOwner.value = on
+    }
 
     val syncStatus: StateFlow<SyncStatus> get() = core.syncStatus
 
@@ -202,11 +228,15 @@ class ZenApp(private val context: Context) {
         finishPomoIfDue()
         watchPomo()
         // The token lives in the app's private preferences (app-only storage on Android).
-        prefs.getString("server.token", null)?.let { token ->
+        prefs.getString(TOKEN, null)?.let { token ->
             core.token = token
             _signedIn.value = true
             core.startSync()
         }
+        scope.launch {
+            core.syncStatus.collect { if (core.token != null && (it as? SyncStatus.Failed)?.kind == SyncErrorKind.UNAUTHORIZED) endedByServer() }
+        }
+        scope.launch { core.account.arrivals.collect { tellArrivals() } }
         scope.launch {
             core.recordChanges.onStart { emit(Unit) }.debounce(80).collect {
                 // One bad reload must never crash the app (this runs at every start, also from a reminder or boot).
@@ -241,23 +271,70 @@ class ZenApp(private val context: Context) {
     }
 
     suspend fun signIn(password: String): String? = try {
-        val token = core.login(password, deviceName())
-        prefs.edit().putString("server.token", token).apply()
-        _signedIn.value = true
-        core.startSync()
+        keep(core.login(password, deviceName(), platform()))
+        enter()
         null
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
-        if (e.message?.contains("401") == true) "Wrong password" else "Couldn't reach the ZenTask server (${e.message ?: e::class.simpleName})"
+    } catch (e: SyncException) {
+        when {
+            e.kind == SyncErrorKind.UNAUTHORIZED -> "Wrong password"
+            e.status == 429 -> "Too many wrong passwords. Try again in 15 minutes"
+            e.kind == SyncErrorKind.NETWORK -> "Can't reach the ZenTask server. Check your connection and try again"
+            else -> "The ZenTask server didn't answer (${e.message})"
+        }
     }
 
+    /** The code a wide window shows beside the password: one per sign-in page. The page keeps its tick for a moment before the devices show. */
+    fun phoneSignIn(): QrSignIn = core.qrSignIn(deviceName(), "ZenTask for Android", platform()) { token ->
+        keep(token)
+        scope.launch {
+            delay(TICK_MS)
+            enter()
+        }
+    }
+
+    private fun keep(token: String) {
+        prefs.edit().putString(TOKEN, token).apply()
+        core.startSync()
+    }
+
+    private fun enter() {
+        _ended.value = null
+        _signedIn.value = core.token != null
+    }
+
+    /** This device alone: at once. The session also ends on the server, when it can be reached. */
     fun signOut() {
+        core.signOut()
+        forget()
+    }
+
+    /** Together with the devices it let in. When it throws, the server didn't do it and everything is still signed in. */
+    suspend fun signOutWithLetIn() {
+        val result = core.signOutWithLetIn()
+        _ended.value = if (result == SignedOut.ALREADY_OUT) DeviceText.ALREADY_OUT else null
+        forget()
+    }
+
+    /** Signed out from another device: the password again. Tasks stay. */
+    private fun endedByServer() {
         core.stopSync()
         core.token = null
-        prefs.edit().remove("server.token").apply()
+        _ended.value = "Signed out by the server. Sign in again"
+        forget()
+    }
+
+    private fun forget() {
+        prefs.edit().remove(TOKEN).apply()
         _signedIn.value = false
     }
+
+    /** Says which devices came in. What couldn't be shown (notifications are off) waits for the next try, or for the device list. */
+    fun tellArrivals() = core.account.arrivals.value.let { new -> core.account.acknowledge(new.filter { DeviceNotices.post(context, it) }.map { it.id }) }
+
+    /** The owner said no: the other device hears it at once. */
+    fun refuse(requestId: String) { scope.launch { core.account.answer(requestId, allow = false, number = null) } }
 
     fun syncNow() = core.requestSync()
 
@@ -307,9 +384,15 @@ class ZenApp(private val context: Context) {
         _themeDark.value = id
     }
 
-    private companion object {
-        const val TAG = "ZenTask"
+    companion object {
+        private const val TAG = "ZenTask"
+        private const val TOKEN = "server.token"
+        /** How long "Signed in" stays. */
+        private const val TICK_MS = 1_200L
+        const val DEBUG_SERVER = "debug.server"
     }
+
+    private fun platform(): String = if (context.resources.configuration.smallestScreenWidthDp >= 600) DevicePlatform.TABLET else DevicePlatform.PHONE
 
     private fun deviceName(): String = listOfNotNull(Build.MANUFACTURER.replaceFirstChar { it.uppercase() }, Build.MODEL).joinToString(" ")
 }

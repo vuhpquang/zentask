@@ -47,7 +47,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.FloatingActionButton
@@ -78,7 +77,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -387,32 +385,6 @@ private fun SettingsRow(icon: androidx.compose.ui.graphics.vector.ImageVector, t
             Text(value, style = MaterialTheme.typography.bodySmall, color = Zen.secondary, maxLines = 2)
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Zen.secondary)
-    }
-}
-
-@Composable
-private fun AccountPage(app: ZenApp) {
-    val signedIn by app.signedIn.collectAsState()
-    val status by app.syncStatus.collectAsState()
-    var password by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    Text("Your ZenTask server keeps the phone and the Mac in step.", color = Zen.secondary)
-    if (signedIn) {
-        Text(syncText(status))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = { app.syncNow() }) { Icon(Icons.Filled.Refresh, null); Text(" Sync now") }
-            OutlinedButton(onClick = { app.signOut() }) { Text("Sign out") }
-        }
-    } else {
-        OutlinedTextField(password, { password = it; error = null }, label = { Text("Server password") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Button(enabled = password.isNotEmpty() && !busy, onClick = {
-            busy = true
-            scope.launch { error = app.signIn(password); busy = false; if (error == null) password = "" }
-        }) { Text(if (busy) "Signing in…" else "Sign in") }
     }
 }
 

@@ -79,6 +79,7 @@ dependencies {
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)
     implementation(libs.play.services.location)
+    implementation(libs.play.services.code.scanner)
     implementation(libs.osmdroid)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(kotlin("test-junit"))

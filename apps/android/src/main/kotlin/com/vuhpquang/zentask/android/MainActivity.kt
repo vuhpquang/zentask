@@ -62,6 +62,7 @@ import com.vuhpquang.zentask.android.ui.AddActions
 import com.vuhpquang.zentask.android.ui.AddStart
 import com.vuhpquang.zentask.android.ui.AddTaskDialog
 import com.vuhpquang.zentask.android.ui.CalendarScreen
+import com.vuhpquang.zentask.android.ui.LetInScreen
 import com.vuhpquang.zentask.android.ui.LocalAddActions
 import com.vuhpquang.zentask.android.ui.DayBar
 import com.vuhpquang.zentask.android.ui.HeldTask
@@ -123,6 +124,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         val zen = (application as ZenTaskApplication).zen
         zen.hours.refresh()
+        zen.tellArrivals()
         val updater = zen.updater
         lifecycleScope.launch {
             updater.resumeAfterPermission()
@@ -158,8 +160,14 @@ class MainActivity : ComponentActivity() {
         return super.dispatchTouchEvent(plain).also { plain.recycle() }
     }
 
-    /** A tapped reminder opens its task. */
+    /** A tapped reminder opens its task; a scanned sign-in code asks about its device. */
     private fun handle(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_VIEW) {
+            val zen = (application as ZenTaskApplication).zen
+            val code = intent.dataString?.let(zen.core.account::code)
+            if (code != null) zen.letIn.value = code else zen.openArea.value = ACCOUNT_PAGE
+            return
+        }
         if (intent?.getStringExtra(EXTRA_QUICK_ADD) != null) {
             intent.removeExtra(EXTRA_QUICK_ADD)
             (application as ZenTaskApplication).zen.quickAdd.value = true
@@ -210,6 +218,10 @@ enum class Tool(val title: String, val icon: ImageVector) {
 /** A page behind the Habits tab ("habit:one:<id>", …): what notifications and widgets open. */
 internal const val HABIT_PAGE = "habit:"
 
+/** Settings → Account & sync on its own, and the page about a device that wants in (followed by its code). */
+internal const val ACCOUNT_PAGE = "account"
+internal const val LET_IN_PAGE = "letin:"
+
 @Composable
 private fun ZenTaskRoot(zen: ZenApp, keys: DeskKeys) {
     val room = windowRoom()
@@ -229,6 +241,13 @@ private fun ZenTaskRoot(zen: ZenApp, keys: DeskKeys) {
     }
     val showPlaces by zen.showPlaces.collectAsState()
     LaunchedEffect(showPlaces) { if (showPlaces) { pages.open("places"); zen.showPlaces.value = false } }
+    val letIn by zen.letIn.collectAsState()
+    LaunchedEffect(letIn) {
+        val key = LET_IN_PAGE + (letIn ?: return@LaunchedEffect)
+        // The next code takes the place of one that is still shown.
+        if (pages.top.key.startsWith(LET_IN_PAGE)) pages.swap(key) else pages.open(key)
+        zen.letIn.value = null
+    }
     val quickAdd by zen.quickAdd.collectAsState()
     LaunchedEffect(quickAdd) { if (quickAdd) { pages.home(); area = Area.Today } }
     val openList by zen.openList.collectAsState()
@@ -240,7 +259,7 @@ private fun ZenTaskRoot(zen: ZenApp, keys: DeskKeys) {
     val openArea by zen.openArea.collectAsState()
     LaunchedEffect(openArea) {
         val asked = openArea ?: return@LaunchedEffect
-        if (asked.startsWith("tool:") || asked.startsWith(HABIT_PAGE)) pages.open(asked)
+        if (asked.startsWith("tool:") || asked.startsWith(HABIT_PAGE) || asked == ACCOUNT_PAGE) pages.open(asked)
         else { pages.home(); area = shown.firstOrNull { it.name == asked } ?: Area.Today }
         zen.openArea.value = null
     }
@@ -316,6 +335,8 @@ private fun ZenTaskRoot(zen: ZenApp, keys: DeskKeys) {
                 key == TABS -> Tabs(zen, shown, hiddenTabs, area, pages.covered, kept, ::open, closeBeside = { pages.home() }) { if (room.rail) go(it) else area = it }
                 key == "settings" -> Reading { SettingsScreen(zen, close = ::back) }
                 key == TIMELINE_SETTINGS -> SettingsScreen(zen, "timeline", ::back)
+                key == ACCOUNT_PAGE -> Reading { SettingsScreen(zen, "account", ::back) }
+                key.startsWith(LET_IN_PAGE) -> Reading { LetInScreen(zen, key.removePrefix(LET_IN_PAGE), ::back) }
                 key == "places" -> Reading { PlacesScreen(zen, ::back) }
                 key == "stats" -> Reading { StatsScreen(zen, ::back) }
                 key == "summary" -> Reading { SummaryScreen(zen, { open("task:$it") }, ::back) }

@@ -16,6 +16,12 @@ class DebugSeedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val zen = (context.applicationContext as ZenTaskApplication).zen
         val core = zen.core
+        // `--es server http://10.0.2.2:8099`: a server on this Mac instead of the real one, with an empty database of its own. "" goes back.
+        intent.getStringExtra("server")?.let { url ->
+            context.getSharedPreferences("zentask", Context.MODE_PRIVATE).edit().putString(ZenApp.DEBUG_SERVER, url.ifBlank { null }).remove("server.token").commit()
+            android.os.Process.killProcess(android.os.Process.myPid()) // The database and the server are chosen when the app starts.
+            return
+        }
         // `--es notify all`: shows one notification of each habit kind, from what is already there.
         // `--es hours 17:15-19:15,12:30-14:30,22:45`: as if Nightgrain shared best, weakest and bedtime. "" takes them away.
         intent.getStringExtra("hours")?.let { words ->

@@ -2,7 +2,8 @@
 <!-- Debug (.dev) only: lets `adb shell am start` open the quick-add card on the emulator, seeds sample data and switches Pulse delivery. Release keeps it private. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <queries><package android:name="com.vuhpquang.nightgrain.dev" /></queries>
-    <application>
+    <!-- Plain http only to the Mac an emulator runs on, to use a local server (DebugSeedReceiver, "server"). -->
+    <application android:networkSecurityConfig="@xml/debug_network">
         <activity android:name="com.vuhpquang.zentask.android.QuickAddActivity" android:exported="true" tools:replace="android:exported" />
         <!-- Sample data for checking screens on an empty emulator. It can replace everything in the app, so only adb may send it (other apps don't hold DUMP). -->
         <receiver android:name="com.vuhpquang.zentask.android.DebugSeedReceiver" android:exported="true" android:permission="android.permission.DUMP" />
