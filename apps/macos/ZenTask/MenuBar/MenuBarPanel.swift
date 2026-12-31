@@ -415,9 +415,9 @@ private struct MenuBarHabit: View {
             if row.asksAmount { asking = true } else { CheckIns.toggle(tasks.core, habitId: row.habit.id, stamp: tasks.core.todayStamp()) }
         } label: {
             if tile {
-                HStack(spacing: Theme.Space.s) {
+                HStack(spacing: Theme.MenuBar.chipGap) {
                     ring(share)
-                    Text(row.habit.name).font(.callout.weight(.medium)).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                    Text(row.habit.name).font(.callout.weight(.medium)).lineLimit(2).allowsTightening(true).minimumScaleFactor(0.94).multilineTextAlignment(.leading)
                         .foregroundStyle(row.doneToday ? AnyShapeStyle(Palette.secondaryText) : AnyShapeStyle(.primary))
                 }
                 .padding(Theme.Space.xs)
@@ -435,15 +435,16 @@ private struct MenuBarHabit: View {
     }
 
     private func ring(_ share: Double) -> some View {
-        ZStack {
-            HabitIcon(habit: row.habit, size: Theme.MenuBar.habitTile, round: true)
+        let side = tile ? Theme.MenuBar.habitInTile : Theme.MenuBar.habit
+        return ZStack {
+            HabitIcon(habit: row.habit, size: side - (Theme.MenuBar.habit - Theme.MenuBar.habitTile), round: true)
             Circle().stroke(Palette.border, lineWidth: Theme.MenuBar.habitRing).padding(Theme.MenuBar.habitRing / 2 + 1)
             Circle().trim(from: 0, to: share)
                 .stroke(DrawnArt.tone(HabitIcons.shared.toneFor(h: row.habit)).ink, style: StrokeStyle(lineWidth: Theme.MenuBar.habitRing, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .padding(Theme.MenuBar.habitRing / 2 + 1)
         }
-        .frame(width: Theme.MenuBar.habit, height: Theme.MenuBar.habit)
+        .frame(width: side, height: side)
         .animation(Motion.pop, value: share)
     }
 
