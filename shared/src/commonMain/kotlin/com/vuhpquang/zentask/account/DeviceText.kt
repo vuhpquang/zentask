@@ -15,6 +15,9 @@ enum class DeviceKind { MAC, COMPUTER, PHONE, TABLET, WATCH, AI, OTHER }
 
 /** The words about devices that every app shares. Times are added by each app, in its own clock format. */
 object DeviceText {
+    /** Over the password, for `SignedOut.ALREADY_OUT`. */
+    const val ALREADY_OUT = "This device was already signed out. Sign in again to check the devices it let in"
+
     /** Devices that signed in before they said what they are: their name tells (it was made by the app from the maker and model). */
     fun kind(platform: String?, name: String, scope: String = "full"): DeviceKind = when {
         scope == "mcp" -> DeviceKind.AI

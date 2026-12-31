@@ -44,9 +44,11 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.vuhpquang.zentask.ZenTaskCore
+import com.vuhpquang.zentask.account.DeviceText
 import com.vuhpquang.zentask.account.QrLink
 import com.vuhpquang.zentask.account.QrSignIn
 import com.vuhpquang.zentask.account.QrStep
+import com.vuhpquang.zentask.account.SignedOut
 import com.vuhpquang.zentask.account.SwitchSet
 import com.vuhpquang.zentask.desktop.ui.ArrivalBar
 import com.vuhpquang.zentask.desktop.ui.DevicesCards
@@ -212,7 +214,7 @@ class DesktopState(
 
     /** Together with the devices it let in. When it throws, the server didn't do it and everything is still signed in. */
     suspend fun signOutWithLetIn() {
-        core.signOutWithLetIn()
+        ended = if (core.signOutWithLetIn() == SignedOut.ALREADY_OUT) DeviceText.ALREADY_OUT else null
         prefs.remove(TOKEN_KEY)
         signedIn = false
     }

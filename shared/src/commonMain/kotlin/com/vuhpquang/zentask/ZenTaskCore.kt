@@ -10,7 +10,9 @@ import com.vuhpquang.zentask.model.draft
 import com.vuhpquang.zentask.store.ZenStore
 import com.vuhpquang.zentask.store.createSqlDriver
 import com.vuhpquang.zentask.account.Account
+import com.vuhpquang.zentask.account.DeviceText
 import com.vuhpquang.zentask.account.QrSignIn
+import com.vuhpquang.zentask.account.SignedOut
 import com.vuhpquang.zentask.sync.QrRequest
 import com.vuhpquang.zentask.sync.SyncApi
 import com.vuhpquang.zentask.sync.SyncEngine
@@ -627,17 +629,20 @@ class ZenTaskCore(
 
     /**
      * Signs this device out together with the devices that came in through it. Only this session can do that from here, so it is kept until the server has
-     * done it: when this throws, everything is still signed in.
+     * done it: when this throws, everything is still signed in. [SignedOut.ALREADY_OUT] is not a success: say [DeviceText.ALREADY_OUT].
      */
     @Throws(Exception::class)
-    suspend fun signOutWithLetIn() {
-        try {
+    suspend fun signOutWithLetIn(): SignedOut {
+        val result = try {
             api.signOutDevice("current", letIn = true)
+            SignedOut.DONE
         } catch (e: SyncException) {
-            if (e.kind != SyncErrorKind.UNAUTHORIZED) throw e // Signed out there already.
+            if (e.kind != SyncErrorKind.UNAUTHORIZED) throw e
+            SignedOut.ALREADY_OUT
         }
         stopSync()
         token = null
+        return result
     }
 
     /** Starts background sync (debounced on changes, every 5 minutes) and syncs once now. */

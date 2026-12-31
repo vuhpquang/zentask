@@ -30,6 +30,9 @@ enum class QrAnswered { DONE, WRONG_NUMBER, GONE, FAILED }
 
 enum class SwitchSet { DONE, PASSWORD_NEEDED, FAILED }
 
+/** Signing out this device with the ones it let in. [ALREADY_OUT]: its session had ended before, perhaps without theirs, so they may still be signed in. */
+enum class SignedOut { DONE, ALREADY_OUT }
+
 /** The devices that are signed in, and letting another one in. */
 class Account internal constructor(private val api: SyncApi, private val server: String, private val store: ZenStore) {
     private val pending = MutableStateFlow<List<DeviceInfo>>(emptyList())

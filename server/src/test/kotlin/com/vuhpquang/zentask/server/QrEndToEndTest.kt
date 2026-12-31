@@ -4,6 +4,7 @@ import com.vuhpquang.zentask.ZenTaskCore
 import com.vuhpquang.zentask.account.QrAnswered
 import com.vuhpquang.zentask.account.QrOpened
 import com.vuhpquang.zentask.account.QrStep
+import com.vuhpquang.zentask.account.SignedOut
 import com.vuhpquang.zentask.account.SwitchSet
 import com.vuhpquang.zentask.sync.DeviceInfo
 import com.vuhpquang.zentask.sync.SyncErrorKind
@@ -100,6 +101,23 @@ class QrEndToEndTest {
         assertNull(mac.account.confirmPassword(TEST_PASSWORD))
         assertEquals(SwitchSet.DONE, mac.account.setPhoneSignIn(true))
         assertEquals(true, phone.account.load().phoneSignIn)
+    }
+
+    /** The phone was signed out alone, then says "sign out all": the Mac is still in, and the list still knows who let it in. */
+    @Test fun signingOutAllWithAnEndedSessionSaysSo() = cores { core ->
+        val phone = core(); val tablet = core(); val mac = core()
+        phone.login(TEST_PASSWORD, "Pixel 9")
+        tablet.login(TEST_PASSWORD, "Tab S10")
+        letIn(phone, mac, "MacBook")
+        tablet.account.signOut(phone.account.load().devices.single { it.current }.id, withLetIn = false)
+
+        assertEquals(SignedOut.ALREADY_OUT, phone.signOutWithLetIn())
+        assertNull(phone.token)
+        phone.login(TEST_PASSWORD, "Pixel 9")
+        val left = phone.account.load().devices.single { it.name == "MacBook" }
+        assertEquals("Pixel 9", left.approvedByName)
+        phone.account.signOut(left.id, withLetIn = true)
+        assertEquals(listOf("Pixel 9", "Tab S10"), phone.account.load().devices.map { it.name }.sorted())
     }
 
     @Test fun signingOutEndsTheSessionOnTheServer() = cores { core ->

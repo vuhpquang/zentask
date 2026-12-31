@@ -110,8 +110,9 @@ final class AppModel {
 
     /// Together with the devices this Mac let in. When it throws, the server didn't do it and everything is still signed in.
     func signOutWithLetIn() async throws {
-        try await core.signOutWithLetIn()
+        let result = try await core.signOutWithLetIn()
         forgetSession()
+        if result == .alreadyOut { signInError = DeviceText.shared.ALREADY_OUT }
     }
 
     private func forgetSession() {

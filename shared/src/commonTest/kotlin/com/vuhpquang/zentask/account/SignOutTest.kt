@@ -34,14 +34,15 @@ class SignOutTest {
 
     @Test fun signsOutOnceTheServerDid() = runTest {
         val core = core { HttpStatusCode.NoContent }
-        core.signOutWithLetIn()
+        assertEquals(SignedOut.DONE, core.signOutWithLetIn())
         assertNull(core.token)
         assertEquals(listOf("DELETE /v1/devices/current?letIn=true"), calls)
     }
 
-    @Test fun aSessionThatIsGoneAlreadyIsDone() = runTest {
+    /** Somebody may have signed out this device alone: the ones it let in could still be there, so it must not look done. */
+    @Test fun aSessionThatEndedBeforeIsNotASuccess() = runTest {
         val core = core { HttpStatusCode.Unauthorized }
-        core.signOutWithLetIn()
+        assertEquals(SignedOut.ALREADY_OUT, core.signOutWithLetIn())
         assertNull(core.token)
     }
 

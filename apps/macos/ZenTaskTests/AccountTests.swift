@@ -1,4 +1,5 @@
 import CoreImage
+import Network
 import XCTest
 @testable import ZenTask
 @preconcurrency import ZenTaskShared
@@ -58,5 +59,47 @@ final class AccountTests: XCTestCase {
         XCTAssertTrue(m.signedIn)
         XCTAssertEqual(m.core.token, "made-up")
         XCTAssertNotNil(m.account.problem)
+    }
+
+    /// This Mac was signed out before, perhaps alone: it can't stay signed in, and the page doesn't say the others went too.
+    func testAnEndedSessionIsNotSigningOutAll() async throws {
+        let server = try await RefusingServer.start()
+        defer { server.stop() }
+        let m = model(core: ZenTaskCore.companion.open(dbPath: nil, serverUrl: server.url))
+        m.previewSignedIn()
+        m.account.online = true
+        m.core.token = "made-up"
+        await m.account.attempt { try await m.signOutWithLetIn() }
+        XCTAssertFalse(m.signedIn)
+        XCTAssertNil(m.core.token)
+        XCTAssertEqual(m.signInError, DeviceText.shared.ALREADY_OUT)
+    }
+}
+
+/// Answers 401 to everything.
+private final class RefusingServer: Sendable {
+    private let listener: NWListener
+    private init(_ listener: NWListener) { self.listener = listener }
+    var url: String { "http://127.0.0.1:\(listener.port?.rawValue ?? 0)" }
+    func stop() { listener.cancel() }
+
+    static func start() async throws -> RefusingServer {
+        let options = NWParameters.tcp
+        options.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        let listener = try NWListener(using: options)
+        listener.newConnectionHandler = { connection in
+            connection.start(queue: .global())
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { _, _, _, _ in
+                let answer = "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: 24\r\nConnection: close\r\n\r\n{\"error\":\"unauthorized\"}"
+                connection.send(content: Data(answer.utf8), completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        await withCheckedContinuation { (ready: CheckedContinuation<Void, Never>) in
+            listener.stateUpdateHandler = { state in
+                if case .ready = state { listener.stateUpdateHandler = nil; ready.resume() }
+            }
+            listener.start(queue: .global())
+        }
+        return RefusingServer(listener)
     }
 }
