@@ -361,14 +361,71 @@ enum Theme {
         static let listBar: CGFloat = 14
     }
 
-    /** The menu bar window. */
+    /** The menu bar item and its panel (canvas DdyQ7dRNXHXNsNh1E8258n, page ZenTask: A list, B timeline). */
     enum MenuBar {
-        static let width: CGFloat = 320
-        static let listHeight: CGFloat = 360
-        static let emptyHeight: CGFloat = 60
-        static let maxRows = 30
-        /** UserDefaults key: show the menu bar icon. */
+        static let icon: CGFloat = 18
+        static let countFont: CGFloat = 13
+        static let width: CGFloat = 340
+        static let padding: CGFloat = 12
+        static let gap: CGFloat = 10
+        static let inner: CGFloat = width - padding * 2
+        // Header
+        static let title: CGFloat = 20
+        static let ring: CGFloat = 28
+        static let ringWidth: CGFloat = 4
+        // Add bar
+        static let addHeight: CGFloat = 40
+        static let addButton: CGFloat = 30
+        static let addIcon: CGFloat = 14
+        // List
+        static let row: CGFloat = 36
+        static let caption: CGFloat = 24
+        static let clearRow: CGFloat = 44
+        static let check: CGFloat = 19
+        static let pillPadding: CGFloat = 8
+        /** The list and the timeline hug what they show up to here, then scroll. */
+        static let listHeight: CGFloat = 356
+        static let fade: CGFloat = 36
+        static let maxRows = 60
+        // Habits
+        static let habit: CGFloat = 40
+        static let habitTile: CGFloat = 29
+        static let habitRing: CGFloat = 2.5
+        static let habitsPerRow = 6
+        static let habitRows = 3
+        // Footer
+        static let appIcon: CGFloat = 22
+        // Timeline
+        static let chip: CGFloat = 30
+        static let chipGap: CGFloat = 6
+        static let chipCheck: CGFloat = 16
+        static let chipsShown = 4
+        /** Unfolded chips scroll from here on, the day's line below them on its own. */
+        static let chipsHeight: CGFloat = 210
+        static let lineHeight: CGFloat = 270
+        static let gutter: CGFloat = 44
+        static let rail: CGFloat = 24
+        static let railLine: CGFloat = 2
+        static let dot: CGFloat = 10
+        static let dotHalo: CGFloat = 3
+        static let block: CGFloat = 34
+        static let blockGap: CGFloat = 8
+        static let blockRadius: CGFloat = 9
+        static let blockCheck: CGFloat = 17
+        static let free: CGFloat = 26
+        static let nowLine: CGFloat = 18
+        /** How much of its colour a block shows over the card, and one that is over. */
+        static let washLight: Double = 0.16
+        static let washDark: Double = 0.22
+        static let past: Double = 0.6
+        /** Placeholder and free hours: quieter than secondary text, still 4.5:1. */
+        static let quiet: Double = 0.85
+        /** UserDefaults: show the item, its look, the number beside it; the panel's layout and habits. */
         static let showKey = "menubar.show"
+        static let iconKey = "menubar.icon"
+        static let countKey = "menubar.count"
+        static let layoutKey = "menubar.layout"
+        static let habitsKey = "menubar.habits"
     }
 
     /** "Plan my day" sheet. */

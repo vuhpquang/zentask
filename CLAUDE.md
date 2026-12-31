@@ -501,10 +501,18 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   `RowBackground`. Never use `Color.accentColor` (the asset): use `.tint`, `themeColors.accent` or `Color.themeAccent`.
   There is no public API to change an app's accent at runtime. Cards fill with the `.background` shape style, which `Themed()` sets to
   `ThemeColors.card` (mixed from the theme background) via `.backgroundStyle`, so use `.background` for cards.
-- Menu bar: `MenuBar/MenuBarController.swift` (`NSStatusItem` + popover, started in `ZenTaskApp.init` outside tests;
-  a `MenuBarExtra` scene made the XCTest runner hang before connecting) showing `MenuBar/MenuBarPanel.swift`: Today's open tasks (tick, click opens the
-  task in the main window) + a field adding to Today; Settings → General "Show Today in the menu bar"
-  (UserDefaults `menubar.show`).
+- Menu bar (redesigned 2026-12-31; canvas https://claude.ai/artifact/DdyQ7dRNXHXNsNh1E8258n page ZenTask, the owner picked A and B): `MenuBar/MenuBarController.swift`
+  = `NSStatusItem` + popover, started in `ZenTaskApp.init` outside tests (a `MenuBarExtra` scene made the XCTest runner hang before connecting).
+  - `MenuBarPanel.swift` = the panel and its List layout, `MenuBarTimeline.swift` = the Timeline layout. What they show = `MenuBarDay.swift` (groups, folded overdue tasks,
+    the day's line with free hours, words), pure, tested in `MenuBarTests`. `MenuBarClock` ticks only while the panel is open.
+  - The panel is as high as what is in it (`AtMost`, `MenuBarScroll`; `sizingOptions = .preferredContentSize`): a `frame(maxHeight:)` on a ScrollView takes all of it,
+    which is how the old one ended up half empty.
+  - The icon is drawn in code (`MenuBarIcon.swift`): Colour is no template image, so it keeps its colours on every menu bar; Filled and Outline follow the bar.
+  - Settings → General → Menu bar, UserDefaults, never rename: `menubar.show`, `menubar.layout` (`list` / `timeline`), `menubar.icon` (`colour` / `filled` / `outline`),
+    `menubar.count`, `menubar.habits` (List only).
+  - macOS remembers a removed item as hidden (`NSStatusItem VisibleCC Item-0`), so a new item sets `isVisible = true`, or switching it back on shows nothing.
+  - It isn't in a SwiftUI scene, so `openSettings` does nothing there: `MenuBarActions.openSettings` runs the app menu's own ⌘, item.
+  - Debug: `open -n -g build/…/ZenTask.app --env ZENTASK_OPEN_MENUBAR=sample --args -menubar.show YES` opens the real panel with a made-up day (`=1`: with the dev data).
 - Desktop widgets: target `ZenTaskWidget` (WidgetKit extension; spec `docs/superpowers/specs/2026-12-30-mac-widgets.md`, canvas
   https://claude.ai/artifact/PYMasEnQxBYt2E65WAsc8W row "macOS"). Kinds, never rename one (the owner's widgets hold them): `zentask.today` S/M/L/XL,
   `zentask.now` S/M/L/XL, `zentask.week` L, `zentask.habits` M/L, `zentask.habitring` S, `zentask.quit` S, `zentask.countdown` S/M. Edit panel:

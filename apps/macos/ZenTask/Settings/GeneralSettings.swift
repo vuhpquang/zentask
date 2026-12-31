@@ -7,6 +7,10 @@ struct GeneralSettings: View {
     @AppStorage("sound.complete") private var sound = "Pop"
     @AppStorage(TasksModel.planDayAutoKey) private var planDayAuto = true
     @AppStorage(Theme.MenuBar.showKey) private var showMenuBar = true
+    @AppStorage(Theme.MenuBar.layoutKey) private var menuBarLayout = MenuBarLayout.list.rawValue
+    @AppStorage(Theme.MenuBar.iconKey) private var menuBarIcon = MenuBarIcon.colour.rawValue
+    @AppStorage(Theme.MenuBar.countKey) private var menuBarCount = true
+    @AppStorage(Theme.MenuBar.habitsKey) private var menuBarHabits = true
     @AppStorage(CalSlideFeed.settingKey) private var shareWithCalSlide = true
     @AppStorage("calendar.weekStart") private var weekStart = 2
     @AppStorage("calendar.weekNumbers") private var weekNumbers = false
@@ -19,12 +23,28 @@ struct GeneralSettings: View {
         Form {
             Section {
                 Toggle("Open ZenTask when you log in", isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
-                Toggle("Show Today in the menu bar", isOn: $showMenuBar)
                 if let loginError { Text(loginError).font(.caption).foregroundStyle(Palette.overdue) }
                 Picker("Sound when you complete a task", selection: $sound) {
                     ForEach(Self.sounds, id: \.self) { Text($0.isEmpty ? "None" : $0).tag($0) }
                 }
                 .onChange(of: sound) { _, s in if !s.isEmpty { NSSound(named: NSSound.Name(s))?.play() } }
+            }
+            Section("Menu bar") {
+                Toggle("Show Today in the menu bar", isOn: $showMenuBar)
+                Group {
+                    Picker("Layout", selection: $menuBarLayout) {
+                        ForEach(MenuBarLayout.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    Picker("Icon", selection: $menuBarIcon) {
+                        ForEach(MenuBarIcon.allCases) { icon in
+                            Label { Text(icon.title) } icon: { Image(nsImage: icon.image) }.tag(icon.rawValue)
+                        }
+                    }
+                    Toggle("Number of tasks left", isOn: $menuBarCount)
+                    // The timeline has no habits.
+                    Toggle("Habits", isOn: $menuBarHabits).disabled(menuBarLayout == MenuBarLayout.timeline.rawValue)
+                }
+                .disabled(!showMenuBar)
             }
             Section("Dates and weeks") {
                 Picker("Start the week on", selection: $weekStart) {

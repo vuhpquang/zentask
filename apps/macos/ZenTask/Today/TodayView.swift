@@ -328,28 +328,31 @@ private struct ScheduleLine: View {
     }
 }
 
-/// A task's check ring in its priority colour (Today, Schedule).
+/// A task's check ring in its priority colour (Today, Schedule, the menu bar).
 struct TaskRing: View {
     @Environment(TasksModel.self) private var tasks
     let task: ZTask
+    var size = Theme.Today.ringSize
+    /// The filled ring's colour, instead of the priority's.
+    var done: Color?
 
     var body: some View {
-        let done = task.isDone || tasks.isCompleting(task.id)
+        let ticked = task.isDone || tasks.isCompleting(task.id)
         Button { tasks.toggleComplete(task) } label: {
             ZStack {
-                if done {
-                    Circle().fill(Palette.priority(task.priority == 0 ? 0 : task.priority).opacity(task.priority == 0 ? 0.5 : 1))
-                    Image(systemName: "checkmark").font(.system(size: Theme.Today.ringSize * 0.5, weight: .bold)).foregroundStyle(Palette.onAccent)
+                if ticked {
+                    Circle().fill(done ?? Palette.priority(task.priority).opacity(task.priority == 0 ? 0.5 : 1))
+                    Image(systemName: "checkmark").font(.system(size: size * 0.5, weight: .bold)).foregroundStyle(Palette.onAccent)
                 } else {
                     Circle().strokeBorder(task.priority == 0 ? Palette.secondaryText.opacity(Theme.Opacity.field) : Palette.priority(task.priority), lineWidth: Theme.Habits.ring)
                 }
             }
-            .frame(width: Theme.Today.ringSize, height: Theme.Today.ringSize)
+            .frame(width: size, height: size)
             .contentShape(Circle())
-            .animation(Motion.pop, value: done)
+            .animation(Motion.pop, value: ticked)
         }
         .buttonStyle(.plain)
-        .help(done ? "Mark as not done" : "Complete")
+        .help(ticked ? "Mark as not done" : "Complete")
     }
 }
 

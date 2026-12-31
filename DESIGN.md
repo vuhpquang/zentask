@@ -149,7 +149,15 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
   one sentence with the values highlighted (time violet, place green, state amber, device blue).
 - Rewards: every drawn icon can be a reward's (treats first, search); quest cards with a progress ring, store cards whose price bar fills as the coins come in, badges. Review: big ring,
   days (a flame for a perfect one), four numbers, a row per habit, new badges.
-- Countdown: toned gradient card. Matrix, Focus dial, `SearchOverlay` (⌘K), `PlanDayView`, `MenuBarPanel`, widgets.
+- Countdown: toned gradient card. Matrix, Focus dial, `SearchOverlay` (⌘K), `PlanDayView`, widgets.
+- Menu bar panel (Mac, `MenuBar/`, tokens `Theme.MenuBar`; canvas https://claude.ai/artifact/DdyQ7dRNXHXNsNh1E8258n, page ZenTask, 2026-12-31): 340 wide on the window colour,
+  as high as what is in it. Header 20 bold with the date, done / total and a 28 pt ring. Add bar 40 with a 30 pt accent "+". Footer: Open ZenTask, Focus, Settings, "…".
+  - List: one card, captions Overdue / Today / Any time, rows 36, ring 19; the next task's time is a pill ("in 25 min" within the hour). Scrolls from 356 pt with a fade; with
+    more than eight tasks the overdue ones fold to three, so today stays in sight. Below it today's habits as 40 pt rings, one click checks in.
+  - Timeline: tasks without an hour as chips (overdue ones in their colour), then the day as a line: blocks 34 in a wash of the priority colour, the now line in `high`,
+    "3 h free" from an hour up. What is over and done is at 60 %, at most two of them. A long day opens at now.
+- Menu bar icon (`MenuBarIcon`): 18 pt on whole points. Colour (default) = the logo's gradient with a white check and a light 1 pt edge, so it stands out on light, dark and
+  tinted bars; Filled = the same mark in the bar's colour with the check cut out; Outline = the thin circle from before.
 - Settings (Mac): General, Reminders, Calendar, Habits, Lists & smart lists, Look, Keyboard shortcuts, Account & sync,
   Import from TickTick, then Updates, About; each pane opens with a one-line summary (`PaneSummary`). Android: one list
   of rows with their current values → pages.
@@ -273,7 +281,8 @@ check outlines and edges.
 
 Renders every screen, light and dark, offscreen (in-memory DB, no Keychain), through `Themed()`, then exits.
 The snapshot set seeds its own sample calendar, habits, lists and tasks (`todayShots`): `today`, `today-detail`,
-`lists`, `habits*`, `review-*`, `rewards`, `sheet-*` (one habit of every kind, `habitSamples`), `settings-pane-<id>` for every pane, `widget-*` (the desktop widgets
+`lists`, `habits*`, `review-*`, `rewards`, `sheet-*` (one habit of every kind, `habitSamples`), `settings-pane-<id>` for every pane,
+`menubar-<layout>-<empty|few|many|evening>` (the panel at its own height, at 10:05 or 16:05; `few` in other looks too) and `menubar-icon`, `widget-*` (the desktop widgets
 laid out like their boards, made-up day of `WidgetSample`; `-mono` = one colour, `widget-state-*` = other days in every size). Shots that need `~/Downloads/TickTick-backup-2026-11-08.csv` still skip
 without it.
 

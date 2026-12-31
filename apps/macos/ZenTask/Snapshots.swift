@@ -13,7 +13,8 @@ enum Snapshots {
     static func render(to dir: URL) {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         WidgetShots.render { view, size, name in both(view, size: size, name: name, dir: dir) }
-        if only.allSatisfy({ $0.hasPrefix("widget") }), !only.isEmpty { return }
+        if only.isEmpty || only.contains(where: { $0.hasPrefix("menubar") }) { menuBarShots(dir: dir) }
+        if only.allSatisfy({ $0.hasPrefix("widget") || $0.hasPrefix("menubar") }), !only.isEmpty { return }
         // The task shots show the Lists area; Today has its own shots.
         UserDefaults.standard.set(RailTab.lists.rawValue, forKey: RailTab.storageKey)
         let model = AppModel(core: ZenTaskCore.companion.open(dbPath: nil),
@@ -67,7 +68,6 @@ enum Snapshots {
                 _ = model.core.placeActions.create(name: "Office", kind: "work", latitude: 10.78, longitude: 106.70, radius: 200, wifi: [])
             }
             both(AnyView(PlacesSheet()).environment(model).environment(tasks), size: CGSize(width: Theme.Places.width, height: Theme.Places.height), name: "sheet-places", dir: dir)
-            both(AnyView(MenuBarPanel()).environment(model).environment(tasks), size: CGSize(width: Theme.MenuBar.width, height: 560), name: "menubar", dir: dir)
             both(AnyView(PlanDayView()).environment(model).environment(tasks), size: CGSize(width: Theme.PlanDay.width, height: Theme.PlanDay.height), name: "sheet-planday", dir: dir)
             both(AnyView(MatrixView(openTask: { _ in })).environment(model).environment(tasks), size: windowSize, name: "matrix", dir: dir)
             let now = Int64(Date.now.timeIntervalSince1970 * 1000)
@@ -143,6 +143,95 @@ enum Snapshots {
                 tasks.setOptions(tasks.options.with(sort: "", group: ""))
             }
         }
+    }
+
+    /// The menu bar panel at 10:05 with nothing left, a few tasks and thirty, in both layouts, and its three icons on menu bars.
+    private static func menuBarShots(dir: URL) {
+        let defaults = UserDefaults.standard
+        let keys = [Theme.MenuBar.layoutKey, Theme.MenuBar.habitsKey, AppTheme.lightKey, AppTheme.darkKey]
+        let kept = keys.map { defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, kept) { defaults.set(value, forKey: key) } }
+        keys.forEach { defaults.removeObject(forKey: $0) }
+        let midnight = Calendar.current.startOfDay(for: .now)
+        let clock = MenuBarClock(now: midnight.addingTimeInterval(10 * 3600 + 5 * 60))
+        let evening = MenuBarClock(now: midnight.addingTimeInterval(16 * 3600 + 5 * 60))
+        func shoot(_ name: String, _ tasks: TasksModel, _ habits: HabitsModel, layouts: [MenuBarLayout] = MenuBarLayout.allCases) {
+            let clock = name == "evening" ? evening : clock
+            for layout in layouts {
+                defaults.set(layout.rawValue, forKey: Theme.MenuBar.layoutKey)
+                both(AnyView(MenuBarPanel().environment(tasks).environment(habits).environment(clock)), size: nil, name: "menubar-\(layout.rawValue)-\(name)", dir: dir)
+            }
+        }
+        for sample in ["empty", "few", "many", "events", "evening"] {
+            let core = ZenTaskCore.companion.open(dbPath: nil)
+            let tasks = TasksModel(core: core), habits = HabitsModel(core: core)
+            if sample == "events" { SampleData.shared.addCalendar(core: core, dayStart: Int64(midnight.timeIntervalSince1970 * 1000)) }
+            menuBarSample(core, habits, many: sample == "many" || sample == "evening", done: sample == "empty")
+            wait { await tasks.reload() }
+            shoot(sample, tasks, habits, layouts: sample == "events" ? [.timeline] : MenuBarLayout.allCases)
+            guard sample == "few" else { continue }
+            for (light, dark) in [("warm", "mocha"), ("default", "default"), ("nord", "nord")] {
+                defaults.set(light, forKey: AppTheme.lightKey)
+                defaults.set(dark, forKey: AppTheme.darkKey)
+                shoot("few-\(light)", tasks, habits)
+            }
+            defaults.removeObject(forKey: AppTheme.lightKey)
+            defaults.removeObject(forKey: AppTheme.darkKey)
+        }
+        both(AnyView(MenuBarIconShot()), size: nil, name: "menubar-icon", dir: dir)
+    }
+
+    /// A made-up day for the real panel (`ZENTASK_OPEN_MENUBAR=sample`).
+    static func menuBarDay() -> (TasksModel, HabitsModel) {
+        let core = ZenTaskCore.companion.open(dbPath: nil)
+        let tasks = TasksModel(core: core), habits = HabitsModel(core: core)
+        menuBarSample(core, habits, many: false, done: false)
+        _Concurrency.Task {
+            await tasks.reload()
+            for await _ in core.recordChanges { await tasks.reload() }
+        }
+        return (tasks, habits)
+    }
+
+    private static func menuBarSample(_ core: ZenTaskCore, _ habits: HabitsModel, many: Bool, done: Bool) {
+        let midnight = Calendar.current.startOfDay(for: .now)
+        func add(_ title: String, _ priority: Int32 = 0, day: Int = 0, at hour: Double? = nil, done: Bool) {
+            let ms = Int64(midnight.addingTimeInterval(Double(day) * 86_400 + (hour ?? 0) * 3_600).timeIntervalSince1970 * 1000)
+            let t = core.actions.create(title: title, filter: nil, projectId: nil, priority: KotlinInt(int: priority), tags: [], due: KotlinLong(value: ms), allDay: hour == nil)
+            if done { core.actions.complete(id: t.id) }
+        }
+        add("Tưới cây ban công", 1, at: 8, done: true)
+        add("Gọi cho mẹ", done: true)
+        add("Đóng tiền internet", 5, day: -2, done: done)
+        add("Gọi thợ sửa máy giặt", 3, at: 10.5, done: done)
+        add("Lấy áo ở tiệm giặt", 1, at: 14, done: done)
+        add("Đặt bánh cho tối giao thừa", 5, at: 18.5, done: done)
+        add("Viết thiệp năm mới", done: done)
+        add("Dọn bàn làm việc", done: done)
+        if many {
+            for (i, title) in ["Mua pin cho đồng hồ treo tường", "Gửi ảnh cưới cho bà ngoại và cả nhà ở quê trước khi hết năm", "Đặt lịch rửa xe", "Đổi bóng đèn nhà tắm", "Trả sách thư viện",
+                               "Thay nước hồ cá", "Chép ảnh ra ổ cứng", "Mua giấy gói quà"].enumerated() {
+                add(title, [0, 1, 3][i % 3], at: 11 + Double(i), done: false)
+                add(title + ", lần 2", [0, 5][i % 2], done: false)
+                add(title + ", tuần trước", 0, day: -6, done: false)
+            }
+        }
+        for (name, icon, tone, number) in [("Water", "glass", "blue", true), ("Walk", "shoe", "green", false), ("Read", "book", "amber", false), ("In bed by 23:00", "moon", "violet", false)] {
+            var d = HabitDraft()
+            d.name = name; d.iconId = icon; d.tone = tone; d.isNumber = number
+            if number { d.goal = 8; d.unit = "cups" }
+            habits.save(d, original: nil)
+        }
+        if many {
+            for (name, icon, tone) in [("Stretch", "stretch", "green"), ("Gym", "dumbbell", "pink"), ("Check the calendar", "calendar", "amber"), ("Practise the guitar", "guitar", "teal")] {
+                var d = HabitDraft()
+                d.name = name; d.iconId = icon; d.tone = tone
+                habits.save(d, original: nil)
+            }
+        }
+        let rows = core.habits.rows()
+        if let water = rows.first(where: { $0.habit.name == "Water" }) { core.habitAdd(habitId: water.habit.id, stamp: core.todayStamp(), amount: 5) }
+        if let walk = rows.first(where: { $0.habit.name == "Walk" }) { core.habitCheckIn(habitId: walk.habit.id, stamp: core.todayStamp()) }
     }
 
     /// Week and month with a few sample events (offscreen, in-memory core only).
@@ -456,6 +545,29 @@ enum Snapshots {
         // BGRA to RGBA.
         for i in stride(from: 0, to: width * height * 4, by: 4) { (data[i], data[i + 2]) = (data[i + 2], data[i]) }
         return rep
+    }
+}
+
+/// The three menu bar icons on bars over different wallpapers, at the size they have there.
+private struct MenuBarIconShot: View {
+    private static let bars: [(String, Bool)] = [("#E9EEF6", false), ("#C9DDF7", false), ("#F2D9C4", false), ("#17191F", true), ("#2B4C9B", true), ("#5B3FA8", true), ("#1F5B4A", true)]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Self.bars, id: \.0) { hex, dark in
+                HStack(spacing: Theme.Space.l) {
+                    ForEach(MenuBarIcon.allCases) { icon in
+                        HStack(spacing: Theme.Space.xs) {
+                            Image(nsImage: icon.image)
+                            Text("6").font(.body.weight(.semibold).monospacedDigit())
+                        }
+                    }
+                }
+                .foregroundStyle(dark ? .white : .black)
+                .frame(width: 220, height: 24)
+                .background(Color(hex: hex) ?? .gray)
+            }
+        }
     }
 }
 

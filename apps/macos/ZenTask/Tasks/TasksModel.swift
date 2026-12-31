@@ -488,6 +488,13 @@ final class TasksModel {
         selectCreated(task.id)
     }
 
+    /// Adds to today from outside the main window (the menu bar), whatever list is open there. False = nothing to add.
+    @discardableResult
+    func addToday(_ text: String) -> Bool {
+        let skip = Set(withoutDates(text, []).map { KotlinInt(int: Int32($0)) })
+        return core.quickAdd(text: text, filter: TaskFilterSmart(list: .today), projects: quickAddProjects, ignored: skip) != nil
+    }
+
     func parse(_ text: String, ignored: Set<Int> = []) -> QuickAdd {
         core.parseQuickAdd(text: text, projects: quickAddProjects, ignored: Set(withoutDates(text, ignored).map { KotlinInt(int: Int32($0)) }))
     }

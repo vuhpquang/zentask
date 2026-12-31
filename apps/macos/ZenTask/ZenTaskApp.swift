@@ -57,7 +57,7 @@ struct ZenTaskApp: App {
                 .quickAdd: { tasks.start(); QuickAddWindow.shared.show(tasks: tasks) },
                 .toggleWindow: { toggleMainWindow() },
             ])
-            MenuBarController.shared.start(tasks: tasks)
+            MenuBarController.shared.start(tasks: tasks, habits: _habits.wrappedValue)
             LinkRouter.start(tasks: tasks)
             WidgetRequestRunner.shared.start(tasks: tasks, signedIn: model.signedIn)
         }

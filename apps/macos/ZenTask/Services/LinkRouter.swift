@@ -34,6 +34,10 @@ enum LinkRouter {
     static func open(_ url: URL) {
         guard let link = WidgetLink(url: url) else { return }
         if WidgetLink.isFromWidget(url) { Usage.opened("widget") }
+        open(link)
+    }
+
+    static func open(_ link: WidgetLink) {
         if case .add(let day, let minute) = link {
             guard let tasks else { return }
             tasks.start()
