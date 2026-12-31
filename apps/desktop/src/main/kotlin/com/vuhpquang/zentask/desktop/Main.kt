@@ -23,7 +23,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +37,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -42,6 +44,19 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.vuhpquang.zentask.ZenTaskCore
+import com.vuhpquang.zentask.account.QrLink
+import com.vuhpquang.zentask.account.QrSignIn
+import com.vuhpquang.zentask.account.QrStep
+import com.vuhpquang.zentask.account.SwitchSet
+import com.vuhpquang.zentask.desktop.ui.ArrivalBar
+import com.vuhpquang.zentask.desktop.ui.DevicesCards
+import com.vuhpquang.zentask.desktop.ui.PasswordDialog
+import com.vuhpquang.zentask.desktop.ui.SignInCard
+import com.vuhpquang.zentask.sync.AccountInfo
+import com.vuhpquang.zentask.sync.DeviceInfo
+import com.vuhpquang.zentask.sync.DevicePlatform
+import com.vuhpquang.zentask.sync.SyncErrorKind
+import com.vuhpquang.zentask.sync.SyncException
 import com.vuhpquang.zentask.sync.SyncStatus
 import com.vuhpquang.zentask.tasks.SmartList
 import com.vuhpquang.zentask.tasks.TaskFilter
@@ -55,6 +70,7 @@ import com.vuhpquang.zentask.desktop.ui.TodayArea
 import com.vuhpquang.zentask.desktop.ui.Zen
 import com.vuhpquang.zentask.desktop.ui.ZenTheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import java.io.File
@@ -67,10 +83,36 @@ fun main() {
         val data = todayData(state)
         Snapshot.render("today", dark = false) { ShellPreview(state.core, data) }
         Snapshot.render("today", dark = true) { ShellPreview(state.core, data) }
+        accountShots()
         state.core.stopSync()
         return
     }
     desktopApp()
+}
+
+/** Signing in with a phone and the devices, with made-up content. */
+private fun accountShots() {
+    val link = QrLink.of(ZenTaskCore.DEFAULT_SERVER, "H4TN9WKC")
+    val steps = mapOf(
+        "scan" to QrStep.Scan("H4TN9WKC", link, 108_000), "pick" to QrStep.Pick(47, 81_000), "expired" to QrStep.Expired(link), "refused" to QrStep.Refused,
+        "done" to QrStep.Done, "off" to QrStep.Off, "problem" to QrStep.Problem("No connection to the server"),
+    )
+    val now = System.currentTimeMillis()
+    fun device(id: String, name: String, platform: String?, minutes: Int, by: String? = null, scope: String = "full") =
+        DeviceInfo(id, name, now, now - minutes * 60_000L, scope, platform, approvedBy = by, approvedByName = by, place = "Da Lat", current = id == "me")
+    val info = AccountInfo(
+        listOf(device("me", "Desktop · penguin", "linux", 0, "Pixel 9"), device("p", "Pixel 9", "phone", 1), device("m", "MacBook", "mac", 900, "Pixel 9"), device("a", "Claude", null, 4000, scope = "mcp")),
+        phoneSignIn = true,
+    )
+    for (dark in listOf(false, true)) {
+        for ((name, step) in steps) Snapshot.render("signin-$name", dark) { SignInPage { SignInCard(step, if (name == "off") "Wrong password" else null, false, now = 0, onNewCode = {}, onPassword = {}) } }
+        Snapshot.render("devices", dark) {
+            Column(Modifier.fillMaxSize().background(Zen.colors.window)) {
+                ArrivalBar(info.devices[2], {}, {})
+                Column(Modifier.width(480.dp).padding(Zen.Space.l), verticalArrangement = Arrangement.spacedBy(Zen.Space.m)) { DevicesCards(info, null, {}, { _, _ -> }, {}, {}) }
+            }
+        }
+    }
 }
 
 @Composable
@@ -92,16 +134,17 @@ private fun desktopApp() = application {
     val state = remember { DesktopState.open() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { state.updater.start(scope) }
+    val window = rememberWindowState(width = 1280.dp, height = 800.dp)
     Window(
         onCloseRequest = {
             state.core.stopSync()
             exitApplication()
         },
         title = "ZenTask",
-        state = rememberWindowState(width = 1280.dp, height = 800.dp),
+        state = window,
     ) {
         ZenTheme {
-            App(state, onQuit = {
+            App(state, minimized = window.isMinimized, onQuit = {
                 state.core.stopSync()
                 exitApplication()
             })
@@ -127,23 +170,52 @@ class DesktopState(
         }
     }
 
+    /** Why the sign-in card is back, when it wasn't the owner's doing. */
+    var ended by mutableStateOf<String?>(null)
+        private set
+
     /** Returns null when signed in, else the message to show. */
     suspend fun signIn(password: String): String? = try {
-        val token = core.login(password, deviceName())
-        prefs.put(TOKEN_KEY, token)
-        signedIn = true
-        core.startSync()
+        keep(core.login(password, deviceName(), platform()))
+        enter()
         null
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
-        if (e.message?.contains("401") == true) "Wrong password" else "Couldn't reach the ZenTask server (${e.message ?: e::class.simpleName})"
+    } catch (e: SyncException) {
+        when {
+            e.kind == SyncErrorKind.UNAUTHORIZED -> "Wrong password"
+            e.status == 429 -> "Too many wrong passwords. Try again in 15 minutes"
+            e.kind == SyncErrorKind.NETWORK -> "Can't reach the ZenTask server. Check your connection and try again"
+            else -> "The ZenTask server didn't answer (${e.message})"
+        }
     }
 
-    fun signOut() {
+    /** One per sign-in screen; the session is kept at once, [enter] opens the app after the tick. */
+    fun phoneSignIn(): QrSignIn = core.qrSignIn(deviceName(), if (platform() == DevicePlatform.WINDOWS) "ZenTask for Windows" else "ZenTask for Linux", platform(), ::keep)
+
+    private fun keep(token: String) {
+        prefs.put(TOKEN_KEY, token)
+        core.startSync()
+    }
+
+    fun enter() {
+        ended = null
+        signedIn = true
+    }
+
+    /** Also ends the session on the server, when it can be reached. */
+    fun signOut(withLetIn: Boolean = false) {
+        core.signOut(withLetIn)
+        prefs.remove(TOKEN_KEY)
+        signedIn = false
+    }
+
+    /** Signed out from another device: back to the sign-in card, with the tasks kept. */
+    fun endedByServer() {
         core.stopSync()
         core.token = null
         prefs.remove(TOKEN_KEY)
+        ended = "Signed out by the server. Sign in again"
         signedIn = false
     }
 
@@ -167,6 +239,8 @@ class DesktopState(
             return DesktopState(core, prefs, updater)
         }
 
+        private fun platform(): String = if (System.getProperty("os.name").startsWith("Windows")) DevicePlatform.WINDOWS else DevicePlatform.LINUX
+
         private fun deviceName(): String = try {
             "Desktop · " + InetAddress.getLocalHost().hostName
         } catch (_: Exception) {
@@ -176,9 +250,9 @@ class DesktopState(
 }
 
 @Composable
-private fun App(state: DesktopState, onQuit: () -> Unit) {
+private fun App(state: DesktopState, minimized: Boolean, onQuit: () -> Unit) {
     if (!state.signedIn) {
-        LoginScreen(state)
+        LoginScreen(state, minimized)
         return
     }
     val core = state.core
@@ -188,6 +262,8 @@ private fun App(state: DesktopState, onQuit: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     val sync by core.syncStatus.collectAsState()
+    val arrivals by core.account.arrivals.collectAsState()
+    LaunchedEffect(sync) { if ((sync as? SyncStatus.Failed)?.kind == SyncErrorKind.UNAUTHORIZED) state.endedByServer() }
 
     // Reload after every local or synced change (the core emits on each write).
     LaunchedEffect(Unit) {
@@ -197,22 +273,37 @@ private fun App(state: DesktopState, onQuit: () -> Unit) {
         }
     }
 
-    Row(Modifier.fillMaxSize().background(Zen.colors.window)) {
-        Rail(
-            selected = area,
-            onSelect = { area = it },
-            signedIn = state.signedIn,
-            syncWarning = sync is SyncStatus.Failed,
-            syncing = sync is SyncStatus.Syncing,
-            onSync = { core.requestSync() },
-            onSettings = { settings = true },
-        )
-        Box(Modifier.weight(1f).fillMaxSize()) {
-            val d = data
-            when {
-                area != Area.Today -> ComingSoon(area.title)
-                d == null -> Box(Modifier.fillMaxSize())
-                else -> TodayArea(core, d, onAdd = { adding = true }, modifier = Modifier.fillMaxSize())
+    Column(Modifier.fillMaxSize().background(Zen.colors.window)) {
+        arrivals.firstOrNull()?.let { device ->
+            val seen = { core.account.acknowledge(listOf(device.id)) }
+            ArrivalBar(device, onKnown = seen, onSignOut = {
+                scope.launch {
+                    try {
+                        core.account.signOut(device.id, withLetIn = true)
+                        seen()
+                    } catch (_: SyncException) {
+                        settings = true // The devices there say what is wrong.
+                    }
+                }
+            })
+        }
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+            Rail(
+                selected = area,
+                onSelect = { area = it },
+                signedIn = state.signedIn,
+                syncWarning = sync is SyncStatus.Failed,
+                syncing = sync is SyncStatus.Syncing,
+                onSync = { core.requestSync() },
+                onSettings = { settings = true },
+            )
+            Box(Modifier.weight(1f).fillMaxSize()) {
+                val d = data
+                when {
+                    area != Area.Today -> ComingSoon(area.title)
+                    d == null -> Box(Modifier.fillMaxSize())
+                    else -> TodayArea(core, d, onAdd = { adding = true }, modifier = Modifier.fillMaxSize())
+                }
             }
         }
     }
@@ -233,44 +324,41 @@ private fun App(state: DesktopState, onQuit: () -> Unit) {
 }
 
 @Composable
-private fun LoginScreen(state: DesktopState) {
-    var password by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+private fun LoginScreen(state: DesktopState, minimized: Boolean) {
+    var error by remember { mutableStateOf(state.ended) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Column(
-        Modifier.fillMaxSize().background(Zen.colors.window).padding(32.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(
-            Modifier.width(360.dp).clipCard().background(Zen.colors.card).padding(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text("ZenTask", color = Zen.colors.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text("Sign in with your server password", color = Zen.colors.secondary, fontSize = 12.sp)
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it; error = null },
-                label = { Text("Password") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            error?.let { Text(it, color = Zen.colors.high, fontSize = 12.sp) }
-            Button(
-                enabled = password.isNotBlank() && !busy,
-                onClick = {
-                    busy = true
-                    scope.launch {
-                        error = state.signIn(password)
-                        busy = false
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Zen.colors.accent, contentColor = Zen.colors.onAccent),
-            ) { Text(if (busy) "Signing in…" else "Sign in") }
+    val qr = remember { state.phoneSignIn() }
+    val step by qr.step.collectAsState()
+    DisposableEffect(qr) { onDispose { qr.close() } }
+    LaunchedEffect(minimized) {
+        // Coming back to a code that ended meanwhile is like opening the page: a new one.
+        val ended = (qr.step.value as? QrStep.Scan)?.let { it.until < System.currentTimeMillis() } == true
+        if (minimized) qr.hide() else if (ended) qr.renew() else qr.show()
+    }
+    LaunchedEffect(step) {
+        if (step == QrStep.Done) {
+            delay(Zen.SignIn.TICK_STAYS_MS)
+            state.enter()
         }
+    }
+    SignInPage {
+        SignInCard(step, error, busy, onNewCode = qr::renew, onPassword = { password ->
+            busy = true
+            error = null
+            scope.launch {
+                error = state.signIn(password)
+                busy = false
+            }
+        })
+    }
+}
+
+@Composable
+private fun SignInPage(content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().background(Zen.colors.window).padding(Zen.Space.xxl), Arrangement.spacedBy(Zen.Space.xl, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Text("ZenTask", color = Zen.colors.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        content()
     }
 }
 
@@ -320,7 +408,7 @@ private fun SettingsDialog(state: DesktopState, sync: SyncStatus, onDismiss: () 
     var autoCheck by remember { mutableStateOf(updater.autoCheck) }
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.width(480.dp).clipCard().background(Zen.colors.window).padding(Zen.Space.l),
+            Modifier.width(480.dp).clipCard().background(Zen.colors.window).verticalScroll(rememberScrollState()).padding(Zen.Space.l),
             verticalArrangement = Arrangement.spacedBy(Zen.Space.m),
         ) {
             Text("Settings", color = Zen.colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -330,11 +418,8 @@ private fun SettingsDialog(state: DesktopState, sync: SyncStatus, onDismiss: () 
                     Text(syncText(sync), color = Zen.colors.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
                     OutlinedButton(onClick = { state.core.requestSync() }) { Text("Sync now") }
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = Zen.Card.rowPadding, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Sign out of this device", color = Zen.colors.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    OutlinedButton(onClick = { state.signOut(); onDismiss() }) { Text("Sign out") }
-                }
             }
+            Devices(state, onDismiss)
             CardCaption("Updates")
             CardBox {
                 Column(Modifier.fillMaxWidth().padding(horizontal = Zen.Card.rowPadding, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -370,6 +455,54 @@ private fun SettingsDialog(state: DesktopState, sync: SyncStatus, onDismiss: () 
         if (update is UpdateState.HandedToInstaller) {
             kotlinx.coroutines.delay(1500)
             onQuit()
+        }
+    }
+}
+
+/** The devices in Settings, from the server each time the dialog opens and after each change. */
+@Composable
+private fun Devices(state: DesktopState, onSignedOut: () -> Unit) {
+    val account = state.core.account
+    val scope = rememberCoroutineScope()
+    var info by remember { mutableStateOf<AccountInfo?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var asking by remember { mutableStateOf(false) }
+    var wrong by remember { mutableStateOf<String?>(null) }
+
+    fun change(what: suspend () -> Unit) = scope.launch {
+        try {
+            what()
+            info = account.load()
+            problem = null
+            account.acknowledge(info!!.devices.map { it.id })
+        } catch (e: SyncException) {
+            problem = if (e.kind == SyncErrorKind.NETWORK) "No connection to the server" else "The server didn't answer"
+        }
+    }
+    fun switch(on: Boolean) = change {
+        when (account.setPhoneSignIn(on)) {
+            SwitchSet.DONE -> asking = false
+            SwitchSet.PASSWORD_NEEDED -> asking = true
+            SwitchSet.FAILED -> account.load() // Says why: offline or not.
+        }
+    }
+    LaunchedEffect(Unit) { change {} }
+
+    DevicesCards(
+        info, problem, onRetry = { change {} },
+        onSignOut = { device, withLetIn ->
+            if (device.current) {
+                state.signOut(withLetIn)
+                onSignedOut()
+            } else change { account.signOut(device.id, withLetIn) }
+        },
+        onSignOutOthers = { change { account.signOutOthers() } },
+        onSwitch = { switch(it) },
+    )
+    if (asking) PasswordDialog(wrong, onDismiss = { asking = false; wrong = null }) { password ->
+        scope.launch {
+            wrong = account.confirmPassword(password)
+            if (wrong == null) switch(true)
         }
     }
 }

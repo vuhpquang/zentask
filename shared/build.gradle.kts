@@ -83,13 +83,21 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.ktor.client.mock)
         }
-        androidMain.dependencies {
-            implementation(libs.sqldelight.android)
-            implementation(libs.ktor.client.okhttp)
+        androidMain {
+            kotlin.srcDir("src/jvmAndAndroidMain/kotlin")
+            dependencies {
+                implementation(libs.sqldelight.android)
+                implementation(libs.ktor.client.okhttp)
+                implementation(libs.zxing.core)
+            }
         }
-        jvmMain.dependencies {
-            implementation(libs.sqldelight.jvm)
-            implementation(libs.ktor.client.cio)
+        jvmMain {
+            kotlin.srcDir("src/jvmAndAndroidMain/kotlin")
+            dependencies {
+                implementation(libs.sqldelight.jvm)
+                implementation(libs.ktor.client.cio)
+                implementation(libs.zxing.core)
+            }
         }
         if (HostManager.hostIsMac) {
             macosMain.dependencies {
