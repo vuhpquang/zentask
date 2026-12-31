@@ -5,8 +5,8 @@ import XCTest
 
 @MainActor
 final class AccountTests: XCTestCase {
-    private func model() -> AppModel {
-        AppModel(core: ZenTaskCore.companion.open(dbPath: nil), keychain: Keychain(service: "com.vuhpquang.zentask.tests.account", directory: FileManager.default.temporaryDirectory.appendingPathComponent("zt-account-secrets")))
+    private func model(core: ZenTaskCore = ZenTaskCore.companion.open(dbPath: nil)) -> AppModel {
+        AppModel(core: core, keychain: Keychain(service: "com.vuhpquang.zentask.tests.account", directory: FileManager.default.temporaryDirectory.appendingPathComponent("zt-account-secrets")))
     }
 
     /// What is drawn is what a phone reads.
@@ -46,5 +46,17 @@ final class AccountTests: XCTestCase {
         XCTAssertNil(m.account.info)
         XCTAssertEqual(m.account.step, .asking)
         XCTAssertNil(m.core.token)
+    }
+
+    /// The server can't be reached: the devices this Mac let in are still signed in, so this Mac is too, and the page says so.
+    func testSigningOutWithTheOthersWaitsForTheServer() async {
+        let m = model(core: ZenTaskCore.companion.open(dbPath: nil, serverUrl: "http://127.0.0.1:9"))
+        m.previewSignedIn()
+        m.account.online = true
+        m.core.token = "made-up"
+        await m.account.attempt { try await m.signOutWithLetIn() }
+        XCTAssertTrue(m.signedIn)
+        XCTAssertEqual(m.core.token, "made-up")
+        XCTAssertNotNil(m.account.problem)
     }
 }

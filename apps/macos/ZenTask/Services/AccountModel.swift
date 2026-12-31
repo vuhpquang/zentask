@@ -140,13 +140,20 @@ final class AccountModel {
 
     private func setSwitch(_ on: Bool) async -> SwitchSet { (try? await core.account.setPhoneSignIn(on: on)) ?? .failed }
 
-    private func change(_ what: @escaping () async throws -> Void) async {
-        guard online else { return }
+    private func change(_ what: () async throws -> Void) async {
+        if await attempt(what) { await load() }
+    }
+
+    /// Runs [what]; when it fails, the page says why.
+    @discardableResult
+    func attempt(_ what: () async throws -> Void) async -> Bool {
+        guard online else { return false }
         do {
             try await what()
-            await load()
+            return true
         } catch {
             problem = AppModel.describe(error, server: false)
+            return false
         }
     }
 }

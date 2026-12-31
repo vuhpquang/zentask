@@ -317,7 +317,13 @@ private struct DevicesSections: View {
     private func letIn(_ device: DeviceInfo) -> [DeviceInfo] { account.info?.devices.filter { device.letIn.contains($0.id) } ?? [] }
 
     private func signOut(_ device: DeviceInfo, all: Bool) {
-        if device.current { model.signOut(withLetIn: all) } else { _Concurrency.Task { await account.signOut(device, withLetIn: all) } }
+        if !device.current {
+            _Concurrency.Task { await account.signOut(device, withLetIn: all) }
+        } else if all {
+            _Concurrency.Task { await account.attempt { try await model.signOutWithLetIn() } }
+        } else {
+            model.signOut()
+        }
     }
 }
 

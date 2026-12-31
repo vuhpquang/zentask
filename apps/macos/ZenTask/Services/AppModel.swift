@@ -93,7 +93,7 @@ final class AppModel {
         do {
             try keychain.write(token, for: Keychain.Account.serverToken)
         } catch {
-            core.signOut(withLetIn: false)
+            core.signOut()
             signInError = error.localizedDescription
             return
         }
@@ -102,9 +102,15 @@ final class AppModel {
         core.startSync()
     }
 
-    /// Also ends the session on the server, when it can be reached.
-    func signOut(withLetIn: Bool = false) {
-        core.signOut(withLetIn: withLetIn)
+    /// This Mac alone: at once. The session also ends on the server, when it can be reached.
+    func signOut() {
+        core.signOut()
+        forgetSession()
+    }
+
+    /// Together with the devices this Mac let in. When it throws, the server didn't do it and everything is still signed in.
+    func signOutWithLetIn() async throws {
+        try await core.signOutWithLetIn()
         forgetSession()
     }
 

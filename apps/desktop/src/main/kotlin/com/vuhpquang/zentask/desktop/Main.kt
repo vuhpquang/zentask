@@ -203,9 +203,16 @@ class DesktopState(
         signedIn = true
     }
 
-    /** Also ends the session on the server, when it can be reached. */
-    fun signOut(withLetIn: Boolean = false) {
-        core.signOut(withLetIn)
+    /** This computer alone: at once. The session also ends on the server, when it can be reached. */
+    fun signOut() {
+        core.signOut()
+        prefs.remove(TOKEN_KEY)
+        signedIn = false
+    }
+
+    /** Together with the devices it let in. When it throws, the server didn't do it and everything is still signed in. */
+    suspend fun signOutWithLetIn() {
+        core.signOutWithLetIn()
         prefs.remove(TOKEN_KEY)
         signedIn = false
     }
@@ -469,15 +476,17 @@ private fun Devices(state: DesktopState, onSignedOut: () -> Unit) {
     var asking by remember { mutableStateOf(false) }
     var wrong by remember { mutableStateOf<String?>(null) }
 
-    fun change(what: suspend () -> Unit) = scope.launch {
+    fun attempt(what: suspend () -> Unit) = scope.launch {
         try {
             what()
-            info = account.load()
             problem = null
-            account.acknowledge(info!!.devices.map { it.id })
         } catch (e: SyncException) {
             problem = if (e.kind == SyncErrorKind.NETWORK) "No connection to the server" else "The server didn't answer"
         }
+    }
+    fun change(what: suspend () -> Unit) = attempt {
+        what()
+        info = account.load().also { now -> account.acknowledge(now.devices.map { it.id }) }
     }
     fun switch(on: Boolean) = change {
         when (account.setPhoneSignIn(on)) {
@@ -491,10 +500,11 @@ private fun Devices(state: DesktopState, onSignedOut: () -> Unit) {
     DevicesCards(
         info, problem, onRetry = { change {} },
         onSignOut = { device, withLetIn ->
-            if (device.current) {
-                state.signOut(withLetIn)
-                onSignedOut()
-            } else change { account.signOut(device.id, withLetIn) }
+            when {
+                !device.current -> change { account.signOut(device.id, withLetIn) }
+                withLetIn -> attempt { state.signOutWithLetIn(); onSignedOut() }
+                else -> { state.signOut(); onSignedOut() }
+            }
         },
         onSignOutOthers = { change { account.signOutOthers() } },
         onSwitch = { switch(it) },

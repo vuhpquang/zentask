@@ -14,6 +14,7 @@ import com.vuhpquang.zentask.account.QrSignIn
 import com.vuhpquang.zentask.sync.QrRequest
 import com.vuhpquang.zentask.sync.SyncApi
 import com.vuhpquang.zentask.sync.SyncEngine
+import com.vuhpquang.zentask.sync.SyncErrorKind
 import com.vuhpquang.zentask.sync.SyncException
 import com.vuhpquang.zentask.sync.SyncScheduler
 import com.vuhpquang.zentask.sync.SyncStatus
@@ -609,19 +610,34 @@ class ZenTaskCore(
 
     /**
      * Signs this device out: here at once, and on the server when it can be reached (otherwise the device stays in the list, to be signed out from another
-     * one). Tasks and changes that aren't synced yet stay on the device. [withLetIn]: also the devices that came in through this one.
+     * one). Tasks and changes that aren't synced yet stay on the device.
      */
-    fun signOut(withLetIn: Boolean = false) {
+    fun signOut() {
         stopSync()
         val old = token ?: return
         token = null
         scope.launch {
             try {
-                api.signOutDevice("current", withLetIn, bearer = old)
+                api.signOutDevice("current", letIn = false, bearer = old)
             } catch (_: SyncException) {
                 // Offline, or signed out there already.
             }
         }
+    }
+
+    /**
+     * Signs this device out together with the devices that came in through it. Only this session can do that from here, so it is kept until the server has
+     * done it: when this throws, everything is still signed in.
+     */
+    @Throws(Exception::class)
+    suspend fun signOutWithLetIn() {
+        try {
+            api.signOutDevice("current", letIn = true)
+        } catch (e: SyncException) {
+            if (e.kind != SyncErrorKind.UNAUTHORIZED) throw e // Signed out there already.
+        }
+        stopSync()
+        token = null
     }
 
     /** Starts background sync (debounced on changes, every 5 minutes) and syncs once now. */
