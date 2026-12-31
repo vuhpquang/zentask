@@ -736,6 +736,24 @@ enum Theme {
         static let sheetWidth: CGFloat = 460
     }
 
+    /** Settings → Account & sync: the code for a phone, and the devices. */
+    enum SignIn {
+        /// The code, the number, the tick: all the same square, so nothing jumps.
+        static let square: CGFloat = 196
+        /// White around the code, at least; the modules are whole points (the owner's screen is 1x).
+        static let quiet: CGFloat = 14
+        static let half: CGFloat = 212
+        static let number: CGFloat = 84
+        static let mark: CGFloat = 48
+        static let footer: CGFloat = 20
+        static let codeTracking: CGFloat = 1
+        /// The drawn code once it has ended.
+        static let ended: Double = 0.12
+        static let deviceIcon: CGFloat = 20
+        /// Seconds the "Signed in" tick stays.
+        static let tickStays: Double = 1.2
+    }
+
     enum Size {
         static let heroIcon: CGFloat = 44
         static let summaryWidth: CGFloat = 420

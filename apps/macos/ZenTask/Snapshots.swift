@@ -26,11 +26,11 @@ enum Snapshots {
         focusDefaults.removePersistentDomain(forName: "zt.snapshot.focus")
         let focus = FocusModel(core: model.core, defaults: focusDefaults)
         let settings: [(String, AnyView, CGSize)] = [
-            ("settings-account", AnyView(AccountSettings().frame(width: Theme.Size.settingsWidth)), CGSize(width: 540, height: 300)),
             ("settings-ticktick", AnyView(TickTickSettings().frame(width: Theme.Size.settingsWidth)), CGSize(width: 540, height: 520)),
             ("settings-smartlists", AnyView(SmartListSettings().frame(width: Theme.Size.settingsWidth)), CGSize(width: 540, height: 480)),
         ]
         for (name, view, size) in settings { both(view.environment(model), size: size, name: name, dir: dir) }
+        accountShots(model, tasks, dir: dir)
         both(AnyView(NotificationSettings().frame(width: Theme.Size.settingsWidth)).environment(model).environment(tasks), size: CGSize(width: 540, height: 760), name: "settings-notifications", dir: dir)
         wait { await tasks.reload() }
         both(AnyView(MainWindow()).environment(model).environment(tasks).environment(panel).environment(focus), size: windowSize, name: "tasks-empty", dir: dir)
@@ -466,6 +466,39 @@ enum Snapshots {
                  name: "settings-pane-\(pane.rawValue)", dir: dir)
         }
         UserDefaults.standard.set(SettingsPane.general.rawValue, forKey: SettingsPane.storageKey)
+    }
+
+    /// Settings → Account & sync in the real window: every step of signing in with a phone, and the devices (made up).
+    private static func accountShots(_ model: AppModel, _ tasks: TasksModel, dir: URL) {
+        let calendar = CalendarModel(core: model.core)
+        func shot(_ name: String) {
+            UserDefaults.standard.set(SettingsPane.account.rawValue, forKey: SettingsPane.storageKey)
+            both(AnyView(SettingsView().environment(model).environment(tasks).environment(calendar)),
+                 size: CGSize(width: Theme.Size.settingsSidebar + Theme.Size.settingsWidth, height: Theme.Size.settingsHeight), name: "account-\(name)", dir: dir)
+        }
+        let link = QrLink.shared.of(server: model.core.serverUrl, code: "H4TN9WKC")
+        let steps: [(String, AccountModel.Step)] = [
+            ("scan", .scan(code: "H4TN9WKC", link: link, until: .now + 108)), ("pick", .pick(number: 47, until: .now + 81)), ("expired", .expired(link: link)),
+            ("refused", .refused), ("done", .done), ("off", .off), ("problem", .problem("No connection to the server")),
+        ]
+        for (name, step) in steps { model.account.step = step; shot(name) }
+        model.account.step = .off
+        model.signInError = "Wrong password"
+        shot("wrong")
+        model.signInError = nil
+        model.account.step = .asking
+        func device(_ id: String, _ name: String, _ platform: String?, ago: Double, by: String? = nil, scope: String = "full", letIn: [String] = []) -> DeviceInfo {
+            let at = Int64((Date.now.timeIntervalSince1970 - ago * 60) * 1000)
+            return DeviceInfo(id: id, name: name, createdAt: at, lastSeenAt: at, scope: scope, platform: platform, madeBy: by == nil ? "password" : "qr", approvedBy: by.map { _ in "phone" },
+                              approvedByName: by, place: nil, current: id == "mac", letIn: letIn)
+        }
+        model.account.info = AccountInfo(devices: [
+            device("mac", "MacBook", "mac", ago: 0), device("phone", "Pixel 9", "phone", ago: 1, letIn: ["linux", "watch"]), device("linux", "Linux desktop", "linux", ago: 760, by: "Pixel 9"),
+            device("watch", "Pixel Watch", "watch", ago: 3200, by: "Pixel 9"), device("ai", "Claude", nil, ago: 5000, scope: "mcp"),
+        ], phoneSignIn: true)
+        model.previewSignedIn()
+        shot("devices")
+        model.signOut()
     }
 
     private static let windowSize = CGSize(width: 1100, height: 720)

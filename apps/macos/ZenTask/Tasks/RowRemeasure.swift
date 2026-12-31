@@ -46,7 +46,7 @@ extension View {
 }
 
 /// Reports whether the hosting window is visible on screen (not minimised, hidden or fully covered).
-private struct WindowVisibilityReader: NSViewRepresentable {
+struct WindowVisibilityReader: NSViewRepresentable {
     let changed: (Bool) -> Void
 
     func makeNSView(context: Context) -> VisibilityView {

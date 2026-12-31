@@ -44,6 +44,7 @@ struct ZenTaskApp: App {
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
             let reminders = Reminders(core: model.core)
             tasks.reminders = reminders
+            reminders.watchDevices()
             DateMenuPopover.start()
             model.start()
             ScriptRunner.shared.start(core: model.core, reminders: reminders)

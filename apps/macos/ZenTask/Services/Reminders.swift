@@ -21,6 +21,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         static let askQuit = "zentask.ask.quit"
         static let askLimit = "zentask.ask.limit"
         static let wait = "zentask.wait"
+        static let device = "zentask.device"
     }
     /// Actions of a notification (their ids are only read back by this version's handler).
     private enum Act {
@@ -36,11 +37,14 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         static let amount = "ask.amount"
         static let won = "wait.won"
         static let gaveIn = "wait.gavein"
+        static let knownDevice = "device.known"
+        static let signItOut = "device.signout"
     }
     /// Kinds only this Mac makes, next to `PlannedReminder.KIND_*`.
     private enum Kind {
         static let script = "script"
         static let wait = "wait"
+        static let device = "device"
     }
     private static let snoozePrefix = "snooze."
     /// Louder and longer than the default sound ("loudly, like an alarm"); made by scripts/make-alarm.py.
@@ -71,6 +75,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
             category(Category.askQuit, [action(Act.clean, "Stayed clean"), action(Act.slipped, "I slipped")]),
             category(Category.askLimit, [UNTextInputNotificationAction(identifier: Act.amount, title: "Add", options: [], textInputButtonTitle: "Add", textInputPlaceholder: "Amount"), action(Act.clean, "None")]),
             category(Category.wait, [action(Act.won, "I made it"), action(Act.gaveIn, "I slipped")]),
+            category(Category.device, [action(Act.knownDevice, "It was me"), UNNotificationAction(identifier: Act.signItOut, title: "Sign it out", options: .destructive)]),
         ])
     }
 
@@ -159,6 +164,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         let kind: String
         let taskId: String
         let habitId: String
+        let deviceId: String
         let stamp: Int32
         let title: String
         let body: String
@@ -173,6 +179,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
             kind = info["kind"] as? String ?? PlannedReminder.companion.KIND_TASK
             taskId = info["taskId"] as? String ?? ""
             habitId = info["habitId"] as? String ?? ""
+            deviceId = info["deviceId"] as? String ?? ""
             stamp = Int32(info["stamp"] as? Int ?? 0)
             title = info["title"] as? String ?? ""
             body = info["body"] as? String ?? ""
@@ -198,6 +205,10 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
             if let amount = AmountPopover.number(payload.text), amount > 0 { core.habitAdd(habitId: payload.habitId, stamp: payload.stamp, amount: amount) } else { NSApp.activate() }
         case Act.won: ReminderRunner.shared.waited(payload.habitId, won: true)
         case Act.gaveIn: ReminderRunner.shared.waited(payload.habitId, won: false)
+        case Act.knownDevice: break
+        case Act.signItOut:
+            // With whatever it let in itself. If it can't be reached now, the devices page says so.
+            _Concurrency.Task { do { try await core.account.signOut(id: payload.deviceId, withLetIn: true) } catch { MenuBarActions.openSettings(.account) } }
         case let a where a.hasPrefix(Self.snoozePrefix):
             snooze(payload, option: String(a.dropFirst(Self.snoozePrefix.count)), requestId: requestId)
         case UNNotificationDefaultActionIdentifier:
@@ -222,6 +233,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func open(_ p: Payload) {
+        if p.kind == Kind.device { return MenuBarActions.openSettings(.account) }
         if p.kind == PlannedReminder.companion.KIND_TASK, !p.taskId.isEmpty, let url = URL(string: "zentask://task/\(p.taskId)") {
             NSWorkspace.shared.open(url)
         } else {
@@ -256,6 +268,33 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func cancelWait(_ habitId: String) { center.removePendingNotificationRequests(withIdentifiers: ["zn.wait.\(habitId)"]) }
+
+    // MARK: Devices
+
+    /// "MacBook signed in", on every device but the phone that let it in. Told only once it was really handed to the system; until then the core keeps it.
+    func watchDevices() {
+        _Concurrency.Task {
+            for await devices in core.account.arrivals {
+                for device in devices where await deviceCameIn(device) { core.account.acknowledge(ids: [device.id]) }
+            }
+        }
+    }
+
+    private func deviceCameIn(_ device: DeviceInfo) async -> Bool {
+        guard await authorized(ask: true) else { return false }
+        let content = UNMutableNotificationContent()
+        content.title = "\(device.name) signed in"
+        content.body = DeviceText.shared.arrival(device: device)
+        content.categoryIdentifier = Category.device
+        content.sound = .default
+        content.userInfo = ["kind": Kind.device, "deviceId": device.id]
+        do {
+            try await center.add(UNNotificationRequest(identifier: "zn.device.\(device.id)", content: content, trigger: nil))
+            return true
+        } catch {
+            return false
+        }
+    }
 
     // MARK: Scripts
 

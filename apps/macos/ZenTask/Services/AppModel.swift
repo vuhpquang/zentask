@@ -15,7 +15,10 @@ final class AppModel {
     let core: ZenTaskCore
     private let keychain: Keychain
 
-    static let serverHost = URL(string: ZenTaskCore.companion.DEFAULT_SERVER)?.host() ?? ZenTaskCore.companion.DEFAULT_SERVER
+    /// The devices that are signed in, and signing this Mac in with a phone.
+    let account: AccountModel
+
+    var serverHost: String { URL(string: core.serverUrl)?.host() ?? core.serverUrl }
 
     private(set) var signedIn = false
     private(set) var signingIn = false
@@ -37,6 +40,8 @@ final class AppModel {
     init(core: ZenTaskCore, keychain: Keychain) {
         self.core = core
         self.keychain = keychain
+        account = AccountModel(core: core)
+        account.signedIn = { [weak self] token in self?.finishSignIn(token) }
     }
 
     /// The app's own model: database in Application Support, secrets in the Keychain (separate for Debug).
@@ -46,11 +51,19 @@ final class AppModel {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent(folder, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let core = ZenTaskCore.companion.open(dbPath: dir.appendingPathComponent("zentask.db").path)
+        let db = dir.appendingPathComponent("zentask.db").path
+        #if DEBUG
+        // A server on this machine, with a folder of its own: `ZENTASK_SERVER=http://127.0.0.1:3100 ZENTASK_DB=/tmp/x.db`.
+        if let server = ProcessInfo.processInfo.environment["ZENTASK_SERVER"], let other = ProcessInfo.processInfo.environment["ZENTASK_DB"] {
+            return AppModel(core: ZenTaskCore.companion.open(dbPath: other, serverUrl: server), keychain: Keychain(service: bundleId + ".local"))
+        }
+        #endif
+        let core = ZenTaskCore.companion.open(dbPath: db)
         return AppModel(core: core, keychain: Keychain(service: bundleId))
     }
 
     func start() {
+        account.online = true
         hasCookie = keychain.read(Keychain.Account.ticktickCookie) != nil
         if let token = keychain.read(Keychain.Account.serverToken) {
             core.token = token
@@ -69,23 +82,53 @@ final class AppModel {
         signInError = nil
         defer { signingIn = false }
         do {
-            let name = Host.current().localizedName ?? "Mac"
-            let token = try await core.login(password: password, deviceName: name)
-            try keychain.write(token, for: Keychain.Account.serverToken)
-            signedIn = true
-            core.startSync()
+            finishSignIn(try await core.login(password: password, deviceName: AccountModel.deviceName, platform: DevicePlatform.shared.MAC))
         } catch {
             signInError = Self.describe(error, server: true)
         }
     }
 
-    func signOut() {
-        core.stopSync()
-        core.token = nil
+    /// The core already signs its calls with [token] (typed password, or let in by a phone).
+    private func finishSignIn(_ token: String) {
+        do {
+            try keychain.write(token, for: Keychain.Account.serverToken)
+        } catch {
+            core.signOut(withLetIn: false)
+            signInError = error.localizedDescription
+            return
+        }
+        signInError = nil
+        signedIn = true
+        core.startSync()
+    }
+
+    /// Also ends the session on the server, when it can be reached.
+    func signOut(withLetIn: Bool = false) {
+        core.signOut(withLetIn: withLetIn)
+        forgetSession()
+    }
+
+    private func forgetSession() {
         keychain.delete(Keychain.Account.serverToken)
         signedIn = false
         syncText = "Not signed in"
         syncFailed = false
+        account.forget()
+    }
+
+    /// Snapshots only: looks signed in, asks nobody.
+    func previewSignedIn() {
+        signedIn = true
+        syncText = "Synced just now"
+    }
+
+    /// Signed out from another device: back to the sign-in card. Tasks stay on this Mac.
+    private func endedByServer() {
+        guard signedIn else { return }
+        core.stopSync()
+        core.token = nil
+        forgetSession()
+        signInError = "Signed out by the server. Sign in again"
     }
 
     func syncNow() {
@@ -107,9 +150,9 @@ final class AppModel {
                 syncFailed = false
                 refresh()
             case .failed(let f):
+                if f.kind == .unauthorized { endedByServer(); continue }
                 syncFailed = true
                 switch f.kind {
-                case .unauthorized: syncText = "Signed out by the server. Sign in again"
                 case .network: syncText = "Offline. Changes are saved and will sync later"
                 default: syncText = "Sync failed: \(f.message)"
                 }

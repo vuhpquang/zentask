@@ -41,9 +41,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .smartLists: "What the Lists tab shows, and how new tasks are read."
         case .appearance: "Light or dark, colours, and which tools sit in the rail."
         case .hotkeys: "Keys that work everywhere on this Mac, and inside ZenTask."
-        case .account: "Your ZenTask server keeps the Mac and the phone in step."
         case .ticktick: "Copy your TickTick tasks and habits into ZenTask."
-        case .updates, .about: ""
+        case .account, .updates, .about: ""
         }
     }
 
@@ -146,60 +145,6 @@ struct SettingsView: View {
         case .appearance: AppearanceSettings()
         case .hotkeys: HotkeySettings()
         case .updates, .about: EmptyView() // drawn by SettingsShell
-        }
-    }
-}
-
-struct AccountSettings: View {
-    @Environment(AppModel.self) private var model
-    @State private var password = ""
-
-    var body: some View {
-        Form {
-            Section {
-                LabeledContent("Server", value: AppModel.serverHost)
-                if model.signedIn {
-                    LabeledContent("Status") {
-                        if model.syncFailed {
-                            ProblemLabel(text: model.syncText)
-                        } else {
-                            Label(model.syncText, systemImage: "checkmark.icloud").foregroundStyle(.secondary)
-                        }
-                    }
-                    HStack {
-                        Button("Sign out", role: .destructive) { model.signOut() }
-                        Spacer()
-                        Button("Sync now") { model.syncNow() }
-                            .keyboardShortcut("r", modifiers: .command)
-                    }
-                } else {
-                    SecureField("Password", text: $password)
-                        .onSubmit(signIn)
-                    if let error = model.signInError {
-                        ProblemLabel(text: error)
-                    }
-                    HStack {
-                        Spacer()
-                        if model.signingIn { ProgressView().controlSize(.small) }
-                        Button("Sign in", action: signIn)
-                            .keyboardShortcut(.defaultAction)
-                            .disabled(password.isEmpty || model.signingIn)
-                    }
-                }
-            } header: {
-                Text("ZenTask server")
-            } footer: {
-                Text("Your tasks are stored on this Mac and synced to your own server. Use the password from the server's .env file")
-            }
-        }
-        .formStyle(.grouped)
-    }
-
-    private func signIn() {
-        let typed = password
-        _Concurrency.Task {
-            await model.signIn(password: typed)
-            if model.signedIn { password = "" }
         }
     }
 }
