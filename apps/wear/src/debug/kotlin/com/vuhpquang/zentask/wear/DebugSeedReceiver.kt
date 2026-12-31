@@ -10,6 +10,7 @@ import com.vuhpquang.zentask.tasks.TaskFilter
  * Debug (.dev) only: Personal and Works lists with a few tasks for today, so the watch can be checked without signing in.
  * `adb shell am broadcast -n com.vuhpquang.zentask.dev/com.vuhpquang.zentask.wear.DebugSeedReceiver`
  * `--es remind "Title"` adds a task due in 70 s with an on-time reminder.
+ * `--es server http://10.0.2.2:8099`: a server on this Mac instead of the real one, with an empty database of its own; `--es server ''` goes back.
  * With `--es pretend 0.1.0` it only makes the updater pretend to be that version (restart the app, Check for updates); `--es pretend ''` clears it.
  */
 class DebugSeedReceiver : BroadcastReceiver() {
@@ -17,6 +18,11 @@ class DebugSeedReceiver : BroadcastReceiver() {
         intent.getStringExtra("pretend")?.let {
             val e = context.getSharedPreferences("zentask.updates", Context.MODE_PRIVATE).edit()
             (if (it.isBlank()) e.remove("pretendVersion") else e.putString("pretendVersion", it)).commit()
+            return
+        }
+        intent.getStringExtra("server")?.let { url ->
+            context.getSharedPreferences("zentask", Context.MODE_PRIVATE).edit().putString(WearZen.DEBUG_SERVER, url.ifBlank { null }).remove("server.token").commit()
+            android.os.Process.killProcess(android.os.Process.myPid()) // The database and the server are chosen when the app starts.
             return
         }
         val core = (context.applicationContext as WearApplication).zen.core

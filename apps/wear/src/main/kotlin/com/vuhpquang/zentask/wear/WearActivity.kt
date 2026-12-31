@@ -29,8 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
@@ -44,19 +42,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -138,16 +131,16 @@ class WearActivity : ComponentActivity() {
 /** Open Add task; [listId] skips the list picker and starts voice input for that list. */
 data class AddRequest(val listId: String?, val at: Long = System.nanoTime())
 
-private val Accent = Color(0xFF8B8CFF)
+internal val Accent = Color(0xFF8B8CFF)
 private val OnAccent = Color(0xFF14143A)
-private val Muted = Color(0xFFB9B7C6)
+internal val Muted = Color(0xFFB9B7C6)
 private val OverdueRed = Color(0xFFFFB4A8)
 private val UpdateGreen = Color(0xFF1E3A2C)
 private val OnUpdateGreen = Color(0xFFCDEFD9)
-private val AddedTile = Color(0xFF191838)
+internal val AddedTile = Color(0xFF191838)
 
 /** Big targets: the owner's watch is a 40 mm Galaxy Watch (≈192 dp round), so actions are full width and tall. */
-private val BigButtonHeight = 64.dp
+internal val BigButtonHeight = 64.dp
 
 /**
  * Today → Add task (pick a list → say the title → pick the day, unless the sentence had one) → Added → Today.
@@ -185,7 +178,8 @@ private fun WearApp(zen: WearZen, openAdd: MutableStateFlow<AddRequest?>, openHo
     }
 
     SwipeDismissableNavHost(navController = nav, startDestination = "today") {
-        composable("today") { TodayScreen(zen, onAdd = { nav.navigate("list") }) }
+        composable("today") { TodayScreen(zen, onAdd = { nav.navigate("list") }, onPhone = { nav.navigate("phone") }) }
+        composable("phone") { PhoneSignInScreen(zen, onLeave = { nav.popBackStack("today", inclusive = false) }) }
         composable("list") {
             ListScreen(zen, autoListId = autoList, onAutoStarted = { autoList = null }, onTitle = { list, text ->
                 draftList = list
@@ -217,7 +211,7 @@ private fun backToToday(nav: NavHostController) {
 }
 
 @Composable
-private fun TodayScreen(zen: WearZen, onAdd: () -> Unit) {
+private fun TodayScreen(zen: WearZen, onAdd: () -> Unit, onPhone: () -> Unit) {
     val today by zen.today.collectAsState()
     val signedIn by zen.signedIn.collectAsState()
     val justDone by zen.justDone.collectAsState()
@@ -282,7 +276,10 @@ private fun TodayScreen(zen: WearZen, onAdd: () -> Unit) {
                     TaskRow(r, Muted) { haptics.performHapticFeedback(HapticFeedbackType.Confirm); zen.complete(r.task) }
                 }
                 item { Footer(zen, update, signedIn, onSignOut = { askSignOut = true }) }
-                if (!signedIn) item { SignIn(zen) }
+                if (!signedIn) {
+                    item { PhoneButton(onPhone) }
+                    item { SignIn(zen) }
+                }
             }
         }
         if (justDone != null) UndoPill(onUndo = { zen.undoDone() }, modifier = Modifier.align(Alignment.BottomCenter))
@@ -291,14 +288,14 @@ private fun TodayScreen(zen: WearZen, onAdd: () -> Unit) {
         visible = askSignOut,
         onDismissRequest = { askSignOut = false },
         title = { Text("Sign out?") },
-        text = { Text("Syncing stops until you enter the server password again.", textAlign = TextAlign.Center) },
+        text = { Text("Syncing stops until you sign in again.", textAlign = TextAlign.Center) },
         dismissButton = { AlertDialogDefaults.DismissButton(onClick = { askSignOut = false }) },
         confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = { askSignOut = false; zen.signOut() }) },
     )
 }
 
 @Composable
-private fun KeepScreenOn() {
+internal fun KeepScreenOn() {
     val view = LocalView.current
     DisposableEffect(view) {
         view.keepScreenOn = true
@@ -382,7 +379,11 @@ private fun Footer(zen: WearZen, update: WearUpdater.State, signedIn: Boolean, o
                 modifier = Modifier.fillMaxWidth(),
             )
         } else {
-            Text("Sign in to sync", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
+            val ended by zen.ended.collectAsState()
+            Text(
+                ended ?: "Sign in to sync", color = if (ended != null) MaterialTheme.colorScheme.error else Color.Unspecified,
+                style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp),
+            )
         }
     }
 }
@@ -555,37 +556,3 @@ private fun spokenTitle(result: ActivityResult): String? =
 private fun typedTitle(result: ActivityResult): String? =
     if (result.resultCode != Activity.RESULT_OK) null
     else result.data?.let { RemoteInput.getResultsFromIntent(it)?.getCharSequence(TITLE_KEY)?.toString() }
-
-@Composable
-private fun SignIn(zen: WearZen) {
-    var password by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(16.dp)).padding(12.dp),
-        ) {
-            if (password.isEmpty()) Text("Server password", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            BasicTextField(
-                value = password, onValueChange = { password = it; error = null },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp)) }
-        Button(
-            onClick = {
-                busy = true
-                scope.launch { error = zen.signIn(password); busy = false; if (error == null) password = "" }
-            },
-            enabled = password.isNotBlank() && !busy,
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-            label = { Text(if (busy) "Signing in…" else "Sign in") },
-        )
-    }
-}

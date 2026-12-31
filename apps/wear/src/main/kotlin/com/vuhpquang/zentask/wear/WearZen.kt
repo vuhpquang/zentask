@@ -2,14 +2,20 @@ package com.vuhpquang.zentask.wear
 
 import android.app.Application
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.util.Log
 import androidx.wear.phone.interactions.notifications.BridgingConfig
 import androidx.wear.phone.interactions.notifications.BridgingManager
 import com.vuhpquang.zentask.ZenTaskCore
+import com.vuhpquang.zentask.account.QrSignIn
 import com.vuhpquang.zentask.model.Task
 import com.vuhpquang.zentask.model.TaskStatus
 import com.vuhpquang.zentask.store.AndroidPlatform
+import com.vuhpquang.zentask.sync.DevicePlatform
+import com.vuhpquang.zentask.sync.SyncErrorKind
+import com.vuhpquang.zentask.sync.SyncException
+import com.vuhpquang.zentask.sync.SyncStatus
 import com.vuhpquang.zentask.tasks.PlannedReminder
 import com.vuhpquang.zentask.tasks.SmartList
 import com.vuhpquang.zentask.tasks.TaskFilter
@@ -76,13 +82,15 @@ data class WearAdded(val taskId: String, val title: String, val whenLabel: Strin
 
 /**
  * The watch app's state. It is a full ZenTask device of its own: the shared core with its own database,
- * signed in once with the server password, syncing directly (so it works without the phone nearby).
+ * signed in once (with the phone or the server password), syncing directly (so it works without the phone nearby).
  */
 class WearZen(private val context: Context) {
-    val core: ZenTaskCore = ZenTaskCore.open("zentask.db")
+    private val prefs = context.getSharedPreferences("zentask", Context.MODE_PRIVATE)
+    /** A debug build can be pointed at a server on this Mac (`DebugSeedReceiver`), with tasks of its own. */
+    private val testServer = if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) prefs.getString(DEBUG_SERVER, null) else null
+    val core: ZenTaskCore = testServer?.let { ZenTaskCore.open("zentask-test.db", it) } ?: ZenTaskCore.open("zentask.db")
     val updater = WearUpdater(context)
     private val reminders = WearReminders(context)
-    private val prefs = context.getSharedPreferences("zentask", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, e -> Log.e(TAG, "Unexpected error", e) })
 
     private val loaded = MutableStateFlow<WearToday?>(null)
@@ -102,12 +110,19 @@ class WearZen(private val context: Context) {
     private val _signedIn = MutableStateFlow(false)
     val signedIn: StateFlow<Boolean> = _signedIn.asStateFlow()
 
+    /** Why it has to sign in again, when it wasn't the owner's doing. */
+    private val _ended = MutableStateFlow<String?>(null)
+    val ended: StateFlow<String?> = _ended.asStateFlow()
+
     @OptIn(FlowPreview::class)
     fun start() {
-        prefs.getString("server.token", null)?.let { token ->
+        prefs.getString(TOKEN, null)?.let { token ->
             core.token = token
             _signedIn.value = true
             core.startSync()
+        }
+        scope.launch {
+            core.syncStatus.collect { if (core.token != null && (it as? SyncStatus.Failed)?.kind == SyncErrorKind.UNAUTHORIZED) endedByServer() }
         }
         scope.launch {
             core.recordChanges.onStart { emit(Unit) }.debounce(80).collect {
@@ -240,21 +255,52 @@ class WearZen(private val context: Context) {
     fun snoozeReminder(fire: android.content.Intent, option: String) = reminders.snooze(fire, core.snoozeUntil(option))
 
     suspend fun signIn(password: String): String? = try {
-        val token = core.login(password, deviceName())
-        prefs.edit().putString("server.token", token).apply()
-        _signedIn.value = true
-        core.startSync()
+        keep(core.login(password, deviceName(), DevicePlatform.WATCH))
+        enter()
         null
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        if (e.message?.contains("401") == true) "Wrong password" else "Couldn't reach the server"
+    } catch (e: SyncException) {
+        when {
+            e.kind == SyncErrorKind.UNAUTHORIZED -> "Wrong password"
+            e.status == 429 -> "Too many wrong passwords. Try again in 15 minutes"
+            else -> "Couldn't reach the server"
+        }
     }
 
+    /** The code the watch shows for the phone: one per sign-in screen, which keeps its tick for a moment. */
+    fun phoneSignIn(): QrSignIn = core.qrSignIn(deviceName(), "ZenTask for Wear OS", DevicePlatform.WATCH) { token ->
+        keep(token)
+        scope.launch {
+            delay(TICK_MS)
+            enter()
+        }
+    }
+
+    private fun keep(token: String) {
+        prefs.edit().putString(TOKEN, token).apply()
+        core.startSync()
+    }
+
+    private fun enter() {
+        _ended.value = null
+        _signedIn.value = core.token != null
+    }
+
+    /** At once. The session also ends on the server, when it can be reached. */
     fun signOut() {
+        core.signOut()
+        forget()
+    }
+
+    /** Signed out from another device. Tasks stay. */
+    private fun endedByServer() {
         core.stopSync()
         core.token = null
-        prefs.edit().remove("server.token").apply()
+        _ended.value = "Signed out by the server. Sign in again"
+        forget()
+    }
+
+    private fun forget() {
+        prefs.edit().remove(TOKEN).apply()
         _signedIn.value = false
     }
 
@@ -268,5 +314,9 @@ class WearZen(private val context: Context) {
     companion object {
         private const val TAG = "ZenTaskWear"
         const val UNDO_MS = 3_000L
+        /** How long "Signed in" stays. */
+        const val TICK_MS = 1_200L
+        const val DEBUG_SERVER = "debug.server"
+        private const val TOKEN = "server.token"
     }
 }
