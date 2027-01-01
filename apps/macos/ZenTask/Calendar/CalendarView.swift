@@ -643,6 +643,7 @@ func entryColor(_ entry: CalendarEntry) -> Color {
         return entry.priority == 0 ? Color.secondary : Theme.PriorityColor.color(Int32(entry.priority))
     }
     if entry.kind == "focus" { return Color(hex: Theme.Calendar.focusColor) ?? .purple }
+    if let day = entry.sub { return day.needs ? Palette.overdue : Color(hex: Theme.Calendar.subColor) ?? .teal }
     return Color(hex: entry.color) ?? .themeAccent
 }
 
@@ -665,7 +666,7 @@ private struct EntryLook: ViewModifier {
                 Rectangle().fill(modern ? color : tone.fillStrong).frame(width: Theme.Tone.blockBar)
             }
             .clipShape(shape)
-            .opacity(entry.done || entry.kind == "repeat" ? 0.6 : 1)
+            .opacity((entry.done && entry.sub == nil) || entry.kind == "repeat" ? 0.6 : 1)
     }
 }
 
@@ -785,10 +786,12 @@ private struct EntryChip: View {
         HStack(spacing: Theme.Space.xs) {
             if entry.kind == "task" {
                 TaskCheck(entry: entry).font(.caption2)
+            } else if let day = entry.sub {
+                SubDaySign(day: day).font(.caption2.weight(.bold))
             } else if o.showIcons, let icon = entry.kindIcon {
                 Image(systemName: icon).font(.caption2).opacity(0.85)
             }
-            Text(entry.title).lineLimit(1).strikethrough(entry.done)
+            Text(entry.title).lineLimit(1).strikethrough(entry.done && entry.sub == nil)
             Spacer(minLength: 0)
         }
         .font(.caption.weight(.medium))
@@ -906,7 +909,9 @@ struct EntryDetail: View {
     let entry: CalendarEntry
 
     var body: some View {
-        if entry.kind != "focus", let id = entry.openTaskId, tasks.index?.task(id: id) != nil {
+        if let day = entry.sub {
+            SubDayCard(day: day)
+        } else if entry.kind != "focus", let id = entry.openTaskId, tasks.index?.task(id: id) != nil {
             TaskQuickEditor(taskId: id)
         } else {
             info

@@ -3,7 +3,7 @@ import Foundation
 import UserNotifications
 @preconcurrency import ZenTaskShared
 
-/// Schedules ZenTask's local notifications (task and habit reminders, countdowns, the morning summary;
+/// Schedules ZenTask's local notifications (task and habit reminders, subscriptions, countdowns, the morning summary;
 /// planned in shared `NotificationPlanner`) and handles their actions (Complete, Check in, Snooze…).
 /// Planned requests have ids starting `zt.` so rescheduling replaces exactly those; snoozes use `zs.`, what the Mac
 /// says by itself (scripts, stacks, waits) `zn.`; both survive reschedules.
@@ -62,7 +62,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
             UNNotificationCategory(identifier: id, actions: actions, intentIdentifiers: [])
         }
         func action(_ id: String, _ title: String) -> UNNotificationAction { UNNotificationAction(identifier: id, title: title) }
-        center.setNotificationCategories([
+        center.setNotificationCategories(Set([
             category(Category.task, [action(Act.complete, "Complete")] + snoozes),
             category(Category.habit, [action(Act.checkIn, "Done")] + snoozes),
             category(Category.plain, []),
@@ -76,7 +76,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
             category(Category.askLimit, [UNTextInputNotificationAction(identifier: Act.amount, title: "Add", options: [], textInputButtonTitle: "Add", textInputPlaceholder: "Amount"), action(Act.clean, "None")]),
             category(Category.wait, [action(Act.won, "I made it"), action(Act.gaveIn, "I slipped")]),
             category(Category.device, [action(Act.knownDevice, "It was me"), UNNotificationAction(identifier: Act.signItOut, title: "Sign it out", options: .destructive)]),
-        ])
+        ] + SubNotice.categories))
     }
 
     /// Replaces our pending notifications with [planned]. Asks for permission the first time there is one to show.
@@ -85,12 +85,40 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         center.removePendingNotificationRequests(withIdentifiers: ours)
         // This Mac runs these by itself when their time comes (ReminderRunner).
         let planned = planned.filter { $0.script != HabitScript.companion.AUTO || !ScriptRunner.shared.runsHere(core.habits.habit(id: $0.habitId)) }
+        await clearAnswered()
+        syncBeforeSubscriptions(planned)
         guard !planned.isEmpty else { return }
         guard await authorized(ask: true) else { return }
         let sound = core.notificationPrefs().sound
         for reminder in planned {
             let date = Date(timeIntervalSince1970: Double(reminder.fireAt) / 1000)
             try? await center.add(request(id: reminder.id, content: content(for: reminder, at: date, sound: sound), at: date))
+        }
+    }
+
+    /// Takes away what was said about a subscription and no longer holds: paid, kept, moved or cancelled, here or on another device.
+    private func clearAnswered() async {
+        let again = "zs." // put off until tomorrow
+        func outdated(_ ids: [String]) -> [String] {
+            let gone = Set(core.subscriptions.outdated(shown: ids.map { $0.hasPrefix(again) ? String($0.dropFirst(again.count)) : $0 }))
+            return ids.filter { gone.contains($0.hasPrefix(again) ? String($0.dropFirst(again.count)) : $0) }
+        }
+        center.removeDeliveredNotifications(withIdentifiers: outdated(await center.deliveredNotifications().map(\.request.identifier)))
+        center.removePendingNotificationRequests(withIdentifiers: outdated(await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(again) }))
+    }
+
+    private var earlySync: _Concurrency.Task<Void, Never>?
+
+    /// Syncs just before the next one about a subscription, so that what was paid on the phone this morning isn't said here.
+    private func syncBeforeSubscriptions(_ planned: [PlannedReminder]) {
+        earlySync?.cancel()
+        let early = Int64(Theme.Subs.syncAhead * 1000)
+        guard let next = planned.filter({ $0.id.hasPrefix(SubReminders.shared.PREFIX) }).map(\.fireAt).min() else { return }
+        let wait = next - early - Int64(Date.now.timeIntervalSince1970 * 1000)
+        guard wait > 0 else { return }
+        earlySync = _Concurrency.Task { [core] in
+            try? await _Concurrency.Task.sleep(for: .milliseconds(wait))
+            if !_Concurrency.Task.isCancelled { core.requestSync() }
         }
     }
 
@@ -131,12 +159,12 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         default:
             content.title = r.title
             content.body = r.body
-            content.categoryIdentifier = Category.plain
+            content.categoryIdentifier = SubNotice.category(r.buttons) ?? Category.plain
         }
         content.sound = r.loud ? Self.alarm : sound ? .default : nil
         content.interruptionLevel = r.loud ? .timeSensitive : .active
         content.userInfo = [
-            "loud": r.loud, "kind": r.kind, "taskId": r.taskId, "habitId": r.habitId, "stamp": Int(r.stamp),
+            "loud": r.loud, "kind": r.kind, "taskId": r.taskId, "habitId": r.habitId, "subId": r.subId, "stamp": Int(r.stamp),
             "title": content.title, "body": content.body, "category": content.categoryIdentifier,
         ]
         return content
@@ -164,6 +192,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         let kind: String
         let taskId: String
         let habitId: String
+        let subId: String
         let deviceId: String
         let stamp: Int32
         let title: String
@@ -179,6 +208,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
             kind = info["kind"] as? String ?? PlannedReminder.companion.KIND_TASK
             taskId = info["taskId"] as? String ?? ""
             habitId = info["habitId"] as? String ?? ""
+            subId = info["subId"] as? String ?? ""
             deviceId = info["deviceId"] as? String ?? ""
             stamp = Int32(info["stamp"] as? Int ?? 0)
             title = info["title"] as? String ?? ""
@@ -188,6 +218,14 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func handle(action: String, requestId: String, payload: Payload) {
+        if let outcome = SubNotice.answer(action, id: payload.subId, due: payload.stamp, center: core.subscriptions) {
+            switch outcome {
+            case .done: break
+            case .tomorrow: snooze(payload, option: Snooze.shared.TOMORROW, requestId: requestId)
+            case .cancel: LinkRouter.open(.subscription(payload.subId, cancel: true))
+            }
+            return
+        }
         switch action {
         case Act.complete:
             if !payload.taskId.isEmpty { core.actions.complete(id: payload.taskId) }
@@ -227,13 +265,16 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         content.categoryIdentifier = p.category
         content.sound = p.loud ? Self.alarm : core.notificationPrefs().sound ? .default : nil
         content.interruptionLevel = p.loud ? .timeSensitive : .active
-        content.userInfo = ["loud": p.loud, "kind": p.kind, "taskId": p.taskId, "habitId": p.habitId, "stamp": Int(p.stamp), "title": p.title, "body": p.body, "category": p.category]
+        content.userInfo = ["loud": p.loud, "kind": p.kind, "taskId": p.taskId, "habitId": p.habitId, "subId": p.subId, "stamp": Int(p.stamp), "title": p.title, "body": p.body, "category": p.category]
         let base = requestId.hasPrefix("zs.") ? String(requestId.dropFirst(3)) : requestId
         center.add(request(id: "zs.\(base)", content: content, at: date))
     }
 
     private func open(_ p: Payload) {
         if p.kind == Kind.device { return MenuBarActions.openSettings(.account) }
+        if [PlannedReminder.companion.KIND_SUB, PlannedReminder.companion.KIND_SUB_ASK, PlannedReminder.companion.KIND_SUB_SUMMARY].contains(p.kind) {
+            return LinkRouter.open(p.subId.isEmpty ? .area(RailTab.subs.rawValue) : .subscription(p.subId))
+        }
         if p.kind == PlannedReminder.companion.KIND_TASK, !p.taskId.isEmpty, let url = URL(string: "zentask://task/\(p.taskId)") {
             NSWorkspace.shared.open(url)
         } else {

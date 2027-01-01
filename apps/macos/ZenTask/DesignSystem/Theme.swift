@@ -224,6 +224,8 @@ enum Theme {
         static let fixedColors = ["#E39A52", "#9DBA4C", "#6CBF7A", "#4FB3A6", "#5F8FE0", "#9479E0", "#DD78A8", "#D98D8F"]
         /// Focus sessions on the calendar.
         static let focusColor = "#8D90DE"
+        /// Renewals on the calendar; what is late takes the overdue colour.
+        static let subColor = "#3C9C90"
         /// Working hours shown when the calendar opens (Settings → Calendars).
         static let workStartKey = "calendar.workStart"
         static let workEndKey = "calendar.workEnd"
@@ -796,6 +798,8 @@ enum Theme {
         static let cardsWidth: CGFloat = 440
         static let cardsHeight: CGFloat = 380
         /** Longer lists change without moving rows. */
+        /// Seconds before a notification to ask what the other devices know.
+        static let syncAhead: TimeInterval = 20
         static let animatedRows = 80
     }
 

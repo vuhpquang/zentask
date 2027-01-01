@@ -10,6 +10,8 @@ enum WidgetLink: Equatable {
     case newHabit
     /// Opens the habit and starts its wait.
     case wait(String)
+    /// A subscription's details; [cancel] also opens its two steps.
+    case subscription(String, cancel: Bool = false)
     /// The new-task card, for today, or with a day (yyyyMMdd) and maybe an hour (minutes after midnight).
     case add(day: Int?, minute: Int?)
 
@@ -24,6 +26,9 @@ enum WidgetLink: Equatable {
         case .habit(let id): c.host = "habit"; c.path = "/" + id
         case .newHabit: c.host = "habit"
         case .wait(let id): c.host = "wait"; c.path = "/" + id
+        case .subscription(let id, let cancel):
+            c.host = "subscription"; c.path = "/" + id
+            if cancel { query.append(.init(name: "cancel", value: "1")) }
         case .add(let day, let minute):
             c.host = "add"
             if let day { query.append(.init(name: "day", value: "\(day)")) }
@@ -45,6 +50,7 @@ enum WidgetLink: Equatable {
         case ("habit", let id?): self = .habit(id)
         case ("habit", nil): self = .newHabit
         case ("wait", let id?): self = .wait(id)
+        case ("subscription", let id?): self = .subscription(id, cancel: number("cancel") == 1)
         case ("add", _):
             let day = number("day").flatMap { DayStamp.of(DayStamp.date($0)) == $0 ? $0 : nil }
             self = .add(day: day, minute: number("at").flatMap { (0..<24 * 60).contains($0) ? $0 : nil })

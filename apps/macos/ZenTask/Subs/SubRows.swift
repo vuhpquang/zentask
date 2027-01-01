@@ -190,16 +190,18 @@ struct SubListRow: View {
     @Environment(SubsModel.self) private var subs
     let row: SubRow
     var selected = false
+    /// On Today: the sign in front answers, without buttons at the end.
+    var plain = false
     let select: () -> Void
 
     var body: some View {
         HStack(spacing: Theme.Space.m) {
-            if row.need == nil, row.sub.cancelledOn == nil {
+            if plain || row.need == nil, row.sub.cancelledOn == nil {
                 SubSignButton(id: row.sub.id, due: row.due?.int32Value, kind: row.mark)
             }
             SubTile(row: row, size: Theme.Subs.tile)
             SubWords(name: row.sub.name, line: row.line, amount: row.sub.cancelledOn == nil ? row.amountText : nil, late: row.isLate)
-            SubRowButtons(row: row)
+            if !plain { SubRowButtons(row: row) }
         }
         .subRow(selected: selected, select: select)
         .contextMenu { SubMenu(row: row) }
@@ -280,7 +282,8 @@ private struct SubRowFrame: ViewModifier {
 extension View {
     func subRow(selected: Bool, select: @escaping () -> Void) -> some View { modifier(SubRowFrame(selected: selected, select: select)) }
 
-    /// One row's share of a card, so that a long card can be built row by row while it scrolls.
+    /// One row's share of a card, so that a long card can be built row by row while it scrolls. (Clipping a whole `CardBox`
+    /// instead rounds the wash of the selected row at its own corners too.)
     func cardSlice(first: Bool, last: Bool) -> some View {
         let hidden = -2 * Theme.Card.radius
         let shape = RoundedRectangle(cornerRadius: Theme.Card.radius, style: .continuous)

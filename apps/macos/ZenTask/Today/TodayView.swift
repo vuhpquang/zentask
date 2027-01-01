@@ -5,6 +5,7 @@ import SwiftUI
 /// order), Any time and Overdue, with the selected task's detail on the right.
 struct TodayView: View {
     @Environment(TasksModel.self) private var tasks
+    @Environment(SubsModel.self) private var subs
     @Environment(\.openSearch) private var openSearch
     @Environment(\.themeColors) private var themeColors
     @AppStorage(Theme.Today.showHabitsKey) private var showHabits = true
@@ -35,6 +36,12 @@ struct TodayView: View {
                     if let board = tasks.today {
                         if showHabits, !board.habits.isEmpty { HabitsStrip(habits: board.habits) }
                         ScheduleSection(board: board, showSlots: !showTimeline)
+                        if !board.renewals.isEmpty {
+                            RenewalsSection(rows: board.renewals) { id in
+                                tasks.todaySelection = nil
+                                subs.todaySelection = id
+                            }
+                        }
                         lower(board, showTimeline: showTimeline)
                         if !board.suggestions.isEmpty { SuggestionsSection(board: board, showTimeline: showTimeline) }
                         HStack(alignment: .top, spacing: Theme.Space.l) {
@@ -51,7 +58,7 @@ struct TodayView: View {
             }
             .background(themeColors.background ?? Color(nsColor: .windowBackgroundColor))
             .contentShape(Rectangle())
-            .onTapGesture { tasks.todaySelection = nil }
+            .onTapGesture(perform: deselect)
             if showTimeline {
                 Divider()
                 TodayTimeline().frame(width: Theme.Timeline.width)
@@ -63,6 +70,10 @@ struct TodayView: View {
                     TaskDetailView(task: task)
                         .id(task.id)
                         .transition(.opacity)
+                } else if let id = subs.todaySelection, let details = subs.details(id) {
+                    SubDetailPane(details: details)
+                        .id(id)
+                        .transition(.opacity)
                 } else {
                     ProgressPanel()
                         .transition(.opacity)
@@ -71,16 +82,25 @@ struct TodayView: View {
             .frame(width: Theme.Today.detailWidth)
         }
         .animation(Motion.fade, value: tasks.todaySelection)
+        .animation(Motion.fade, value: subs.todaySelection)
+        .onChange(of: tasks.todaySelection) { _, task in if task != nil { subs.todaySelection = nil } }
+        .subsInUse(subs)
+        .modifier(SubSheets())
         .modifier(UndoToast())
         .sheet(isPresented: $celebrating) {
             if let p = tasks.progress { RecordCard(progress: p) { celebrating = false } }
         }
         .onChange(of: tasks.progress?.isRecord) { _, _ in celebrateIfRecord() }
         .onAppear { celebrateIfRecord() }
-        .onExitCommand { tasks.todaySelection = nil }
+        .onExitCommand(perform: deselect)
         .onAppear { tasks.start(); tasks.showToday(true) }
         .onDisappear { tasks.showToday(false) }
         .sheet(item: Binding(get: { tasks.sheet }, set: { tasks.sheet = $0 })) { ListSheetView(sheet: $0).environment(tasks) }
+    }
+
+    private func deselect() {
+        tasks.todaySelection = nil
+        subs.todaySelection = nil
     }
 
     private var header: some View {

@@ -136,6 +136,7 @@ struct MainWindow: View {
     @Environment(TasksModel.self) private var tasks
     @Environment(FocusModel.self) private var focusModel
     @Environment(HabitsModel.self) private var habits
+    @Environment(SubsModel.self) private var subs
     @State private var tab: RailTab = {
         #if DEBUG
         if let area = ProcessInfo.processInfo.environment["ZENTASK_OPEN_AREA"], let tab = RailTab(rawValue: area) { return tab }
@@ -216,6 +217,11 @@ struct MainWindow: View {
         case .wait(let id):
             IntentBridge.openHabit?(id)
             _Concurrency.Task { await habits.wait(id) }
+        case .subscription(let id, let cancel):
+            tab = .subs
+            guard let sub = tasks.core.subscriptions.sub(id: id) else { return } // deleted since
+            subs.selection = id
+            if sub.cancelledOn != nil { subs.showsCancelled = true } else if cancel { subs.sheet = .cancel(id) }
         case .add: break // only the card, no window (LinkRouter)
         }
     }

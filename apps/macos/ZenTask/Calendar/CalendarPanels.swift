@@ -162,9 +162,10 @@ private struct AgendaRow: View {
                     HStack(spacing: Theme.Space.xs) {
                         if entry.kind == "task" { TaskCheck(entry: entry) }
                         if entry.kind == "countdown" { Image(systemName: "hourglass").font(.caption) }
+                        if let day = entry.sub { SubDaySign(day: day).font(.caption.weight(.semibold)) }
                         Text(entry.title.isEmpty ? "Untitled" : entry.title)
                             .font(.callout.weight(.medium))
-                            .strikethrough(entry.done)
+                            .strikethrough(entry.done && entry.sub == nil)
                             .lineLimit(2)
                     }
                 }

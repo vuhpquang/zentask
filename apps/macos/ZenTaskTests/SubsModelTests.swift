@@ -165,6 +165,68 @@ final class SubsModelTests: XCTestCase {
         XCTAssertEqual(subs.prefs.renewalDaysYearly, 7, "the others stay")
     }
 
+    // MARK: Notifications
+
+    func testEveryNotificationHasItsButtons() {
+        let center = samples.center
+        let planned = center.reminders()
+        XCTAssertFalse(planned.isEmpty)
+        for r in planned where !r.buttons.isEmpty { XCTAssertNotNil(SubNotice.category(r.buttons), "\(r.buttons)") }
+        XCTAssertNil(SubNotice.category([]))
+        XCTAssertEqual(SubNotice.categories.flatMap(\.actions).map(\.title), ["Paid", "Paid", "Tomorrow", "Keep", "Cancel…"])
+    }
+
+    func testAnswersFromANotification() throws {
+        let center = samples.center
+        XCTAssertEqual(SubNotice.answer("sub.paid", id: id("Internet"), due: 20270112, center: center), .done)
+        XCTAssertEqual(center.schedule(id: id("Internet"))?.open().count, 0)
+        XCTAssertEqual(SubNotice.answer("sub.paid", id: "deleted", due: 20270112, center: center), .done, "gone since: nothing happens")
+        XCTAssertEqual(SubNotice.answer("sub.keep", id: id("Notion"), due: 20270116, center: center), .done)
+        XCTAssertNotNil(center.sub(id: id("Notion"))?.keptOn)
+        XCTAssertEqual(SubNotice.answer("sub.cancel", id: id("Duolingo"), due: 20270117, center: center), .cancel)
+        XCTAssertNil(center.sub(id: id("Duolingo"))?.cancelledOn, "that needs the dialog")
+        XCTAssertNil(SubNotice.answer("complete", id: "", due: 0, center: center), "not one of these")
+
+        XCTAssertEqual(SubNotice.answer("sub.tomorrow", id: id("Gym"), due: 20270120, center: center), .done, "every day until paid: tomorrow's is there")
+        center.setPrefs(prefs: center.prefs().with(dailyUntilPaid: false))
+        XCTAssertEqual(SubNotice.answer("sub.tomorrow", id: id("Gym"), due: 20270120, center: center), .tomorrow)
+    }
+
+    func testNotifyingIsUpToThisDevice() async throws {
+        let core = ZenTaskCore.companion.open(dbPath: nil)
+        _ = SubSamples(core: core).fill()
+        let index = try await core.loadIndex()
+        func about(_ on: Bool) -> Int { core.plannedReminders(index: index, limit: 60, subscriptions: on).filter { $0.id.hasPrefix(SubReminders.shared.PREFIX) }.count }
+        XCTAssertGreaterThan(about(true), 0)
+        XCTAssertEqual(about(false), 0)
+        let kept = UserDefaults.standard.object(forKey: SubsModel.notifyKey)
+        defer { UserDefaults.standard.set(kept, forKey: SubsModel.notifyKey) }
+        UserDefaults.standard.removeObject(forKey: SubsModel.notifyKey)
+        XCTAssertTrue(SubsModel.notifies, "on until it is turned off here")
+        UserDefaults.standard.set(false, forKey: SubsModel.notifyKey)
+        XCTAssertFalse(SubsModel.notifies)
+    }
+
+    // MARK: Today and the calendar
+
+    func testTodayAndTheCalendarShowThem() async throws {
+        let core = ZenTaskCore.companion.open(dbPath: nil)
+        let samples = SubSamples(core: core).fill()
+        let tasks = TasksModel(core: core)
+        await tasks.reload()
+        XCTAssertEqual(tasks.today?.renewals.map(\.sub.name), ["Internet", "Figma", "Netflix"])
+        let cal = CalendarModel(core: core)
+        cal.mode = .month
+        await cal.reload()
+        let shown = cal.days.flatMap(\.allDay).filter { $0.sub != nil }
+        XCTAssertTrue(shown.contains { $0.title == "Netflix" && $0.done })
+        core.subscriptions.setPrefs(prefs: samples.center.prefs().with(today: false, calendar: false))
+        await tasks.reload()
+        await cal.reload()
+        XCTAssertEqual(tasks.today?.renewals.count, 0)
+        XCTAssertTrue(cal.days.flatMap(\.allDay).allSatisfy { $0.sub == nil })
+    }
+
     func testSubsIsATabOfItsOwn() {
         XCTAssertEqual(RailTab(rawValue: "subscriptions"), .subs)
         XCTAssertEqual(RailTab.subs.title, "Subs")

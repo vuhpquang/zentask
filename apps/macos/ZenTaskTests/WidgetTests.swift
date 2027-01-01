@@ -170,7 +170,7 @@ final class WidgetDayTests: XCTestCase {
     }
 
     func testLinks() throws {
-        let all: [WidgetLink] = [.task("a1"), .area("today"), .week, .habit("h"), .newHabit, .wait("h"), .add(day: nil, minute: nil), .add(day: 20_261_230, minute: 840)]
+        let all: [WidgetLink] = [.task("a1"), .area("today"), .week, .habit("h"), .newHabit, .wait("h"), .subscription("s"), .subscription("s", cancel: true), .add(day: nil, minute: nil), .add(day: 20_261_230, minute: 840)]
         for link in all {
             XCTAssertEqual(WidgetLink(url: link.url), link)
             XCTAssertTrue(WidgetLink.isFromWidget(link.url))

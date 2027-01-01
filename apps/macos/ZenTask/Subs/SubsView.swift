@@ -202,11 +202,15 @@ private struct SubCurrencyStart: View {
         let code = picked ?? list.first?.code
         VStack(alignment: .leading, spacing: Theme.Space.l) {
             Text("Pick your currency").font(.system(size: Theme.Subs.pickTitle, weight: .bold))
-            CardBox(padding: 0) {
-                ForEach(list.prefix(Theme.Subs.pickRows), id: \.code) { c in SubCurrencyRow(currency: c, selected: c.code == code) { picked = c.code } }
-                if list.isEmpty { Text("No currency found").foregroundStyle(Palette.secondaryText).frame(maxWidth: .infinity, minHeight: Theme.Subs.rowHeight) }
+            let shown = list.prefix(Theme.Subs.pickRows)
+            VStack(spacing: 0) {
+                ForEach(shown, id: \.code) { c in
+                    SubCurrencyRow(currency: c, selected: c.code == code) { picked = c.code }.cardSlice(first: c.code == shown.first?.code, last: c.code == shown.last?.code)
+                }
+                if list.isEmpty {
+                    Text("No currency found").foregroundStyle(Palette.secondaryText).frame(maxWidth: .infinity, minHeight: Theme.Subs.rowHeight).cardSlice(first: true, last: true)
+                }
             }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Card.radius, style: .continuous))
             SubSearchField(text: $search)
             Button { if let code { subs.setCurrency(code) } } label: { Text("Start").frame(maxWidth: .infinity) }
                 .buttonStyle(SubWideButtonStyle(role: .primary, height: Theme.Subs.wideButton))

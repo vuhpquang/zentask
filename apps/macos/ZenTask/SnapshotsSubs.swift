@@ -151,6 +151,8 @@ enum SubShots {
         shot(env(AnyView(SettingsView())), CGSize(width: Theme.Size.settingsSidebar + Theme.Size.settingsWidth, height: Theme.Size.settingsHeight), "subs-settings")
         defaults.removeObject(forKey: SettingsPane.storageKey)
 
+        days(stage: stage, wait: wait, shot: shot)
+
         let (first, firstEnv, _, _) = stage(SubSamples(core: fresh(), today: SubSamples.canvasDay, currency: nil))
         shot(firstEnv(page(first)), window, "subs-first")
         let (empty, emptyEnv, _, _) = stage(SubSamples(core: fresh(), today: SubSamples.canvasDay))
@@ -159,5 +161,34 @@ enum SubShots {
             let (many, manyEnv, _, _) = stage(SubSamples(core: fresh(), today: SubSamples.canvasDay).fillMany())
             shot(manyEnv(page(many)), window, "subs-many")
         }
+    }
+
+    /// Today and the calendar know only the real day, so these are about that one.
+    private static func days(stage: (SubSamples) -> (SubsModel, (AnyView) -> AnyView, AppModel, TasksModel), wait: (@escaping @MainActor () async -> Void) -> Void, shot: (AnyView, CGSize?, String) -> Void) {
+        let core = ZenTaskCore.companion.open(dbPath: nil)
+        let samples = SubSamples(core: core).fill()
+        let midnight = Calendar.current.startOfDay(for: .now)
+        func ms(_ hours: Double) -> KotlinLong { KotlinLong(value: Int64(midnight.addingTimeInterval(hours * 3_600).timeIntervalSince1970 * 1000)) }
+        for (title, at, priority) in [("Pick up the framed photos", 11.5, 3), ("Book the train to Đà Lạt", nil, 5), ("Repot the monstera", nil, 0), ("Order film for the camera", nil, 1)] as [(String, Double?, Int32)] {
+            _ = core.actions.create(title: title, filter: nil, projectId: nil, priority: KotlinInt(int: priority), tags: [], due: ms(at ?? 0), allDay: at == nil)
+        }
+        let (subs, env, _, tasks) = stage(samples)
+        wait { await tasks.reload() }
+        let today = AnyView(HStack(spacing: 0) { AppRail(tab: .constant(.today)); Divider(); TodayView() })
+        shot(env(today), window, "subs-today")
+        subs.todaySelection = samples.ids["Internet"]
+        shot(env(today), window, "subs-today-details")
+        subs.todaySelection = nil
+        let cal = CalendarModel(core: core)
+        for mode in [CalendarModel.Mode.week, .month] {
+            cal.mode = mode
+            wait { await cal.reload() }
+            shot(env(AnyView(HStack(spacing: 0) { AppRail(tab: .constant(.calendar)); Divider(); CalendarView() }.environment(cal))), window, "subs-calendar-\(mode.rawValue.lowercased())")
+        }
+        let entries = cal.days.flatMap(\.allDay).compactMap(\.sub)
+        for (name, day) in [("late", entries.first { $0.state == .late }), ("failed", entries.first { $0.state == .failed }), ("coming", entries.first { $0.state == .coming && !$0.byHand })] {
+            if let day { shot(env(AnyView(SubDayCard(day: day).background(.background))), nil, "subs-day-\(name)") }
+        }
+        shot(env(AnyView(CalendarViewOptionsSheet().environment(cal))), CGSize(width: 520, height: 760), "subs-calendar-options")
     }
 }

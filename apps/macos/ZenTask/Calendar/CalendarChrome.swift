@@ -177,6 +177,7 @@ struct CalendarSideBar: View {
 /// View options for the Calendar: colours, item style, what to show, a second time zone.
 struct CalendarViewOptionsSheet: View {
     @Environment(CalendarModel.self) private var cal
+    @Environment(SubsModel.self) private var subs
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -209,6 +210,8 @@ struct CalendarViewOptionsSheet: View {
                     Toggle("Habits", isOn: bind(o.showHabits) { o.with(showHabits: $0) })
                     Toggle("Focus sessions", isOn: bind(o.showFocus) { o.with(showFocus: $0) })
                     Toggle("Countdowns", isOn: bind(o.showCountdowns) { o.with(showCountdowns: $0) })
+                    // The same switch as in Settings → Subscriptions.
+                    Toggle("Subscriptions", isOn: Binding(get: { subs.prefs.calendar }, set: { subs.set(subs.prefs.with(calendar: $0)) }))
                     Toggle("Lunar dates", isOn: bind(o.showLunar) { o.with(showLunar: $0) })
                 }
                 Section {
@@ -232,6 +235,7 @@ struct CalendarViewOptionsSheet: View {
             .padding(Theme.Space.l)
         }
         .frame(width: Theme.Size.sheetWidth + Theme.Space.xxl, height: Theme.Calendar.optionsHeight)
+        .subsInUse(subs)
     }
 
     private func bind<T>(_ value: T, _ make: @escaping (T) -> CalendarViewOptions) -> Binding<T> {
