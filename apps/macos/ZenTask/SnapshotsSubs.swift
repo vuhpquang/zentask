@@ -151,6 +151,22 @@ enum SubShots {
         shot(env(AnyView(SettingsView())), CGSize(width: Theme.Size.settingsSidebar + Theme.Size.settingsWidth, height: Theme.Size.settingsHeight), "subs-settings")
         defaults.removeObject(forKey: SettingsPane.storageKey)
 
+        if wanted("subs-renewed") {
+            let samples = SubSamples(core: fresh(), today: SubSamples.canvasDay).fill()
+            let (subs, env, _, tasks) = stage(samples)
+            subs.note = { [weak tasks] text, undo in tasks?.show(text, undo: undo) }
+            let id = samples.ids["Canva Pro"]!
+            subs.selection = id
+            if let fields = subs.fields(id) { _ = subs.renew(id, from: 20270202, plan: fields.plan) }
+            wait { await subs.reload() }
+            shot(env(page(subs)), window, "subs-renewed")
+            if let note = tasks.note { tasks.undoNote(note.id) }
+            subs.showsCancelled = true
+            wait { await subs.reload() }
+            shot(env(page(subs)), CGSize(width: 1240, height: 1100), "subs-renewed-undone")
+            subs.showsCancelled = false
+        }
+
         days(stage: stage, wait: wait, shot: shot)
 
         let (first, firstEnv, _, _) = stage(SubSamples(core: fresh(), today: SubSamples.canvasDay, currency: nil))
