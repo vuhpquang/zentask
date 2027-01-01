@@ -70,7 +70,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   - `notify/ReminderRule` — "Remind me" for habits and tasks: cards (or) of lines (and), JSON in `remindWhen`; `RuleText` = its
     words. `setHabitRule`/`setTaskRule` also write the nearest old fields (`reminders`, `placeId`, …) for older apps. Event kinds
     (place, mac, power, after) fire live on a device, times are planned ahead.
-  - `subs/` — Subscriptions (spec `2027-01-01-subscriptions-design.md`; no screen yet): `core.subscriptions` = `SubCenter` is the one door for
+  - `subs/` — Subscriptions (spec `2027-01-01-subscriptions-design.md`; Mac screens: `Subs/`, below): `core.subscriptions` = `SubCenter` is the one door for
     the UIs and MCP: `board()` (`SubBoard`: the page's groups, words and amounts), `details`, `summary` (`SubSummary`, the month summary), `read` (one
     line, `SubscriptionParser`), `amount` (an amount field), `actions` (`SubscriptionActions`; what it refuses is an `IllegalArgumentException` to show as it is),
     `renewalsToday`, `widget(days, rows)` (no amounts), `find` (search), `outdated(shown)` (notifications to take away). All words come from here, so both apps and MCP say the same.
@@ -114,7 +114,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   below Any time / Overdue: Suggestions (`TodayBoard.suggestions`: every undated open task, list chips, "show others", sun = `core.planToday`), Done today, Countdowns (both apps);
   on wide windows `Today/TodayTimeline.swift` sits between them: today's hours, blocks, now line; Any time / Overdue / Suggestions rows
   dropped on it get that time, 15-min steps; "Suggest times" shows ghost blocks there, or as lines in Schedule without it),
-  Calendar ⌘2, Habits ⌘3, Lists ⌘4, tools Rewards ⌘8 / Countdown ⌘5 / Focus ⌘6 / Matrix ⌘7 (hidden via `features.<tab>`, Settings → Look),
+  Calendar ⌘2, Habits ⌘3, Subs ⌘9, Lists ⌘4, tools Rewards ⌘8 / Countdown ⌘5 / Focus ⌘6 / Matrix ⌘7 (hidden via `features.<tab>`, Settings → Look),
   above the tools: Search (⌘K or ⌘P) and Sync (⌘S; turns while syncing, red when it failed or signed out → Settings); last area = UserDefaults `main.area`.
   Lists area = `Tasks/TasksView` (sidebar | list | detail) driven by `TasksModel`, which reloads the
   `TaskIndex` off the main thread on `core.recordChanges` (80 ms debounce). `Services/Reminders` schedules
@@ -128,10 +128,16 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   (`habits.review`), sheets through `HabitSheet` → `HabitEditor` (`HabitDraft`, `HabitPreset`), `RemindRuleEditor` (tasks too: the bell
   row in `TaskDetailView`), `ScriptEditor`. **Every check-in on the Mac goes through `CheckIns`**, which tells `ReminderRunner` when a
   habit is finished (next in the stack, bonuses). `Rewards/` (rail ⌘8). Drawn icons come from `art/habits/*.json` (bundle resources).
+  `Subs/` (rail ⌘9, the tab says "Subs"; canvas https://claude.ai/artifact/A9RShk3NejwPFfCKFLSbkx, page "Hướng C, vòng 2"): `SubsModel` is the one way to read and to
+  act (it turns a refusal into the note at the foot, and gives Undo), for the page, Today, the calendar and Settings → Subscriptions. It takes another `SubCenter` for tests and
+  shots, which have a day of their own. `SubsView` = the currency first (waits for the first sync, `AppModel.heard`), then list | `SubDetailPane`; rows `SubRows`, pickers
+  `SubPickers`, the add card `SubComposer` (the typed line survives a restart, UserDefaults `subs.draft`), the sheets `SubDialogs` behind the `SubSheets` modifier. Sheets fill their
+  `@State` in `init`: a sheet is as high as its first draw. `SubDayViews` = "Renewals" on Today (`subs.todaySelection`, details in the right column) and the calendar's sign and card.
+  Keys on the list: ↑↓, Space = Paid or Keep, Return = edit, Delete asks. Stored: `subs.selected`, `subs.cancelledOpen`, `subs.allPayments`, `subs.notify` (this device's switch, on).
   A new habit starts with UserDefaults `habits.defaultReminder` (Settings → Habits). `Countdowns/` (rail ⌘5): `CountdownsModel` + `CountdownsView` (card grid, editor).
   Countdowns with "show in calendar" appear as all-day entries. `Matrix/` (rail ⌘7): Eisenhower quadrants from `TaskIndex.matrix`,
   drag between quadrants sets priority. `Search/SearchOverlay` (⌘K / ⌘P, rail and header search icons): areas and Settings by name, tasks/notes, lists, smart lists,
-  tags, accent-insensitive. Android `SearchScreen` finds the same; `SyncButton` + search sit in the Today, Habits and Lists headers, in the Calendar's "…". `Calendar/CalendarChrome.swift`: left column (mini month with lunar dates, the day's habits via `core.habitRowsOn`, "Not
+  tags, subscriptions, accent-insensitive. Android `SearchScreen` finds the same; `SyncButton` + search sit in the Today, Habits and Lists headers, in the Calendar's "…". `Calendar/CalendarChrome.swift`: left column (mini month with lunar dates, the day's habits via `core.habitRowsOn`, "Not
   scheduled" = Today's any-time + overdue tasks as draggable cards; UserDefaults `calendar.showLeftColumn`), the filters popover
   (`CalendarSideBar(filtersOnly:)`), View options sheet, "+" new task. `Tasks/TaskComposer` = the new-task card (calendar "+", a range dragged on
   empty calendar space, global Quick Add): title, notes, When / Length / List / Priority tiles, `~` list, `!` priority, `#` tag pickers, quick-add dates, "…" = tags, templates, open full task. Calendar day
@@ -321,10 +327,11 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   (source `zentask-macos`) first thing in `ZenTaskApp.init` (not under XCTest), so Settings → Updates shows the Privacy
   switch; `Usage.opened(id)` = `feature_opened`, called on navigation (model `didSet`s, window/sheet/popover shown),
   never in a view body. Ids (shared with Android where the screens match; add, never rename): areas `today`/`calendar`/
-  `habits`/`rewards`/`lists`/`countdown`/`focus`/`matrix` (`RailTab.feature`, on tab change and when the main window opens),
+  `habits`/`subscriptions`/`rewards`/`lists`/`countdown`/`focus`/`matrix` (`RailTab.feature`, on tab change and when the main window opens),
   `search` (⌘K), `settings` (window opened), `stats`, `places`, `task_detail` (detail pane none → a task; not for a task
   just created), `quick_add` (global Quick Add window); Mac-only `menu_bar` (popover), `summary`, `plan_day` (menu
-  item, not the daily auto-offer), `templates`; habits: `habit_review`, `habit_script_run`, `reminder_rule`, `habit_wait`. DEBUG sends nothing; `APPSHELL_TELEMETRY_LOG=1` prints the payloads. Shared code changes go to `vuhpquang/app-shell` first (hub rule `.claude/rules/app-shell.md`). Windows (P8) must ship with one.
+  item, not the daily auto-offer), `templates`; habits: `habit_review`, `habit_script_run`, `reminder_rule`, `habit_wait`; subscriptions (`SubUsage`): `subscription_detail`,
+  `subscription_editor`, `subscription_add`, `subscription_cancel`. DEBUG sends nothing; `APPSHELL_TELEMETRY_LOG=1` prints the payloads. Shared code changes go to `vuhpquang/app-shell` first (hub rule `.claude/rules/app-shell.md`). Windows (P8) must ship with one.
 - `scripts/` — `lib/env.sh` (sourced by all), build, release, deploy, signing, icon.
 - `docs/brand/zentask-logo.png` and `apps/macos/ZenTask/ZenTask.icon` (the app icon: Icon Composer bundle with a
   light and a dark gradient fill, so the Dock's dark/tinted icon styles keep ZenTask's colours) — generated by
@@ -367,7 +374,8 @@ boards: https://claude.ai/artifact/KNzRkBtBFZHsg1E44F8xu8 (direction A).
 - Planned in shared `notify/NotificationPlanner` (tasks, habits, countdowns, daily summary; spec §15), settings in
   the synced `NotificationPrefs` preference (`core.notificationPrefs()` / `setNotificationPrefs`).
   `core.plannedReminders(index, limit)` returns every kind; `PlannedReminder.kind` says which.
-- Mac: `Services/Reminders.swift` (categories task/habit/plain, Snooze 5m/15m/1h/Tomorrow, Check in),
+- Mac: `Services/Reminders.swift` (categories task/habit/plain, Snooze 5m/15m/1h/Tomorrow, Check in; subscriptions `zentask.sub.*` in `Subs/SubNotices.swift`: Paid, Tomorrow,
+  Keep, Cancel…; what was answered elsewhere is taken away after each plan, and the Mac syncs 20 s before the next one),
   Settings → Notifications (`Settings/NotificationSettings.swift`). Clicking a task notification opens
   `zentask://task/<id>`.
 - Mac, live rules: `Services/ReminderRunner.swift` (minute tick, screens waking = "I open the Mac", places from `WifiPlaces`; once a
@@ -558,11 +566,12 @@ boards: https://claude.ai/artifact/KNzRkBtBFZHsg1E44F8xu8 (direction A).
   - Debug: `open -n -g build/…/ZenTask.app --env ZENTASK_OPEN_MENUBAR=sample --args -menubar.show YES` opens the real panel with a made-up day (`=1`: with the dev data).
 - Desktop widgets: target `ZenTaskWidget` (WidgetKit extension; spec `docs/superpowers/specs/2026-12-30-mac-widgets.md`, canvas
   https://claude.ai/artifact/PYMasEnQxBYt2E65WAsc8W row "macOS"). Kinds, never rename one (the owner's widgets hold them): `zentask.today` S/M/L/XL,
-  `zentask.now` S/M/L/XL, `zentask.week` L, `zentask.habits` M/L, `zentask.habitring` S, `zentask.quit` S, `zentask.countdown` S/M. Edit panel:
+  `zentask.now` S/M/L/XL, `zentask.week` L, `zentask.habits` M/L, `zentask.habitring` S, `zentask.quit` S, `zentask.countdown` S/M, `zentask.subs` S/M (no amounts). Edit panel:
   Today its list, Quit its habit, Countdown its event, chosen by name (`WidgetChoice`): with an `AppEntity` macOS 27.3 hands the widget nil.
   - **Data**: sandboxed, so it reads `~/Library/Application Support/ZenTask[-dev]/widget.json` through a read-only exception. `Services/WidgetFeed.swift`
     writes it off the main thread after each reload or a new look, only on change, and reloads the timelines. `Shared/WidgetSnapshot.swift` = the
-    format: today + 7 days (`ZenTaskCore.boards`), overdue, habits, lists, countdowns, both looks' colours. Another meaning of a field = raise
+    format: today + 7 days (`ZenTaskCore.boards`), overdue, habits, lists, countdowns, subscriptions for each of those days, both looks' colours. A new part = an
+    optional field. Another meaning of a field = raise
     `version` (the widget then says "Open ZenTask" until the app has written). `Shared/WidgetDay.swift` turns it into a moment (`WidgetDay`,
     `WidgetFit` = what fits, `WidgetHours`, `WidgetRibbon`, `WidgetClock` = when to redraw); pure, tested, the same rules as Android's `DayWidgetModel.kt`.
   - **A press**: the app is the only writer of the database. `Shared/WidgetIntents.swift` leaves one file per press in `widget-inbox/`
@@ -573,7 +582,7 @@ boards: https://claude.ai/artifact/KNzRkBtBFZHsg1E44F8xu8 (direction A).
   - **Links**: `Shared/WidgetLinks.swift` makes and reads every `zentask://` link (`task/<id>` is also "Copy link"); `Services/LinkRouter.swift` takes the
     Apple event itself, because `onOpenURL` shows the main window also when only the new-task card is wanted. Opened from a widget = Pulse `widget`.
   - **Looks**: `Shared/WidgetLooks.swift` (`WidgetInks`: the look's colours, or white with opacities when `widgetRenderingMode` isn't `.fullColor`) and
-    `Widget{Today,Now,Habit}Views.swift`. The app compiles them too, for the tests and the shots (DESIGN.md §11).
+    `Widget{Today,Now,Habit,Sub}Views.swift`. The app compiles them too, for the tests and the shots (DESIGN.md §11).
   - `release.sh` signs the .appex with its entitlements first, then the app WITHOUT `--deep` (`--deep` drops the extension's sandbox and WidgetKit
     won't load it); `scripts/lib/check-widget-sandbox.sh` refuses a build that can write anywhere but `widget-inbox/`.
   - After an install the old widget process can live on and answer for the new version: the gallery then offers the old widgets (0.29.0, a process

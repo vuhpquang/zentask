@@ -26,6 +26,8 @@ final class AppModel {
     private(set) var syncText = "Not signed in"
     private(set) var syncFailed = false
     private(set) var syncing = false
+    /// The first sync since the launch or the sign-in has ended, well or not: what is missing now isn't just on its way.
+    private(set) var heard = false
     private(set) var counts = Counts(lists: 0, openTasks: 0, completedTasks: 0, trashedTasks: 0)
 
     private(set) var hasCookie = false
@@ -118,6 +120,7 @@ final class AppModel {
     private func forgetSession() {
         keychain.delete(Keychain.Account.serverToken)
         signedIn = false
+        heard = false
         syncText = "Not signed in"
         syncFailed = false
         account.forget()
@@ -126,6 +129,7 @@ final class AppModel {
     /// Snapshots only: looks signed in, asks nobody.
     func previewSignedIn() {
         signedIn = true
+        heard = true
         syncText = "Synced just now"
     }
 
@@ -153,11 +157,13 @@ final class AppModel {
                 syncText = "Syncing…"
                 syncFailed = false
             case .synced(let s):
+                heard = true
                 syncText = "Synced " + Formatting.relative(Date(timeIntervalSince1970: Double(s.at) / 1000))
                 syncFailed = false
                 refresh()
             case .failed(let f):
                 if f.kind == .unauthorized { endedByServer(); continue }
+                heard = true
                 syncFailed = true
                 switch f.kind {
                 case .network: syncText = "Offline. Changes are saved and will sync later"

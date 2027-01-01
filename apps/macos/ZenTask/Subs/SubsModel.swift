@@ -44,12 +44,24 @@ final class SubsModel {
     private var revision = 0
     @ObservationIgnored private var read: [String: SubDetails] = [:]
 
-    var selection: String? { didSet { UserDefaults.standard.set(selection, forKey: Self.selectionKey) } }
+    var selection: String? {
+        didSet {
+            UserDefaults.standard.set(selection, forKey: Self.selectionKey)
+            if selection != nil, selection != oldValue { Usage.opened(SubUsage.shared.DETAIL) }
+        }
+    }
     /// The one whose details stand beside Today.
-    var todaySelection: String?
+    var todaySelection: String? { didSet { if todaySelection != nil, todaySelection != oldValue { Usage.opened(SubUsage.shared.DETAIL) } } }
     var showsCancelled = UserDefaults.standard.bool(forKey: SubsModel.cancelledKey) { didSet { UserDefaults.standard.set(showsCancelled, forKey: Self.cancelledKey) } }
     var showsAllPayments = UserDefaults.standard.bool(forKey: SubsModel.paymentsKey) { didSet { UserDefaults.standard.set(showsAllPayments, forKey: Self.paymentsKey) } }
-    var sheet: SubSheet?
+    var sheet: SubSheet? {
+        didSet {
+            switch sheet {
+            case .edit where sheet != oldValue, .renew where sheet != oldValue: Usage.opened(SubUsage.shared.EDITOR)
+            default: break
+            }
+        }
+    }
     var confirmDelete: Sub?
     /// The pill at the foot of the window, with Undo (`TasksModel.show`).
     @ObservationIgnored var note: (String, (@MainActor () -> Void)?) -> Void = { _, _ in }

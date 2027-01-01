@@ -194,13 +194,27 @@ extension View {
 /// One currency for everything, and nothing else until it is there.
 private struct SubCurrencyStart: View {
     @Environment(SubsModel.self) private var subs
+    @Environment(AppModel.self) private var app
     @State private var search = ""
     @State private var picked: String?
+    @State private var waited = false
 
     var body: some View {
+        // Another device may have picked one: ask only once the server has answered, or can't be reached.
+        if app.signedIn, !app.heard, !waited {
+            ProgressView().task {
+                try? await _Concurrency.Task.sleep(for: .seconds(Theme.Subs.firstSync))
+                waited = true
+            }
+        } else {
+            choice
+        }
+    }
+
+    private var choice: some View {
         let list = subs.currencies(search)
         let code = picked ?? list.first?.code
-        VStack(alignment: .leading, spacing: Theme.Space.l) {
+        return VStack(alignment: .leading, spacing: Theme.Space.l) {
             Text("Pick your currency").font(.system(size: Theme.Subs.pickTitle, weight: .bold))
             let shown = list.prefix(Theme.Subs.pickRows)
             VStack(spacing: 0) {

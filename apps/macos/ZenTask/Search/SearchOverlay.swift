@@ -1,13 +1,15 @@
 import SwiftUI
 @preconcurrency import ZenTaskShared
 
-/// ⌘K, ⌘P / rail search: one field over areas (Today, Calendar, Focus…), tasks (title and notes), lists, smart lists and tags. Accent marks and
+/// ⌘K, ⌘P / rail search: one field over areas (Today, Calendar, Focus…), tasks (title and notes), lists, smart lists, tags and subscriptions. Accent marks and
 /// "đ" are ignored, so "dong ho" finds "đồng hồ". ↑/↓ move, Return opens, Esc closes.
 struct SearchOverlay: View {
     @Environment(TasksModel.self) private var tasks
     let open: (SidebarItem, String?) -> Void
     let openArea: (RailTab) -> Void
     let close: () -> Void
+    /// What stands in the field at first.
+    var starts = ""
     @Environment(\.openSettings) private var openSettings
     @State private var query = ""
     @State private var cursor = 0
@@ -21,12 +23,13 @@ struct SearchOverlay: View {
         let detail: String
         let symbol: String
         let item: SidebarItem
+        /// A task, or the subscription with `target` `.subscription`.
         let taskId: String?
         var target: Target = .tasks
     }
 
     /// Where a hit leads: the Lists area with its item, another area, or Settings.
-    enum Target { case tasks, area(RailTab), settings }
+    enum Target { case tasks, area(RailTab), settings, subscription }
 
     var body: some View {
         let hits = results
@@ -47,7 +50,7 @@ struct SearchOverlay: View {
             .padding(Theme.Space.l)
             Divider()
             if query.trimmingCharacters(in: .whitespaces).isEmpty {
-                ContentUnavailableView("Search everything", systemImage: "magnifyingglass", description: Text("Tasks, notes, lists, smart lists, tags and tabs"))
+                ContentUnavailableView("Search everything", systemImage: "magnifyingglass", description: Text("Tasks, notes, lists, smart lists, tags, subscriptions and tabs"))
                     .frame(height: Theme.Search.emptyHeight)
             } else if hits.isEmpty {
                 ContentUnavailableView.search(text: query).frame(height: Theme.Search.emptyHeight)
@@ -85,6 +88,7 @@ struct SearchOverlay: View {
         .shadow(radius: Theme.Space.xl, y: Theme.Space.s)
         .onAppear {
             focused = true
+            if !starts.isEmpty { query = starts }
             corpus = (tasks.index?.allTasks ?? []).filter { $0.trashedAt == nil && !$0.deleted }.map { ($0, Self.fold($0.title), Self.fold($0.content)) }
         }
         .onKeyPress(.downArrow) { cursor = min(cursor + 1, max(0, hits.count - 1)); return .handled }
@@ -96,6 +100,7 @@ struct SearchOverlay: View {
         case .tasks: open(hit.item, hit.taskId)
         case .area(let tab): openArea(tab)
         case .settings: openSettings()
+        case .subscription: if let id = hit.taskId { LinkRouter.open(.subscription(id)) }
         }
         close()
     }
@@ -123,6 +128,10 @@ struct SearchOverlay: View {
         }
         for t in tasks.tags where Self.fold(t.name).contains(q) || Self.fold(t.label).contains(q) {
             out.append(Hit(id: "t:" + t.id, title: "#" + (t.label.isEmpty ? t.name : t.label), detail: "Tag", symbol: "number", item: .tag(t.name), taskId: nil))
+        }
+        // Enough to find one; the page has them all.
+        for row in tasks.core.subscriptions.find(text: query).prefix(Theme.Search.maxSubs) {
+            out.append(Hit(id: "s:" + row.sub.id, title: row.sub.name, detail: "Subscription · " + row.line, symbol: RailTab.subs.symbol, item: .smart(.today), taskId: row.sub.id, target: .subscription))
         }
         var found = 0
         for (t, title, notes) in corpus where found < Theme.Search.maxTasks {

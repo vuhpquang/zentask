@@ -179,6 +179,7 @@ enum SubShots {
         subs.todaySelection = samples.ids["Internet"]
         shot(env(today), window, "subs-today-details")
         subs.todaySelection = nil
+        shot(env(AnyView(SearchOverlay(open: { _, _ in }, openArea: { _ in }, close: {}, starts: "fi"))), CGSize(width: 600, height: 340), "subs-search")
         let cal = CalendarModel(core: core)
         for mode in [CalendarModel.Mode.week, .month] {
             cal.mode = mode

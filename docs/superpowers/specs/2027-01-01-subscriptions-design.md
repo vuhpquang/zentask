@@ -161,7 +161,7 @@ stay shared. Ids come from the thing and its date (`zt.b.<subId>.<due>.<lead>`),
 - "Daily until paid" off = only on the day itself. A trial nobody answered is not announced a second time as a renewal; once kept it is one like any other.
 - **Every device rings by default** (owner). Each device plans for itself, as for tasks and habits. Each has its own switch, "Notify on this
   device", on everywhere at first, kept on that device and never synced: off on the tablet leaves the phone and the Mac as they are.
-- **No stale ones.** Just before it shows one, a device syncs (5 s at most) and looks again: paid, cancelled or moved meanwhile = nothing
+- **No stale ones.** Just before it shows one, a device syncs (Android 5 s at most; the Mac, which can't look again when the system shows one, 20 s before) and looks again: paid, cancelled or moved meanwhile = nothing
   shows. Offline it shows what it knows. Paid, moved or cancelled on one device takes the notification away on the others, shown or still
   planned, at their next sync. One id per thing and date makes that possible: every device knows which one to take away.
 - On the lock screen amounts follow the system's "hide sensitive content".
@@ -199,8 +199,8 @@ ones stay there in the overdue colour. They are not tasks: no count, streak, dai
 
 ### Calendar
 
-All-day entries (`kind = "subscription"`) on every coming date in view, in one fixed colour; a filter next to Habits and Countdowns. A press
-opens the details; Paid is in its menu. Read-only: dragging would change a price plan by accident. The CalSlide feed stays as it is.
+All-day entries (`kind = "subscription"`) on every coming date in view, in one fixed colour, late and failed ones in the overdue colour; a switch next to Habits
+and Countdowns, the same as the one in Settings. A press opens a small card: Paid (or Not paid, Skip) and Open. Read-only: dragging would change a price plan by accident. The CalSlide feed stays as it is.
 
 ### Widgets
 

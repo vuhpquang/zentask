@@ -21,11 +21,12 @@ and a matching Android app, **Today first** (UI revamp direction A, 2026-12-19, 
 `docs/superpowers/specs/2026-12-19-ui-revamp-design.md`, mock: Claude artifact REpizi2wAZP8J5NBfRiwDB). The four
 things the owner uses every day — calendar, adding/editing a task, reminders, habits — are up front:
 
-- **Mac**: no title bar; a **78 pt rail** with Today, Calendar, Habits, Lists as icon + label (⌘1–4), the tools
+- **Mac**: no title bar; a **78 pt rail** with Today, Calendar, Habits, Subs, Lists as icon + label (⌘1–3, ⌘9, ⌘4), the tools
   Rewards, Countdown, Focus, Matrix as icons at the bottom (⌘8, ⌘5–7, hideable in Settings → Look), a divider and Settings. Today =
-  habits strip, Schedule, Any time + Overdue | task detail. Calendar = mini month, the day's habits and Not scheduled
+  habits strip, Schedule, Renewals (on days that have one), Any time + Overdue | task or subscription detail. Calendar = mini month, the day's habits and Not scheduled
   on the left | Day/Week/Month grid. Habits = List (cards per kind, seven day dots | detail), Day (three toned columns to
-  drag in) or Gallery (level rings, heatmaps), the selected habit's details on the right in all three (owner), and Review (week or month). Rewards = quests, Habit Store, badges. Lists = the old
+  drag in) or Gallery (level rings, heatmaps), the selected habit's details on the right in all three (owner), and Review (week or month). Rewards = quests, Habit Store, badges. Subs = Needs you, Next 7 days, Later,
+  Cancelled | the selected one's details. Lists = the old
   three-pane task manager (sidebar | list | detail).
 - **Android**: five bottom tabs Today, Calendar, Habits, Rewards, Lists; Countdown, Focus, Matrix are tiles at the top of
   Lists; one icon-only "+" FAB. Habits has the Mac's three views as stacked cards; a habit, its editor, Arrange, Remind me,
@@ -149,6 +150,14 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
   one sentence with the values highlighted (time violet, place green, state amber, device blue).
 - Rewards: every drawn icon can be a reward's (treats first, search); quest cards with a progress ring, store cards whose price bar fills as the coins come in, badges. Review: big ring,
   days (a flame for a perfect one), four numbers, a row per habit, new badges.
+- Subscriptions (Mac `Subs/`, tokens `Theme.Subs`; canvas https://claude.ai/artifact/A9RShk3NejwPFfCKFLSbkx, page "Hướng C, vòng 2", 2027-01-01): rows 48 high in cards, tile 32
+  with a drawn icon or the first letter on a tone, name, then one line of data. The sign in front says what a press does: ring = by hand, not paid; repeat = pays itself; check = paid;
+  red ring, red cross = late, failed. Under "Needs you" the answers stand at the end as buttons instead. The day comes first, the amount after it in the secondary colour; the month and the
+  year are one small line at the foot, and nothing with an amount is ever big, bold or coloured. Selected = `Palette.selectedRow`, what is wrong = `Palette.lateWash` with overdue ink.
+  - Details (360 wide, white): tile 52 and name, one button or card for what is open, rows of icon + data, price as steps, payments with their sign. Dialogs: what is asked, tiles that hold
+    a value each, two buttons. The one-line card washes the words it understood in the colour of their tile.
+  - A long card is built row by row (`cardSlice`), so 200 rows scroll; don't clip a whole `CardBox` around rows with a wash, its corners come out round.
+  - Calendar: teal chips with the sign, no amount; late ones in the overdue colour. Widget: no amounts, rings that pay.
 - Countdown: toned gradient card. Matrix, Focus dial, `SearchOverlay` (⌘K), `PlanDayView`, widgets.
 - Menu bar panel (Mac, `MenuBar/`, tokens `Theme.MenuBar`; canvas https://claude.ai/artifact/DdyQ7dRNXHXNsNh1E8258n, page ZenTask, 2026-12-31): 340 wide on the window colour,
   as high as what is in it. Header 20 bold with the date, done / total and a 28 pt ring. Add bar 40 with a 30 pt accent "+". Footer: Open ZenTask, Focus, Settings, "…".
@@ -165,7 +174,7 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
 - Letting a device in (phone): what it is, where and when; "Another network" in the warning colour; three numbers 64 high; Sign in stays grey until one is picked.
   Afterwards one page with a round mark, one line and "Done", "Sign it out" under it.
 - Devices: icon, name, "This phone" as a green tag, last seen and "let in by …". Signing out one that let others in asks "Only …" or "Sign out all N".
-- Settings (Mac): General, Reminders, Calendar, Habits, Lists & smart lists, Look, Keyboard shortcuts, Account & sync,
+- Settings (Mac): General, Reminders, Calendar, Habits, Subscriptions, Lists & smart lists, Look, Keyboard shortcuts, Account & sync,
   Import from TickTick, then Updates, About; each pane opens with a one-line summary (`PaneSummary`). Android: one list
   of rows with their current values → pages.
 - Android, wide window:
@@ -289,7 +298,8 @@ check outlines and edges.
 Renders every screen, light and dark, offscreen (in-memory DB, no Keychain), through `Themed()`, then exits.
 The snapshot set seeds its own sample calendar, habits, lists and tasks (`todayShots`): `today`, `today-detail`,
 `lists`, `habits*`, `review-*`, `rewards`, `sheet-*` (one habit of every kind, `habitSamples`), `settings-pane-<id>` for every pane,
-`menubar-<layout>-<empty|few|many|evening>` (the panel at its own height, at 10:05 or 16:05; `few` in other looks too) and `menubar-icon`, `widget-*` (the desktop widgets
+`menubar-<layout>-<empty|few|many|evening>` (the panel at its own height, at 10:05 or 16:05; `few` in other looks too) and `menubar-icon`, `subs*` (Subscriptions: made-up ones on 14 Jan 2027, `SubSamples`; `subs-today*`, `subs-calendar-*`, `subs-day-*`
+and `subs-search` on the real day; `subs-many` = 200 rows), `widget-*` (the desktop widgets
 laid out like their boards, made-up day of `WidgetSample`; `-mono` = one colour, `widget-state-*` = other days in every size). Shots that need `~/Downloads/TickTick-backup-2026-11-08.csv` still skip
 without it.
 

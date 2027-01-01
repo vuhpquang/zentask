@@ -497,6 +497,7 @@ enum Theme {
         static let emptyHeight: CGFloat = 220
         static let resultsHeight: CGFloat = 420
         static let maxTasks = 50
+        static let maxSubs = 8
         static let topInset: CGFloat = 90
     }
 
@@ -798,6 +799,8 @@ enum Theme {
         static let cardsWidth: CGFloat = 440
         static let cardsHeight: CGFloat = 380
         /** Longer lists change without moving rows. */
+        /// How long the choice of a currency waits for the first sync, seconds.
+        static let firstSync: Double = 8
         /// Seconds before a notification to ask what the other devices know.
         static let syncAhead: TimeInterval = 20
         static let animatedRows = 80

@@ -227,6 +227,45 @@ final class SubsModelTests: XCTestCase {
         XCTAssertTrue(cal.days.flatMap(\.allDay).allSatisfy { $0.sub == nil })
     }
 
+    @MainActor
+    func testTheWidgetGetsThemAndAPressPays() async throws {
+        let core = ZenTaskCore.companion.open(dbPath: nil)
+        let index = try await core.loadIndex()
+        XCTAssertEqual(WidgetFeed.make(core: core, index: index).subs?.first?.ready, false)
+        let samples = SubSamples(core: core).fill()
+        let subs = try XCTUnwrap(WidgetFeed.make(core: core, index: index).subs)
+        XCTAssertEqual(subs.count, 8)
+        let late = try XCTUnwrap(subs[0].rows.first)
+        XCTAssertEqual(late.name, "Internet")
+        XCTAssertTrue(late.late && late.byHand)
+        XCTAssertEqual(subs[0].needs, Int(core.subscriptions.board().needsCount))
+        let text = String(decoding: try JSONEncoder().encode(subs), as: UTF8.self)
+        XCTAssertFalse(text.contains("275") || text.contains("₫"), "no amounts on a desktop")
+        let press = WidgetPress(kind: .subscription, items: [.init(id: late.id)], day: late.due, at: Int64(Date.now.timeIntervalSince1970 * 1000) + 1000)
+        XCTAssertTrue(WidgetRequestRunner.apply([(URL(fileURLWithPath: "/dev/null"), press)], core: core))
+        XCTAssertEqual(core.subscriptions.schedule(id: samples.ids["Internet"]!)?.open().count, 0)
+    }
+
+    func testTwoHundredAreQuick() async throws {
+        let core = ZenTaskCore.companion.open(dbPath: nil)
+        let center = SubSamples(core: core).fillMany().center
+        let index = try await core.loadIndex()
+        func time(_ name: String, _ most: Double, _ work: () -> Void) {
+            work()
+            let start = ContinuousClock.now
+            for _ in 0..<5 { work() }
+            let ms = (ContinuousClock.now - start) / .milliseconds(5)
+            print("200 subscriptions, \(name): \(ms.formatted(.number.precision(.fractionLength(1)))) ms")
+            XCTAssertLessThan(ms, most, name)
+        }
+        time("board", 150) { _ = center.board() }
+        time("details", 60) { _ = center.details(id: center.board().soon[0].sub.id) }
+        time("find", 150) { _ = center.find(text: "a") }
+        time("reminders", 400) { _ = center.reminders() }
+        time("widget", 1_200) { _ = center.widget(days: 7, rows: 6) }
+        time("widget file", 1_500) { _ = WidgetFeed.make(core: core, index: index) }
+    }
+
     func testSubsIsATabOfItsOwn() {
         XCTAssertEqual(RailTab(rawValue: "subscriptions"), .subs)
         XCTAssertEqual(RailTab.subs.title, "Subs")
