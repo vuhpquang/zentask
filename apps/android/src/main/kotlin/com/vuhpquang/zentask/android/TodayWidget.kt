@@ -156,6 +156,7 @@ open class TodayWidget(private val list: SmartList = SmartList.TODAY, private va
             HabitRingWidget().updateAll(context)
             HabitQuitWidget().updateAll(context)
             CountdownWidget().updateAll(context)
+            SubscriptionsWidget().updateAll(context)
             refreshNow(context)
         }
 

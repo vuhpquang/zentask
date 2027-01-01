@@ -28,14 +28,14 @@ fun TabsSection(app: ZenApp) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(a.icon, null, tint = Zen.secondary)
                 Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                    Text(a.title)
+                    Text(a.long)
                     if (a == Area.Today) Text("Always shown", style = MaterialTheme.typography.bodySmall, color = Zen.secondary)
                 }
                 if (a != Area.Today) Switch(checked = a.name !in hidden, onCheckedChange = { app.setTabHidden(a.name, !it) })
             }
         }
     }
-    Text("With only Today on, the bottom bar is hidden. Countdown, Focus and Matrix are in Lists.",
+    Text("With only Today on, the bottom bar is hidden. Rewards, Countdown, Focus and Matrix are in Lists.",
         style = MaterialTheme.typography.bodySmall, color = Zen.secondary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
     Caption("Tools in Lists", modifier = Modifier.padding(top = 12.dp))
     CardBox {

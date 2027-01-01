@@ -16,6 +16,8 @@
     <string name="widget_habit_ring_description">How many are done, and the next ones</string>
     <string name="widget_habit_quit">Clean days</string>
     <string name="widget_habit_quit_description">A habit you quit, with its wait timer</string>
+    <string name="widget_subs">Renewals</string>
+    <string name="widget_subs_description">Subscriptions that renew next; tap a ring when paid</string>
     <string name="widget_countdown">Countdown</string>
     <string name="widget_countdown_description">Days left to your next countdowns</string>
 </resources>

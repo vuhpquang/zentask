@@ -78,6 +78,8 @@ object Zen {
     val accent: Color @Composable get() = c(p.accent)
     /** The card where there is no MaterialTheme (widgets). */
     val card: Color @Composable get() = c(p.card)
+    /** The window behind the cards, also on a sheet or column whose background is the card. */
+    val window: Color @Composable get() = c(p.window)
     val secondary: Color @Composable get() = c(p.secondary)
     val border: Color @Composable get() = c(p.line)
     val selected: Color @Composable get() = c(p.selectedRow)

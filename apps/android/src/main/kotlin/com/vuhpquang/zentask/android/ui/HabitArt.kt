@@ -99,7 +99,7 @@ object HabitArt {
     }
 
     /** A habit's tile as a picture for notifications and widgets, where Compose can't draw; without its pale [tile] on request. */
-    fun tileBitmap(iconId: String?, emoji: String?, tone: String, size: Int, dark: Boolean, tile: Boolean = true): Bitmap {
+    fun tileBitmap(iconId: String?, emoji: String?, tone: String, size: Int, dark: Boolean, tile: Boolean = true, /** [emoji] is a letter standing for an icon. */ letter: Boolean = false): Bitmap {
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = newPaint()
@@ -115,6 +115,7 @@ object HabitArt {
             drawIcon(canvas, icon, t, (size - g) / 2, (size - g) / 2, g, paint)
         } else if (!emoji.isNullOrEmpty()) {
             paint.style = Paint.Style.FILL; paint.textSize = size * EMOJI; paint.textAlign = Paint.Align.CENTER; paint.color = t.ink
+            if (letter) paint.typeface = Typeface.DEFAULT_BOLD
             canvas.drawText(emoji, size / 2f, size / 2f - (paint.ascent() + paint.descent()) / 2, paint)
         }
         return bitmap

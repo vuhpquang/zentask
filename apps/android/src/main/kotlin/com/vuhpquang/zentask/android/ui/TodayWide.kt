@@ -103,6 +103,7 @@ internal fun TodayWide(
                         val habits = board.habits.filter { !it.habit.isAvoid }
                         if (showHabits && habits.isNotEmpty()) item(key = "habits") { HabitsGrid(app, board, habits, if (width >= 640.dp) 3 else if (width >= 460.dp) 2 else 0) }
                         item(key = "schedule") { Schedule(app, board, slots, openTask, pickTime = { pickTime(it.row) }, accept = accept, best = best) }
+                        if (board.renewals.isNotEmpty()) item(key = "renewals") { Renewals(app, board.renewals, snackbar) }
                         // The timeline is where a task gets a time; without it the rows have their clock.
                         item(key = "rest") { Rest(app, board, width >= 560.dp, openTask, plan, suggest, pickTime.takeIf { !room.panes }) }
                         if (board.suggestions.isNotEmpty()) item(key = "picks") { Suggestions(app, board, openTask, pickTime) }

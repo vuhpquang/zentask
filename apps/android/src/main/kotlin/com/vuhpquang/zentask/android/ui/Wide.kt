@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.vuhpquang.zentask.android.Area
 import com.vuhpquang.zentask.android.HABIT_PAGE
+import com.vuhpquang.zentask.android.SUB_PAGE
 import com.vuhpquang.zentask.android.TABS
 
 /**
@@ -41,7 +42,7 @@ data class Room(val width: Dp, val height: Dp) {
 
     /** The detail column of [area]. */
     internal fun pane(area: Area): Dp = when (area) {
-        Area.Today -> (width * 0.3125f).coerceIn(340.dp, 400.dp)
+        Area.Today, Area.Subscriptions -> (width * 0.3125f).coerceIn(340.dp, 400.dp)
         Area.Lists -> (width * 0.35f).coerceIn(340.dp, 460.dp)
         else -> (width * 0.28f).coerceIn(320.dp, 380.dp)
     }
@@ -72,26 +73,35 @@ fun windowRoom(): Room {
 private val HABIT_FORMS = setOf("edit", "rule", HabitPage.NEW)
 private val HABIT_DETAILS = setOf("one", "wait") + HABIT_FORMS
 
-/** Settings → Timeline over Today, from its timeline. */
+/** Subscription pages that stand beside the list, and the ones that slide in over it. */
+private val SUB_DETAILS = setOf("one", "payments")
+private val SUB_SHEETS = setOf("edit", "cards")
+
+/** Settings → Timeline over Today, from its timeline, and Settings → Subscriptions over its page. */
 internal const val TIMELINE_SETTINGS = "settings:timeline"
+internal const val SUB_SETTINGS = "settings:subs"
 
 /** Where the page [key] shows when it is opened from [host], on the tab [area]. */
 internal fun pagePlace(key: String, host: String, room: Room, area: Area): PagePlace {
     if (!room.rail) return PagePlace.Full
     val habit = if (key.startsWith(HABIT_PAGE)) key.removePrefix(HABIT_PAGE).substringBefore(':') else null
-    val detail = key.startsWith("task:") || key == "progress" || key == TIMELINE_SETTINGS || habit in HABIT_DETAILS
+    val sub = if (key.startsWith(SUB_PAGE)) key.removePrefix(SUB_PAGE).substringBefore(':') else null
+    val settings = key == TIMELINE_SETTINGS || key == SUB_SETTINGS
+    val detail = key.startsWith("task:") || key == "progress" || settings || habit in HABIT_DETAILS || sub in SUB_DETAILS || sub in SUB_SHEETS
     if (!detail) return PagePlace.Full
     val beside = room.panes && host == TABS && when (area) {
-        Area.Today -> habit == null && key != TIMELINE_SETTINGS
+        Area.Today -> habit == null && sub == null && !settings
         Area.Lists -> key.startsWith("task:")
         Area.Habits -> habit != null && habit !in HABIT_FORMS
+        Area.Subscriptions -> sub in SUB_DETAILS
         else -> false
     }
     return if (beside) PagePlace.Pane else PagePlace.Side
 }
 
 /** A form's ✕ and Save close it; a tap beside it doesn't, so nothing typed is lost by accident. */
-internal fun keepsOpen(key: String): Boolean = key.startsWith(HABIT_PAGE) && key.removePrefix(HABIT_PAGE).substringBefore(':') in HABIT_FORMS
+internal fun keepsOpen(key: String): Boolean =
+    key.startsWith(HABIT_PAGE) && key.removePrefix(HABIT_PAGE).substringBefore(':') in HABIT_FORMS || key.startsWith("${SUB_PAGE}edit:")
 
 /** A tab with a layout of its own for a wide window: each of the two keeps its scroll while the window has the size of the other. */
 @Composable

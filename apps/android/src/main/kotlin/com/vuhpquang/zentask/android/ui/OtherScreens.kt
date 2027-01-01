@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -298,7 +299,7 @@ private fun SettingsPage(app: ZenApp, page: String?, open: (String) -> Unit, bac
         if (id == ALL_LISTS) "All lists" else index?.projects?.firstOrNull { it.id == id }?.name ?: "Inbox"
     } ?: when (page) {
         "timeline" -> "Timeline"
-        "account" -> "Account & sync"; "reminders" -> "Reminders"; "calendar" -> "Calendar"; "habits" -> "Habits"
+        "account" -> "Account & sync"; "reminders" -> "Reminders"; "calendar" -> "Calendar"; "habits" -> "Habits"; "subs" -> "Subscriptions"; "currency" -> "Currency"
         "tabs" -> if (LocalRoom.current.rail) "Tabs" else "Bottom tabs"; "look" -> "Look"; "about" -> "About & updates"; else -> "Settings"
     }
     Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
@@ -317,6 +318,8 @@ private fun SettingsPage(app: ZenApp, page: String?, open: (String) -> Unit, bac
                 "calendar" -> CalendarSettingsSection()
                 "timeline" -> TimelineSettingsPage(app) { open("timeline:$it") }
                 "habits" -> HabitSettingsPage(app)
+                "subs" -> SubSettingsPage(app) { open("currency") }
+                "currency" -> CurrencySettings(app, back)
                 "tabs" -> TabsSection(app)
                 "look" -> {
                     Caption("Appearance")
@@ -347,6 +350,8 @@ private fun SettingsPage(app: ZenApp, page: String?, open: (String) -> Unit, bac
                         SettingsRow(Icons.Filled.Schedule, MaterialTheme.colorScheme.primary, "Timeline", "Task length, when to suggest times") { open("timeline") }
                         val showOnToday = remember(here) { prefs.getBoolean(SHOW_HABITS_KEY, true) }
                         SettingsRow(Icons.Filled.Check, Zen.done, "Habits", if (showOnToday) "On Today" else "Not on Today") { open("habits") }
+                        val currency = remember(here) { app.core.subscriptions.run { currency()?.let { currencyOf(it).title } } }
+                        SettingsRow(Icons.Filled.CreditCard, ZenColors.violet, "Subscriptions", currency ?: "Pick a currency") { open("subs") }
                         SettingsRow(Icons.Filled.Place, Zen.low, "Places", "For location reminders") { app.showPlaces.value = true }
                         NotesRole.now()?.let { role -> SettingsRow(Icons.Outlined.Draw, ZenColors.violet, "Write over the lock screen", if (role.held) "On" else "Off", role.change) }
                     }
@@ -512,8 +517,8 @@ fun SearchScreen(app: ZenApp, open: (String) -> Unit, openSettings: () -> Unit, 
         if (q.isEmpty()) return@remember emptyList<Place>()
         fun list(pick: ListPick) = { app.openList.value = pick.key }
         buildList {
-            for (a in com.vuhpquang.zentask.android.Area.entries) if ((a.name !in hidden || a == com.vuhpquang.zentask.android.Area.Today) && fold(a.title).startsWith(q)) {
-                add(Place("a:${a.name}", a.title, "Go to", a.icon, null) { app.openArea.value = a.name; close() })
+            for (a in com.vuhpquang.zentask.android.Area.entries) if ((a.name !in hidden || a == com.vuhpquang.zentask.android.Area.Today) && fold(a.long).startsWith(q)) {
+                add(Place("a:${a.name}", a.long, "Go to", a.icon, null) { app.openArea.value = a.name; close() })
             }
             for (t in com.vuhpquang.zentask.android.Tool.entries) if (t.name !in hidden && fold(t.title).startsWith(q)) {
                 add(Place("o:${t.name}", t.title, "Go to", t.icon, null,
@@ -527,6 +532,8 @@ fun SearchScreen(app: ZenApp, open: (String) -> Unit, openSettings: () -> Unit, 
             }
         }
     }
+    val revision by app.revision.collectAsState()
+    val subs = loaded(q, revision) { if (q.isEmpty()) emptyList() else app.core.subscriptions.find(query) }.orEmpty().takeIf { q.isNotEmpty() }.orEmpty()
     Scaffold(topBar = {
         TopAppBar(
             title = {
@@ -545,13 +552,21 @@ fun SearchScreen(app: ZenApp, open: (String) -> Unit, openSettings: () -> Unit, 
                     Text(p.detail, style = MaterialTheme.typography.labelMedium, color = Zen.secondary)
                 }
             }
+            items(subs, key = { "s:${it.sub.id}" }) { r ->
+                Row(Modifier.fillMaxWidth().clickable { app.openArea.value = com.vuhpquang.zentask.android.SUB_PAGE + SubPage.one(r.sub.id) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SubIcon(r, 22.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Text(r.sub.name, Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(r.line, style = MaterialTheme.typography.labelMedium, color = Zen.secondary)
+                }
+            }
             items(hits, key = { it.id }) { t ->
                 Column(Modifier.fillMaxWidth().clickable { open(t.id) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Text(t.title, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(listName(index, t.projectId) + if (t.isDone) " · completed" else "", style = MaterialTheme.typography.labelMedium, color = Zen.secondary)
                 }
             }
-            if (q.isNotEmpty() && places.isEmpty() && hits.isEmpty()) item { Text("Nothing found", Modifier.padding(16.dp), color = Zen.secondary) }
+            if (q.isNotEmpty() && places.isEmpty() && subs.isEmpty() && hits.isEmpty()) item { Text("Nothing found", Modifier.padding(16.dp), color = Zen.secondary) }
         }
     }
 }

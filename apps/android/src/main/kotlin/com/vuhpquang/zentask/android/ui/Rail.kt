@@ -92,7 +92,7 @@ internal fun Rail(
 }
 
 /** What the rail takes at its normal sizes; with less, everything is a little tighter so nothing has to scroll away on a 1024 × 640 dp tablet. */
-private val RAIL_ROOM = 660.dp
+private val RAIL_ROOM = 704.dp
 
 @Composable
 private fun RailTab(title: String, icon: ImageVector, on: Boolean, height: Dp, pick: () -> Unit) {

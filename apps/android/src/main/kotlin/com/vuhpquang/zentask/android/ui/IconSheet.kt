@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.vuhpquang.zentask.habits.HabitIcons
+import com.vuhpquang.zentask.subs.SubLook
 
 const val ICON_COLUMNS = 6
 
@@ -95,7 +96,7 @@ fun <T : Any> IconGrid(groups: List<Pair<String, List<T>>>, id: (T) -> String, m
 
 /** The hundred icons, by group, in the chosen colour; search by name or keyword. */
 @Composable
-fun IconSheet(iconId: String?, tone: String, close: () -> Unit, pickTone: (String) -> Unit, pick: (String) -> Unit) {
+fun IconSheet(iconId: String?, tone: String, close: () -> Unit, pickTone: (String) -> Unit, /** The letter that can stand for an icon; null = there is none. Picked, it is [SubLook.LETTER]. */ letter: String? = null, pick: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     val found = remember(query) {
         val by = (if (query.isBlank()) HabitIcons.ALL else HabitIcons.search(query)).groupBy { it.group }
@@ -105,6 +106,11 @@ fun IconSheet(iconId: String?, tone: String, close: () -> Unit, pickTone: (Strin
         Column(Modifier.height(620.dp)) {
             IconSearch(query, Modifier.padding(horizontal = 16.dp)) { query = it }
             ToneDots(tone, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), pickTone)
+            if (letter != null && query.isBlank()) Box(
+                Modifier.padding(start = 13.dp).size(54.dp).then(if (iconId == null) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else Modifier)
+                    .clip(RoundedCornerShape(16.dp)).selectable(iconId == null, role = Role.RadioButton) { pick(SubLook.LETTER) }.semantics { contentDescription = "Letter" },
+                contentAlignment = Alignment.Center,
+            ) { SubIcon(null, letter, tone, 48.dp) }
             IconGrid(found, { it.id }, Modifier.weight(1f), inset = 3.dp) { i, n ->
                 val on = i.id == iconId
                 // The ring around the picked one takes 3 dp; the first and last icon of a row still sit on the margins.

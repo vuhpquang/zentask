@@ -14,6 +14,7 @@ class ZenTaskApplication : Application() {
         Telemetry.install(this)
         Reminders.createChannel(this)
         DeviceNotices.createChannel(this)
+        SubNotices.createChannel(this)
         zen = ZenApp(this).also { it.start() }
         night = nightOf(resources.configuration)
     }

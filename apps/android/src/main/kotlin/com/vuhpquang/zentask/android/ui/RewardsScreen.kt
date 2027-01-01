@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -102,7 +103,7 @@ import kotlinx.coroutines.withContext
 
 /** Rewards: this week's quests, badges and the Habit Store. */
 @Composable
-fun RewardsScreen(app: ZenApp, openPage: (String) -> Unit) {
+fun RewardsScreen(app: ZenApp, back: () -> Unit, openPage: (String) -> Unit) {
     val revision by app.revision.collectAsState()
     // Coins count from the first time this is opened.
     LaunchedEffect(Unit) { withContext(Dispatchers.Default) { app.core.habits.startRewards() } }
@@ -120,8 +121,8 @@ fun RewardsScreen(app: ZenApp, openPage: (String) -> Unit) {
     }
     val desk = LocalDesk.current
     if (desk != null) {
-        AddButton("New reward") { adding = true }
-        RewardsWide(board, claim = { app.core.habits.claim(it.id) }, buy = { item -> app.core.habits.buy(item.id)?.let { entry -> desk.say("${item.name} is yours") { app.core.habits.undoBuy(entry) } } },
+        AddButton("New reward", here = true) { adding = true }
+        RewardsWide(board, back, claim = { app.core.habits.claim(it.id) }, buy = { item -> app.core.habits.buy(item.id)?.let { entry -> desk.say("${item.name} is yours") { app.core.habits.undoBuy(entry) } } },
             edit = { editing = app.core.habits.reward(it.id) }, add = { adding = true }) { openPage(HabitPage.BADGES) }
     }
     if (adding || editing != null) RewardSheet(app, editing, board?.let { b -> { b.daysFor(it) } } ?: { 1 }) { adding = false; editing = null }
@@ -130,12 +131,13 @@ fun RewardsScreen(app: ZenApp, openPage: (String) -> Unit) {
         floatingActionButton = { AddButton("New reward") { adding = true } },
     ) { padding ->
         Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(66.dp).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                CloseButton(back)
                 Text("Rewards", style = HabitText.title, modifier = Modifier.weight(1f))
                 ShieldPill(board?.shields ?: 0)
                 CoinPill(board?.coins ?: 0)
             }
-            if (board != null) RewardsBody(board, claim = { app.core.habits.claim(it.id) }, buy = ::buy, edit = { editing = app.core.habits.reward(it.id) }) { openPage(HabitPage.BADGES) }
+            if (board != null) RewardsBody(board, padding.calculateBottomPadding(), claim = { app.core.habits.claim(it.id) }, buy = ::buy, edit = { editing = app.core.habits.reward(it.id) }) { openPage(HabitPage.BADGES) }
         }
     }
 }
@@ -151,7 +153,7 @@ private fun ShieldPill(count: Int) {
 
 /** Rewards in a wide window, laid out as on the Mac: the quests beside each other, the store, a shelf of badges. */
 @Composable
-private fun RewardsWide(b: RewardsBoard?, claim: (HabitQuest) -> Unit, buy: (StoreItem) -> Unit, edit: (StoreItem) -> Unit, add: () -> Unit, badges: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+private fun RewardsWide(b: RewardsBoard?, back: () -> Unit, claim: (HabitQuest) -> Unit, buy: (StoreItem) -> Unit, edit: (StoreItem) -> Unit, add: () -> Unit, badges: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
     val across = when { maxWidth >= 860.dp -> 3; maxWidth >= 600.dp -> 2; else -> 1 }
     val shelf = ((maxWidth - 40.dp) / 104.dp).toInt().coerceAtLeast(4)
     LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
@@ -162,6 +164,7 @@ private fun RewardsWide(b: RewardsBoard?, claim: (HabitQuest) -> Unit, buy: (Sto
         }
         item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.offset(x = (-12).dp)) { CloseButton(back) }
                 Text("Rewards", style = HabitText.title, modifier = Modifier.weight(1f))
                 ShieldPill(b?.shields ?: 0)
                 CoinPill(b?.coins ?: 0)
@@ -196,8 +199,8 @@ private fun RewardsWide(b: RewardsBoard?, claim: (HabitQuest) -> Unit, buy: (Sto
 }
 
 @Composable
-private fun RewardsBody(b: RewardsBoard, claim: (HabitQuest) -> Unit, buy: (StoreItem) -> Unit, edit: (StoreItem) -> Unit, badges: () -> Unit) {
-    LazyVerticalGrid(GridCells.Adaptive(108.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
+private fun RewardsBody(b: RewardsBoard, foot: Dp, claim: (HabitQuest) -> Unit, buy: (StoreItem) -> Unit, edit: (StoreItem) -> Unit, badges: () -> Unit) {
+    LazyVerticalGrid(GridCells.Adaptive(108.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp + foot),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (b.quests.isNotEmpty()) item(key = "quests", span = { GridItemSpan(maxLineSpan) }) {
             Column {

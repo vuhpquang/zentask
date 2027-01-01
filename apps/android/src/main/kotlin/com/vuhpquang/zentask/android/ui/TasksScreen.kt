@@ -404,23 +404,7 @@ private fun ListsHome(
                 IconButton(onClick = openSettings) { Icon(Icons.Outlined.Settings, "Settings") }
             }
             val tools = com.vuhpquang.zentask.android.Tool.entries.filter { it.name !in hidden }
-            if (tools.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (tool in tools) {
-                        val shape = RoundedCornerShape(16.dp)
-                        Column(
-                            Modifier.weight(1f).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Zen.border, shape)
-                                .clickable { if (tool == com.vuhpquang.zentask.android.Tool.Matrix) { com.vuhpquang.zentask.android.Telemetry.feature("matrix"); onPick(ListPick.Matrix) } else openTool(tool) }
-                                .padding(vertical = 14.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Icon(tool.icon, null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.height(6.dp))
-                            Text(tool.title, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
-            }
+            if (tools.isNotEmpty()) ToolTiles(tools) { if (it == com.vuhpquang.zentask.android.Tool.Matrix) { com.vuhpquang.zentask.android.Telemetry.feature("matrix"); onPick(ListPick.Matrix) } else openTool(it) }
             Caption("Smart lists", trailing = {
                 IconButton(onClick = { newFilter = true }) { Icon(Icons.Filled.Add, "New smart list", tint = Zen.secondary) }
             })
@@ -1062,5 +1046,36 @@ private fun SubtaskRow(app: ZenApp, task: Task, open: () -> Unit) {
             textDecoration = if (task.isDone) TextDecoration.LineThrough else null,
             color = if (task.isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         )
+    }
+}
+
+/** How many tool tiles fit beside each other with their names whole. */
+internal fun toolColumns(count: Int, width: Float, fontScale: Float): Int {
+    val fit = ((width + 8f) / (70f * fontScale + 8f)).toInt().coerceAtLeast(2)
+    return if (count <= fit) count else 2
+}
+
+/** The tools at the top of Lists, in one row; in pairs when the text is large. */
+@Composable
+private fun ToolTiles(tools: List<com.vuhpquang.zentask.android.Tool>, open: (com.vuhpquang.zentask.android.Tool) -> Unit) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        val columns = toolColumns(tools.size, maxWidth.value, androidx.compose.ui.platform.LocalDensity.current.fontScale)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (line in tools.chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (tool in line) {
+                    val shape = RoundedCornerShape(16.dp)
+                    Column(
+                        Modifier.weight(1f).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Zen.border, shape)
+                            .clickable { open(tool) }.heightIn(min = 72.dp).padding(vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(tool.icon, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.height(6.dp))
+                        Text(tool.title, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                }
+                repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
     }
 }

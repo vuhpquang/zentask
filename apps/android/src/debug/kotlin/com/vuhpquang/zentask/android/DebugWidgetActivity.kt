@@ -16,7 +16,7 @@ import android.widget.FrameLayout
  * Debug (.dev) only: a home screen with one widget of an exact size in dp, without dragging it into shape on the launcher.
  * Once per install: `adb shell appwidget grantbind --package com.vuhpquang.zentask.dev`. Then
  * `adb shell am start -S -n com.vuhpquang.zentask.dev/com.vuhpquang.zentask.android.DebugWidgetActivity --es show day:788x424`
- * (`day`, `now`, `habits`, `ring`, `quit`, `today`). The widget is in the top left corner, 32 dp in.
+ * (`day`, `now`, `habits`, `ring`, `quit`, `subs`, `today`). The widget is in the top left corner, 32 dp in.
  */
 class DebugWidgetActivity : Activity() {
     private val host by lazy { AppWidgetHost(this, 7) }
@@ -58,6 +58,7 @@ class DebugWidgetActivity : Activity() {
         "habits" -> HabitsWidgetReceiver::class.java
         "ring" -> HabitRingWidgetReceiver::class.java
         "quit" -> HabitQuitWidgetReceiver::class.java
+        "subs" -> SubscriptionsWidgetReceiver::class.java
         else -> TodayWidgetReceiver::class.java
     })
 

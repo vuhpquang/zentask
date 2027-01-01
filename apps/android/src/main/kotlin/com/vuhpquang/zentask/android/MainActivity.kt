@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.HourglassBottom
 import androidx.compose.material.icons.outlined.Timer
@@ -93,6 +94,11 @@ import com.vuhpquang.zentask.android.ui.RewardsScreen
 import com.vuhpquang.zentask.android.ui.SearchScreen
 import com.vuhpquang.zentask.android.ui.SettingsScreen
 import com.vuhpquang.zentask.android.ui.StatsScreen
+import com.vuhpquang.zentask.android.ui.SUB_SETTINGS
+import com.vuhpquang.zentask.android.ui.SubCancelHost
+import com.vuhpquang.zentask.android.ui.SubPage
+import com.vuhpquang.zentask.android.ui.SubPageScreen
+import com.vuhpquang.zentask.android.ui.SubsScreen
 import com.vuhpquang.zentask.android.ui.SummaryScreen
 import com.vuhpquang.zentask.android.ui.TaskDetailScreen
 import com.vuhpquang.zentask.android.ui.TasksScreen
@@ -103,8 +109,11 @@ import com.vuhpquang.zentask.android.ui.rememberPageStack
 class MainActivity : ComponentActivity() {
     private val keys = DeskKeys()
 
+    private fun version(): Long = packageManager.getPackageInfo(packageName, 0).longVersionCode
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        // What another version left isn't read back: a name in it may be gone by now, and reading that would crash.
+        super.onCreate(savedInstanceState?.takeIf { it.getLong(SAVED_BY) == version() })
         enableEdgeToEdge()
         val zen = (application as ZenTaskApplication).zen
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -118,6 +127,11 @@ class MainActivity : ComponentActivity() {
             val darkId by zen.themeDark.collectAsState()
             ZenTaskTheme(mode, lightId, darkId) { ZenTaskRoot(zen, keys) }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLong(SAVED_BY, version())
     }
 
     override fun onResume() {
@@ -152,7 +166,7 @@ class MainActivity : ComponentActivity() {
         super.onProvideKeyboardShortcuts(data, menu, deviceId)
         data += KeyboardShortcutGroup(getString(R.string.app_name), listOf(
             KeyboardShortcutInfo("Add", KeyEvent.KEYCODE_N, KeyEvent.META_CTRL_ON), KeyboardShortcutInfo("Search", KeyEvent.KEYCODE_K, KeyEvent.META_CTRL_ON),
-        ) + Area.entries.mapIndexed { i, a -> KeyboardShortcutInfo(a.title, KeyEvent.KEYCODE_1 + i, KeyEvent.META_CTRL_ON) })
+        ) + Area.entries.mapIndexed { i, a -> KeyboardShortcutInfo(a.long, KeyEvent.KEYCODE_1 + i, KeyEvent.META_CTRL_ON) })
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -180,6 +194,8 @@ class MainActivity : ComponentActivity() {
         }
         intent?.getStringExtra(EXTRA_OPEN_AREA)?.let { area ->
             intent.removeExtra(EXTRA_OPEN_AREA)
+            // A button that opens the app doesn't take its notification away by itself.
+            intent.getStringExtra(EXTRA_DISMISS)?.let { SubNotices.cancel(this, it) }
             (application as ZenTaskApplication).zen.openArea.value = area
             return
         }
@@ -194,29 +210,50 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_LIST = "openList"
         /** An [Area] name or a page to show (the titles of the Habits and Countdown widgets). */
         const val EXTRA_OPEN_AREA = "openArea"
+        /** The notification whose button opened this. */
+        const val EXTRA_DISMISS = "dismiss"
         /** Set by the widgets' "+": open Today with the quick-add sheet. */
         const val EXTRA_QUICK_ADD = "quickAdd"
+        /** In the saved state: the version code that wrote it. */
+        private const val SAVED_BY = "savedBy"
     }
 }
 
 /** The bottom tabs (spec 2026-12-19 §2). Names are stored in `tabs.hidden`: add, never rename. */
-internal enum class Area(val title: String, val icon: ImageVector) {
+internal enum class Area(val title: String, val icon: ImageVector, /** Its name where there is room for it. */ val long: String = title) {
     Today("Today", Icons.Outlined.WbSunny),
     Calendar("Calendar", Icons.Outlined.CalendarMonth),
     Habits("Habits", Icons.Outlined.CheckCircle),
-    Rewards("Rewards", Icons.Outlined.CardGiftcard),
+    Subscriptions("Subs", Icons.Outlined.CreditCard, "Subscriptions"),
     Lists("Lists", Icons.AutoMirrored.Outlined.List),
 }
 
-/** Tools shown as tiles at the top of Lists; hidden ones are in `tabs.hidden` too (old tab names kept). */
+/** Tools shown as tiles at the top of Lists; hidden ones are in `tabs.hidden` too (old tab names kept: Rewards was a tab until 2027-01). */
 enum class Tool(val title: String, val icon: ImageVector) {
+    Rewards("Rewards", Icons.Outlined.CardGiftcard),
     Countdown("Countdown", Icons.Outlined.HourglassBottom),
     Focus("Focus", Icons.Outlined.Timer),
     Matrix("Matrix", Icons.Outlined.GridView),
 }
 
+/** The tabs that are switched on; Today always is. */
+internal fun shownAreas(hidden: Set<String>): List<Area> = Area.entries.filter { it == Area.Today || it.name !in hidden }
+
+/** A tab, and the page over it if there is one. */
+internal data class Opening(val area: Area, val page: String? = null)
+
+/** What [name] opens: an [Area] kept in `view.area` or asked for by a widget, also one from before a tab became a tool. */
+internal fun opening(name: String, hidden: Set<String>): Opening {
+    val shown = shownAreas(hidden)
+    if (name == Tool.Rewards.name) return Opening(if (Area.Habits in shown) Area.Habits else Area.Today, if (name in hidden) null else "tool:$name")
+    return Opening(shown.firstOrNull { it.name == name } ?: Area.Today)
+}
+
 /** A page behind the Habits tab ("habit:one:<id>", …): what notifications and widgets open. */
 internal const val HABIT_PAGE = "habit:"
+
+/** A page behind the Subs tab ("sub:one:<id>", …), named by [SubPage]. */
+internal const val SUB_PAGE = "sub:"
 
 /** Settings → Account & sync on its own, and the page about a device that wants in (followed by its code). */
 internal const val ACCOUNT_PAGE = "account"
@@ -228,13 +265,14 @@ private fun ZenTaskRoot(zen: ZenApp, keys: DeskKeys) {
     val adds = remember { AddActions() }
     val desk = rememberCoroutineScope().let { scope -> remember { TaskDesk(zen, scope) } }
     val hiddenTabs by zen.hiddenTabs.collectAsState()
-    val shown = Area.entries.filter { it == Area.Today || it.name !in hiddenTabs }
+    val shown = remember(hiddenTabs) { shownAreas(hiddenTabs) }
     // Opens on the tab used last, like the Mac app.
-    var area by rememberSaveable { mutableStateOf(shown.firstOrNull { it.name == zen.view.area } ?: Area.Today) }
+    val start = remember { opening(zen.view.area, hiddenTabs) }
+    var area by rememberSaveable { mutableStateOf(start.area) }
     LaunchedEffect(area) { zen.view.area = area.name }
-    // The tabs, and the pages over them: "settings", "search", "task:<id>", "tool:<Tool>", "habit:<HabitPage>", …
+    // The tabs, and the pages over them: "settings", "search", "task:<id>", "tool:<Tool>", "habit:<HabitPage>", "sub:<SubPage>", …
     // A page opened from another one lies on top of it, and Back returns there.
-    val pages = rememberPageStack(TABS)
+    val pages = rememberPageStack(*listOfNotNull(TABS, start.page).toTypedArray())
     val openTask by zen.openTask.collectAsState()
     LaunchedEffect(openTask) {
         openTask?.let { pages.open("task:$it"); zen.openTask.value = null }
@@ -259,8 +297,12 @@ private fun ZenTaskRoot(zen: ZenApp, keys: DeskKeys) {
     val openArea by zen.openArea.collectAsState()
     LaunchedEffect(openArea) {
         val asked = openArea ?: return@LaunchedEffect
-        if (asked.startsWith("tool:") || asked.startsWith(HABIT_PAGE) || asked == ACCOUNT_PAGE) pages.open(asked)
-        else { pages.home(); area = shown.firstOrNull { it.name == asked } ?: Area.Today }
+        when {
+            // A notification's "Cancel…": the question over the details.
+            asked.startsWith(SUB_PAGE + SubPage.CANCEL) -> asked.substringAfterLast(':').let { pages.open(SUB_PAGE + SubPage.one(it)); zen.subCancel.value = it }
+            asked.startsWith("tool:") || asked.startsWith(HABIT_PAGE) || asked.startsWith(SUB_PAGE) || asked == ACCOUNT_PAGE || asked == SUB_SETTINGS -> pages.open(asked)
+            else -> opening(asked, hiddenTabs).let { to -> pages.home(); area = to.area; to.page?.let { pages.open(it) } }
+        }
         zen.openArea.value = null
     }
     val showFocus by zen.showFocus.collectAsState()
@@ -277,11 +319,15 @@ private fun ZenTaskRoot(zen: ZenApp, keys: DeskKeys) {
     LaunchedEffect(top.id) {
         if (top.id <= trackedPage) return@LaunchedEffect
         trackedPage = top.id
-        (if (top.key.startsWith(HABIT_PAGE)) habitFeature(top.key.removePrefix(HABIT_PAGE)) else pageFeature(top.key))?.let(Telemetry::feature)
+        when {
+            top.key.startsWith(HABIT_PAGE) -> habitFeature(top.key.removePrefix(HABIT_PAGE))
+            top.key.startsWith(SUB_PAGE) -> subFeature(top.key.removePrefix(SUB_PAGE))
+            else -> pageFeature(top.key)
+        }?.let(Telemetry::feature)
     }
     // Turning off the tab being shown goes back to Today.
     LaunchedEffect(hiddenTabs) { if (area !in shown) area = Area.Today }
-    // Habits and Rewards scroll back to where they were after another tab.
+    // Habits and Subs scroll back to where they were after another tab.
     val kept = rememberSaveableStateHolder()
 
     // A wide window: the rail switches tabs from anywhere, and a task left open beside its list is there again on coming back.
@@ -297,13 +343,16 @@ private fun ZenTaskRoot(zen: ZenApp, keys: DeskKeys) {
         area = to
         leftOpen[to.name]?.let { if (place(it, TABS) == PagePlace.Pane) pages.open(it, moving = false) }
     }
-    // With columns the habit picked is always beside the list, so it needs no page of its own there.
+    // With columns the habit or subscription picked is always beside its list, so it needs no page of its own there.
     LaunchedEffect(top.id, room.panes, area) {
-        if (top.key.startsWith("${HABIT_PAGE}one:") && pages.trail.depth == 2 && place(top.key, TABS) == PagePlace.Pane) {
-            zen.view.habitPick = top.key.substringAfterLast(':')
-            zen.habitPicked.value = zen.view.habitPick
-            pages.home()
+        if (pages.trail.depth != 2 || place(top.key, TABS) != PagePlace.Pane) return@LaunchedEffect
+        val id = top.key.substringAfterLast(':')
+        when {
+            top.key.startsWith("${HABIT_PAGE}one:") -> { zen.view.habitPick = id; zen.habitPicked.value = id }
+            top.key.startsWith("${SUB_PAGE}one:") -> { zen.view.subPick = id; zen.subPicked.value = id }
+            else -> return@LaunchedEffect
         }
+        pages.home()
     }
     var adding by remember { mutableStateOf(false) }
     if (adding) AddTaskDialog(zen, AddStart(), desk.snackbar, rememberCoroutineScope(), { pages.open("task:$it") }) { adding = false }
@@ -335,6 +384,7 @@ private fun ZenTaskRoot(zen: ZenApp, keys: DeskKeys) {
                 key == TABS -> Tabs(zen, shown, hiddenTabs, area, pages.covered, kept, ::open, closeBeside = { pages.home() }) { if (room.rail) go(it) else area = it }
                 key == "settings" -> Reading { SettingsScreen(zen, close = ::back) }
                 key == TIMELINE_SETTINGS -> SettingsScreen(zen, "timeline", ::back)
+                key == SUB_SETTINGS -> Reading(LocalPagePlace.current == PagePlace.Full) { SettingsScreen(zen, "subs", ::back) }
                 key == ACCOUNT_PAGE -> Reading { SettingsScreen(zen, "account", ::back) }
                 key.startsWith(LET_IN_PAGE) -> Reading { LetInScreen(zen, key.removePrefix(LET_IN_PAGE), ::back) }
                 key == "places" -> Reading { PlacesScreen(zen, ::back) }
@@ -342,14 +392,17 @@ private fun ZenTaskRoot(zen: ZenApp, keys: DeskKeys) {
                 key == "summary" -> Reading { SummaryScreen(zen, { open("task:$it") }, ::back) }
                 key == "search" -> Reading { SearchScreen(zen, open = { open("task:$it") }, openSettings = { open("settings") }, close = ::back) }
                 key.startsWith("task:") -> TaskDetailScreen(zen, key.removePrefix("task:"), ::back)
+                key == "tool:Rewards" -> RewardsScreen(zen, ::back) { open(HABIT_PAGE + it) }
                 key == "tool:Countdown" -> CountdownScreen(zen, ::back)
                 key == "tool:Focus" -> Reading { FocusScreen(zen, ::back) }
                 key == "tool:Matrix" -> MatrixScreen(zen, { open("task:$it") }, ::back)
                 key.startsWith(HABIT_PAGE) -> Reading(LocalPagePlace.current == PagePlace.Full) { HabitPageScreen(zen, key.removePrefix(HABIT_PAGE), go = { open(HABIT_PAGE + it) }, back = ::back) }
+                key.startsWith(SUB_PAGE) -> Reading(LocalPagePlace.current == PagePlace.Full) { SubPageScreen(zen, key.removePrefix(SUB_PAGE), go = { open(SUB_PAGE + it) }, openSettings = { open(SUB_SETTINGS) }, back = ::back) }
                 key == "progress" -> ProgressScreen(zen, ::back)
                 else -> LaunchedEffect(Unit) { back() }
             }
         }
+        SubCancelHost(zen)
         // Over every column: where a dragged task can go, the task itself, and what was just done to one.
         if (room.rail) {
             if (area == Area.Lists && full == TABS) DayBar(zen, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = Room.RAIL_WIDTH + 12.dp, end = 12.dp, bottom = 12.dp).widthIn(max = 860.dp))
@@ -387,9 +440,11 @@ private fun Tabs(
                     Area.Today -> TodayScreen(zen, openTask = { open("task:$it") }, openSearch = { open("search") }, openProgress = { open("progress") }, openTimeline = { open(TIMELINE_SETTINGS) })
                     Area.Calendar -> CalendarScreen(zen, openSearch = { open("search") })
                     Area.Habits -> kept.SaveableStateProvider("habits") {
-                        HabitsScreen(zen, openSearch = { open("search") }, openRewards = if (Area.Rewards.name in hiddenTabs) null else ({ pick(Area.Rewards) }), closeBeside = closeBeside, openPage = { open(HABIT_PAGE + it) })
+                        HabitsScreen(zen, openSearch = { open("search") }, openRewards = if (Tool.Rewards.name in hiddenTabs) null else ({ open("tool:${Tool.Rewards.name}") }), closeBeside = closeBeside, openPage = { open(HABIT_PAGE + it) })
                     }
-                    Area.Rewards -> kept.SaveableStateProvider("rewards") { RewardsScreen(zen, openPage = { open(HABIT_PAGE + it) }) }
+                    Area.Subscriptions -> kept.SaveableStateProvider("subs") {
+                        SubsScreen(zen, openSearch = { open("search") }, openSettings = { open(SUB_SETTINGS) }, closeBeside = closeBeside, openPage = { open(SUB_PAGE + it) })
+                    }
                     Area.Lists -> TasksScreen(zen, openTask = { open("task:$it") }, openSettings = { open("settings") }, openSearch = { open("search") },
                         openStats = { open("stats") }, openTool = { open("tool:${it.name}") }, openPage = open, closeBeside = closeBeside)
                 }

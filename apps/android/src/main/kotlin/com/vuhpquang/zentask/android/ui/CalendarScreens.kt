@@ -131,8 +131,12 @@ private fun workStart(context: Context): Int = context.getSharedPreferences("zen
 fun entryColor(e: CalendarEntry): Color = when (e.kind) {
     "task", "repeat", "checklist" -> ZenColors.hex(e.color) ?: Zen.priority(e.priority, ZenColors.noPriority)
     "focus" -> ZenColors.violet
+    CalendarEntry.SUBSCRIPTION -> if (e.sub?.needs == true) Zen.overdue else ZenColors.violet
     else -> ZenColors.hex(e.color) ?: MaterialTheme.colorScheme.primary
 }
+
+/** Done and crossed out; a subscription that is paid goes on. */
+internal val CalendarEntry.struck: Boolean get() = done && kind != CalendarEntry.SUBSCRIPTION
 
 /** Checks a habit in on [stamp]; one that logs a number opens instead. */
 private fun checkInOn(app: ZenApp, habitId: String, stamp: Int) {
@@ -146,6 +150,7 @@ internal fun openEntry(app: ZenApp, e: CalendarEntry, showEvent: (CalendarEntry)
         "task" -> app.openTask.value = e.id
         "repeat", "checklist" -> e.taskId?.let { app.openTask.value = it }
         "habit" -> checkInOn(app, e.id.substringBeforeLast("@"), e.id.substringAfterLast("@").toIntOrNull() ?: return)
+        CalendarEntry.SUBSCRIPTION -> e.sub?.let { app.openArea.value = com.vuhpquang.zentask.android.SUB_PAGE + SubPage.one(it.subId) }
         else -> showEvent(e)
     }
 }
@@ -297,7 +302,7 @@ fun CalendarScreen(app: ZenApp, openSearch: () -> Unit) {
                 }
                 when (mode) {
                     CalMode.MONTH -> MonthView(app, days, selected, options) { anchor = it.toEpochDay(); modeName = CalMode.DAY.name }
-                    CalMode.LIST -> ListView(app, days) { event = it }
+                    CalMode.LIST -> ListView(app, days, snackbar) { event = it }
                     else -> TimeGrid(app, days, options, onEvent = { event = it }, onEmpty = { at ->
                         val p = placing
                         if (p != null) { app.core.actions.setDue(p.id, midnight(at.day!!) + at.minute!! * 60_000L, false); placing = null }
@@ -308,7 +313,7 @@ fun CalendarScreen(app: ZenApp, openSearch: () -> Unit) {
         }
     }
     if (trayOpen) NotScheduledSheet(app, unscheduled, close = { trayOpen = false }) { placing = it; trayOpen = false }
-    if (showOptions) ViewOptionsSheet(options, close = { showOptions = false }) { options = it; app.core.setCalendarView(it) }
+    if (showOptions) ViewOptionsSheet(app, options, close = { showOptions = false }) { options = it; app.core.setCalendarView(it) }
     event?.let { e -> EventDialog(e) { event = null } }
     newAt?.let { start -> AddTaskDialog(app, start, desk?.snackbar ?: snackbar, scope, { app.openTask.value = it }) { newAt = null } }
 }
@@ -710,7 +715,7 @@ private fun EntryChip(e: CalendarEntry, compact: Boolean, onClick: () -> Unit) {
         Box(Modifier.width(3.dp).height(if (compact) 14.dp else 18.dp).background(t.bar))
         Text(
             e.title.ifEmpty { "Untitled" }, color = t.ink, fontSize = if (compact) 10.sp else 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            fontWeight = FontWeight.Medium, textDecoration = if (e.done) TextDecoration.LineThrough else null,
+            fontWeight = FontWeight.Medium, textDecoration = if (e.struck) TextDecoration.LineThrough else null,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
         )
     }
@@ -760,7 +765,7 @@ private fun MonthView(app: ZenApp, days: List<CalendarDay>, selected: LocalDate,
                         for (e in shown) {
                             val t = tone(entryColor(e))
                             Text(e.title, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Clip, color = t.ink,
-                                textDecoration = if (e.done) TextDecoration.LineThrough else null,
+                                textDecoration = if (e.struck) TextDecoration.LineThrough else null,
                                 modifier = Modifier.fillMaxWidth().alpha(if (e.done) 0.6f else 1f).clip(RoundedCornerShape(3.dp)).background(t.fill).padding(horizontal = 2.dp))
                         }
                         if (entries.size > shown.size) Text("+${entries.size - shown.size}", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -774,8 +779,9 @@ private fun MonthView(app: ZenApp, days: List<CalendarDay>, selected: LocalDate,
 // MARK: List
 
 @Composable
-internal fun ListView(app: ZenApp, days: List<CalendarDay>, onEvent: (CalendarEntry) -> Unit) {
+internal fun ListView(app: ZenApp, days: List<CalendarDay>, snackbar: SnackbarHostState, onEvent: (CalendarEntry) -> Unit) {
     val today = LocalDate.now(zone)
+    val subs = rememberSubTaps(app, snackbar)
     val withItems = days.filter { it.allDay.isNotEmpty() || it.timed.isNotEmpty() }
     if (withItems.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Nothing planned in these two weeks", color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -791,7 +797,9 @@ internal fun ListView(app: ZenApp, days: List<CalendarDay>, onEvent: (CalendarEn
                     color = if (date == today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 )
             }
-            items(d.allDay + d.timed.map { it.entry }, key = { "${d.dayStart}:${it.id}" }) { e -> ListRow(e) { openEntry(app, e, onEvent) } }
+            items(d.allDay + d.timed.map { it.entry }, key = { "${d.dayStart}:${it.id}" }) { e ->
+                if (e.kind == CalendarEntry.SUBSCRIPTION) Box(Modifier.padding(start = 56.dp, top = 3.dp, bottom = 3.dp)) { RenewalEntry(app, e, subs) } else ListRow(e) { openEntry(app, e, onEvent) }
+            }
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
@@ -834,8 +842,9 @@ private fun EventDialog(e: CalendarEntry, close: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ViewOptionsSheet(options: CalendarViewOptions, close: () -> Unit, save: (CalendarViewOptions) -> Unit) {
+private fun ViewOptionsSheet(app: ZenApp, options: CalendarViewOptions, close: () -> Unit, save: (CalendarViewOptions) -> Unit) {
     var o by remember { mutableStateOf(options) }
+    var subs by remember { mutableStateOf(app.core.subscriptions.prefs().calendar) }
     fun set(n: CalendarViewOptions) { o = n; save(n) }
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -857,6 +866,8 @@ private fun ViewOptionsSheet(options: CalendarViewOptions, close: () -> Unit, sa
             OptionSwitch("Habits", o.showHabits) { set(o.copy(showHabits = it)) }
             OptionSwitch("Focus records", o.showFocus) { set(o.copy(showFocus = it)) }
             OptionSwitch("Countdowns", o.showCountdowns) { set(o.copy(showCountdowns = it)) }
+            // Kept with the subscriptions, not in the view's own options.
+            OptionSwitch("Subscriptions", subs) { on -> subs = on; app.core.subscriptions.run { setPrefs(prefs().copy(calendar = on)) } }
             OptionSwitch("Vietnamese lunar dates", o.showLunar) { set(o.copy(showLunar = it)) }
             Text("Synced with the Mac.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

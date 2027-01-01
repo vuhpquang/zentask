@@ -33,7 +33,15 @@ class DebugSeedReceiver : BroadcastReceiver() {
             zen.hours.pretend(SharedHours.of(rows, day, ZoneId.systemDefault()))
             return
         }
-        if (intent.hasExtra("notify")) { DebugHabits.notify(context, zen); return }
+        // `--es notify subs`: the same for subscriptions.
+        if (intent.hasExtra("notify")) { if (intent.getStringExtra("notify") == "subs") DebugSubs.notify(context, zen) else DebugHabits.notify(context, zen); return }
+        // `--es subs seed`: made-up subscriptions in every state; `--es subs 200`: that many more.
+        intent.getStringExtra("subs")?.let { what ->
+            if (zen.signedIn.value || core.token != null) { Log.w("ZenTaskSeed", "Not seeded: signed in"); return }
+            val pending = goAsync()
+            kotlin.concurrent.thread { what.toIntOrNull()?.let { DebugSubs.many(core, it) } ?: DebugSubs.seed(core); pending.finish() }
+            return
+        }
         // `--ei many 400`: a list that long, for scrolling and page transitions.
         val many = intent.getIntExtra("many", 0)
         if (many > 0) {

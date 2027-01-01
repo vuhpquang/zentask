@@ -31,6 +31,11 @@ class ViewState(private val prefs: SharedPreferences) {
     /** The habit review's span: "week" or "month". */
     var habitsReview: String by text("habits.review", "week")
 
+    /** The subscription shown beside the list in a wide window ("" = the first one). */
+    var subPick: String by text("subs.pick", "")
+    /** Whether the cancelled subscriptions are "open" or "folded". */
+    var subsCancelled: String by text("subs.cancelled", "open")
+
     /**
      * The calendar's day, only while the app runs (opening a task or another tab comes back to it): a new start, or a
      * new day, is on today again.

@@ -191,10 +191,14 @@ internal fun Glyph(@DrawableRes icon: Int, size: Dp, color: ColorProvider, descr
     Image(ImageProvider(icon), description, GlanceModifier.size(size), colorFilter = ColorFilter.tint(color))
 
 @Composable
-internal fun Tile(row: HabitRow, size: Dp) {
-    val tile = HabitArt.data.let { DayNight(Color(it.tone(row.tone, false).tile), Color(it.tone(row.tone, true).tile)) }
+internal fun Tile(row: HabitRow, size: Dp) = Tile(row.iconId, row.habit.icon, row.tone, size)
+
+/** [letter] = [icon] is the first letter of a name, for one without a drawn icon. */
+@Composable
+internal fun Tile(iconId: String?, icon: String?, tone: String, size: Dp, letter: Boolean = false) {
+    val tile = HabitArt.data.let { DayNight(Color(it.tone(tone, false).tile), Color(it.tone(tone, true).tile)) }
     Box(GlanceModifier.size(size).background(tile).cornerRadius(size * HabitArt.TILE_RADIUS)) {
-        Image(ImageProvider(HabitArt.tileBitmap(row.iconId, row.habit.icon, row.tone, px(size), LocalInks.current.dark, tile = false)), null, GlanceModifier.size(size))
+        Image(ImageProvider(HabitArt.tileBitmap(iconId, icon, tone, px(size), LocalInks.current.dark, tile = false, letter = letter)), null, GlanceModifier.size(size))
     }
 }
 

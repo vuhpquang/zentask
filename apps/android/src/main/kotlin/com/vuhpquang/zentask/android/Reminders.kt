@@ -34,14 +34,14 @@ class Reminders(private val context: Context) {
      */
     @Synchronized
     fun sync(planned: List<PlannedReminder>, force: Boolean = false) {
-        val armed: Map<String, Long> = prefs.getStringSet(KEY_ARMED, emptySet()).orEmpty().mapNotNull { e ->
+        val armed: Map<String, String> = prefs.getStringSet(KEY_ARMED, emptySet()).orEmpty().mapNotNull { e ->
             val cut = e.lastIndexOf('=')
-            if (cut <= 0) null else e.substring(0, cut) to (e.substring(cut + 1).toLongOrNull() ?: 0L)
+            if (cut <= 0) null else e.substring(0, cut) to e.substring(cut + 1)
         }.toMap()
-        val wanted = planned.associate { it.id to it.fireAt }
+        val wanted = planned.associate { it.id to armedAs(it) }
         for (id in armed.keys - wanted.keys) alarms.cancel(pending(id, null))
         for (r in planned) {
-            if (!force && armed[r.id] == r.fireAt) continue
+            if (!force && armed[r.id] == wanted[r.id]) continue
             val pi = pending(r.id, r)
             if (alarms.canScheduleExactAlarms()) {
                 alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, r.fireAt, pi)
@@ -53,6 +53,9 @@ class Reminders(private val context: Context) {
         alarms.setAndAllowWhileIdle(AlarmManager.RTC, System.currentTimeMillis() + REPLAN_EVERY, replanIntent())
         prefs.edit().putStringSet(KEY_ARMED, wanted.map { (id, at) -> "$id=$at" }.toSet()).remove(KEY_OLD_IDS).apply()
     }
+
+    /** What was armed: its time, and for a subscription its words too, which a new price changes. */
+    private fun armedAs(r: PlannedReminder): String = if (SubNotices.isSub(r.kind)) "${r.fireAt}#${"${r.title}|${r.body}".hashCode()}" else "${r.fireAt}"
 
     private fun pending(id: String, r: PlannedReminder?): PendingIntent {
         val intent = if (r != null) fireIntent(context, r) else Intent(context, ReminderReceiver::class.java).setAction(ACTION_FIRE).setData(uri(id))
@@ -114,6 +117,9 @@ class Reminders(private val context: Context) {
         const val EXTRA_STAMP = "stamp"
         const val EXTRA_COUNTDOWN = "countdownId"
         const val EXTRA_PLACE = "placeId"
+        const val EXTRA_SUB = "subId"
+        /** The names of its buttons (`SubReminders.PAID`, …). */
+        const val EXTRA_BUTTONS = "buttons"
         const val EXTRA_SNOOZE = "snooze"
         const val EXTRA_LOUD = "loud"
         /** The notification's own id (`zt.…`), carried to the snooze so it can be shown again. */
@@ -139,7 +145,7 @@ class Reminders(private val context: Context) {
         fun putReminder(intent: Intent, r: PlannedReminder): Intent = intent
             .putExtra(EXTRA_ID, r.id).putExtra(EXTRA_KIND, r.kind).putExtra(EXTRA_TASK, r.taskId).putExtra(EXTRA_TITLE, r.title)
             .putExtra(EXTRA_BODY, r.body).putExtra(EXTRA_HABIT, r.habitId).putExtra(EXTRA_STAMP, r.stamp).putExtra(EXTRA_COUNTDOWN, r.countdownId)
-            .putExtra(EXTRA_PLACE, r.placeId).putExtra(EXTRA_LOUD, r.loud)
+            .putExtra(EXTRA_PLACE, r.placeId).putExtra(EXTRA_LOUD, r.loud).putExtra(EXTRA_SUB, r.subId).putExtra(EXTRA_BUTTONS, r.buttons.toTypedArray())
 
         /** Stable per task, so a second reminder for the same task replaces the first notification. */
         fun notificationId(taskId: String): Int = taskId.hashCode()
@@ -193,7 +199,13 @@ class ReminderReceiver : BroadcastReceiver() {
                 zen.snooze(intent, zen.core.snoozeUntil(option))
                 NotificationManagerCompat.from(context).cancel(Reminders.notificationId(intent))
             }
-            Reminders.ACTION_FIRE -> fire(context, zen, intent)
+            SubNotices.ACTION_PAID, SubNotices.ACTION_TOMORROW, SubNotices.ACTION_KEEP -> SubNotices.answer(context, zen, intent)
+            Reminders.ACTION_FIRE -> if (!SubNotices.isSub(intent.getStringExtra(Reminders.EXTRA_KIND))) fire(context, zen, intent) else {
+                val result = goAsync()
+                CoroutineScope(Dispatchers.Default).launch {
+                    try { SubNotices.arrive(context, zen, intent) } finally { result.finish() }
+                }
+            }
         }
     }
 
@@ -226,6 +238,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 HabitNotices.KIND_LIVE -> HabitNotices.liveTime(context, zen, intent.getStringExtra(Reminders.EXTRA_ID).orEmpty())
                 PlannedReminder.KIND_COUNTDOWN -> Notices.post(context, intent, title, body, prefs.sound, Notices.SNOOZES)
                 PlannedReminder.KIND_SUMMARY -> Notices.post(context, intent, title, body, prefs.sound)
+                PlannedReminder.KIND_SUB, PlannedReminder.KIND_SUB_ASK, PlannedReminder.KIND_SUB_SUMMARY -> SubNotices.show(context, zen, intent)
                 // An "at the place, between" window opens: remind only if the phone is already there.
                 PlannedReminder.KIND_PLACE_WINDOW ->
                     LocationReminders.windowOpened(context, intent.getStringExtra(Reminders.EXTRA_PLACE).orEmpty())

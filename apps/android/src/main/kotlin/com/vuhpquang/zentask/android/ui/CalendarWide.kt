@@ -44,6 +44,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
@@ -121,7 +122,7 @@ internal fun CalendarWide(
             Box(Modifier.weight(1f).fillMaxWidth().swipePages(shift)) {
                 when (mode) {
                     CalMode.MONTH -> WideMonth(app, index, days, selected, options, onEvent) { select(it); setMode(CalMode.DAY) }
-                    CalMode.LIST -> Reading { ListView(app, days, onEvent) }
+                    CalMode.LIST -> Reading { ListView(app, days, LocalDesk.current?.snackbar ?: remember { SnackbarHostState() }, onEvent) }
                     else -> TimeGrid(app, days, options, onEvent, onEmpty, adding = adding, onSpan = onSpan)
                 }
             }
@@ -265,7 +266,7 @@ private fun WideChip(app: ZenApp, index: TaskIndex?, e: CalendarEntry, onEvent: 
             Box(Modifier.width(3.dp).fillMaxHeight().background(t.bar))
             Text(
                 e.title.ifEmpty { "Untitled" }, Modifier.weight(1f).padding(horizontal = 5.dp), color = t.ink, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
-                textDecoration = if (e.done) TextDecoration.LineThrough else null,
+                textDecoration = if (e.struck) TextDecoration.LineThrough else null,
             )
         }
     }

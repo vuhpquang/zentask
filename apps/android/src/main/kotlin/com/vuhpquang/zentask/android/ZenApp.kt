@@ -30,8 +30,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The app's state, shared by every screen: the shared core (database `zentask.db`), sign-in, sync status,
@@ -59,6 +61,10 @@ class ZenApp(private val context: Context) {
     val openArea = MutableStateFlow<String?>(null)
     /** The habit beside the list in a wide window (kept in [view]; "" = the first one). */
     val habitPicked = MutableStateFlow("")
+    /** The same for the subscription beside its list. */
+    val subPicked = MutableStateFlow("")
+    /** The subscription to ask about cancelling (`SubCancelHost`), from wherever "Cancel…" was pressed. */
+    val subCancel = MutableStateFlow<String?>(null)
     /** How the owner left each screen. */
     val view = ViewState(context)
     /** Set to show the Focus area (from a task's "Start focus"). */
@@ -96,6 +102,19 @@ class ZenApp(private val context: Context) {
     fun setAskOwner(on: Boolean) {
         prefs.edit().putBoolean("account.askOwner", on).apply()
         _askOwner.value = on
+    }
+
+    /** Settings → Subscriptions → Notify on this device: this one's own, never synced. */
+    private val _subNotify = MutableStateFlow(prefs.getBoolean("subs.notify", true))
+    val subNotify: StateFlow<Boolean> = _subNotify.asStateFlow()
+
+    /** The server was asked since this start whether a currency is picked already, so this device may ask for one. */
+    var subsHeard = false
+
+    fun setSubNotify(on: Boolean) {
+        prefs.edit().putBoolean("subs.notify", on).apply()
+        _subNotify.value = on
+        scope.launch(Dispatchers.Default) { rescheduleReminders(force = false) }
     }
 
     val syncStatus: StateFlow<SyncStatus> get() = core.syncStatus
@@ -223,6 +242,7 @@ class ZenApp(private val context: Context) {
     @OptIn(FlowPreview::class)
     fun start() {
         habitPicked.value = view.habitPick
+        subPicked.value = view.subPick
         HabitArt.start(context)
         scope.launch(Dispatchers.Default) { HabitArt.warmUp() }
         finishPomoIfDue()
@@ -254,7 +274,7 @@ class ZenApp(private val context: Context) {
                     try {
                         // Shields spent on missed days, streak coins (a change here comes round again).
                         core.habits.settle()
-                        reminders.sync(core.plannedReminders(index) + core.windowOpenings() + HabitNotices.liveTimes(core, index))
+                        planReminders(index)
                         HabitNotices.scriptsDone(context, this@ZenApp)
                         TodayWidget.refresh(context)
                         Shortcuts.refresh(context, index.projects)
@@ -300,6 +320,7 @@ class ZenApp(private val context: Context) {
     }
 
     private fun enter() {
+        subsHeard = false
         _ended.value = null
         _signedIn.value = core.token != null
     }
@@ -338,6 +359,17 @@ class ZenApp(private val context: Context) {
 
     fun syncNow() = core.requestSync()
 
+    /** Hears what other devices did, for at most [limitMs]; offline it goes on with what is known here. */
+    suspend fun freshen(limitMs: Long) {
+        if (!signedIn.value) return
+        core.requestSync()
+        withTimeoutOrNull(limitMs) {
+            // The last result stays until the sync starts.
+            withTimeoutOrNull(1_000) { core.syncStatus.first { it is SyncStatus.Syncing } }
+            core.syncStatus.first { it is SyncStatus.Synced || it is SyncStatus.Failed }
+        }
+    }
+
     /** Today for [DayWidget] and [NowWidget]; also sets when they have to be drawn again. */
     suspend fun dayGlance(): DayGlance {
         val index = core.loadIndex()
@@ -354,9 +386,11 @@ class ZenApp(private val context: Context) {
     fun snooze(fire: android.content.Intent, at: Long) = reminders.snooze(fire, at)
 
     /** Reschedules every reminder now (after a reboot, when the app may be stopped again soon). */
-    suspend fun rescheduleReminders(force: Boolean) {
-        val index = core.loadIndex()
-        reminders.sync(core.plannedReminders(index) + core.windowOpenings() + HabitNotices.liveTimes(core, index), force)
+    suspend fun rescheduleReminders(force: Boolean) = planReminders(core.loadIndex(), force)
+
+    private fun planReminders(index: TaskIndex, force: Boolean = false) {
+        reminders.sync(core.plannedReminders(index, subscriptions = subNotify.value) + core.windowOpenings() + HabitNotices.liveTimes(core, index), force)
+        SubNotices.tidy(context, this)
     }
 
     /** Bottom-bar tabs turned off on this phone ([Area] names; Tasks is always on). Settings → Tabs. */

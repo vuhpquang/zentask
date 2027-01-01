@@ -175,6 +175,7 @@ fun TodayScreen(app: ZenApp, openTask: (String) -> Unit, openSearch: () -> Unit,
             if (board != null) {
                 if (showHabits && board.habits.any { !it.habit.isAvoid }) item(key = "habits") { HabitsStrip(app, board) }
                 item(key = "schedule") { Schedule(app, board, slots, openTask, pickTime = { timing = it.row }, accept = ::accept, best = best) }
+                if (board.renewals.isNotEmpty()) item(key = "renewals") { Renewals(app, board.renewals, snackbar) }
                 item(key = "rest") {
                     AnyTimeAndOverdue(app, board, openTask, pickTime = { timing = it }, suggest = suggest)
                 }

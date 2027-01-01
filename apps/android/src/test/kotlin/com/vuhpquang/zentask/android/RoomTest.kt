@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 /** What a window of each size gets. The phone's layout must never change, whichever way it is held. */
 class RoomTest {
     private fun room(w: Int, h: Int) = Room(w.dp, h.dp)
-    private val pages = listOf("task:1", "progress", "settings", "search", "habit:one:1", "habit:wait:1", "habit:edit:1", "habit:new", "habit:review", "tool:Matrix")
+    private val pages = listOf("task:1", "progress", "settings", "search", "habit:one:1", "habit:wait:1", "habit:edit:1", "habit:new", "habit:review", "tool:Matrix", "tool:Rewards", "sub:one:1", "sub:payments:1", "sub:edit:1", "sub:cards", "settings:subs")
 
     @Test
     fun aPhoneIsAPhoneEitherWay() {
@@ -64,5 +64,18 @@ class RoomTest {
             assertTrue(keepsOpen(p), p)
         }
         assertFalse(keepsOpen("task:1") || keepsOpen("habit:one:1"))
+    }
+
+    @Test
+    fun aSubscriptionIsAPaneInItsOwnTab() {
+        val portrait = room(720, 1152); val landscape = room(1152, 720)
+        for (p in listOf("sub:one:1", "sub:payments:1")) {
+            assertEquals(PagePlace.Side, pagePlace(p, TABS, portrait, Area.Subscriptions), p)
+            assertEquals(PagePlace.Pane, pagePlace(p, TABS, landscape, Area.Subscriptions), p)
+            assertEquals(PagePlace.Side, pagePlace(p, TABS, landscape, Area.Today), p)
+            assertFalse(keepsOpen(p), p)
+        }
+        assertEquals(PagePlace.Side, pagePlace("sub:edit:1", TABS, landscape, Area.Subscriptions))
+        assertTrue(keepsOpen("sub:edit:1"))
     }
 }

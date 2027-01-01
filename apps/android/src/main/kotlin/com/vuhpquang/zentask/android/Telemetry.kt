@@ -8,6 +8,7 @@ import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import com.vuhpquang.zentask.subs.SubUsage
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -190,7 +191,7 @@ internal fun areaFeature(area: String): String = area.lowercase()
 internal fun pageFeature(page: String): String? = when {
     page.startsWith("task:") -> "task_detail"
     page.startsWith(LET_IN_PAGE) -> "qr_sign_in"
-    page.startsWith("tool:") -> page.removePrefix("tool:").lowercase().takeIf { it in setOf("countdown", "focus", "matrix") }
+    page.startsWith("tool:") -> page.removePrefix("tool:").lowercase().takeIf { it in setOf("rewards", "countdown", "focus", "matrix") }
     page in setOf("settings", "search", "stats", "progress", "places", "summary") -> page
     else -> null
 }
@@ -199,5 +200,12 @@ internal fun pageFeature(page: String): String? = when {
 internal fun habitFeature(page: String): String? = when (page.substringBefore(':')) {
     "wait" -> "habit_wait"
     "review" -> "habit_review"
+    else -> null
+}
+
+/** The same for a page behind the Subs tab, by its `SubPage` name; its tab is [SubUsage.PAGE], by [areaFeature]. */
+internal fun subFeature(page: String): String? = when (page.substringBefore(':')) {
+    "one" -> SubUsage.DETAIL
+    "edit" -> SubUsage.EDITOR
     else -> null
 }
