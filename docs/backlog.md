@@ -10,12 +10,10 @@ are; what opens it from Habits keeps working. Its place among the main pages goe
 
 ## Subscriptions, a new main page (asked 2027-01-01)
 
-Spec and canvas are ready, waiting for the owner's pick: `docs/superpowers/specs/2027-01-01-subscriptions-design.md`.
+Approved 2027-01-01 (direction C, the tab says "Subs") and being built piece by piece: `docs/superpowers/specs/2027-01-01-subscriptions-design.md`.
 
 One place for everything that is paid again and again. New data, a new screen and notifications: brainstorm and spec first, then the canvas with
 three directions (`project-feature`, large).
-
-The name is open: "Subscriptions" is the clearest, but long for a phone's tab; settle it on the canvas.
 
 **Decided by the owner (2027-01-01), all of it is in:**
 
@@ -34,7 +32,5 @@ The name is open: "Subscriptions" is the clearest, but long for a phone's tab; s
 10. **Cards**: which card pays, by a name only (never a number), and what has to move before that card expires.
 11. **A widget** with the next ones.
 12. **Adding fast**: one line of text ("Netflix 260k on the 14th every month"), and with Claude through the MCP server.
-
-Settle in the spec: where the exchange rate comes from (typed by hand, or one request a day; few server calls), and how often "Still using it?" asks.
 
 Out of scope unless asked: reading bank accounts or mail.

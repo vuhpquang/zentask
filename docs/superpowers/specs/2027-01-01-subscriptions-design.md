@@ -1,7 +1,7 @@
 # Subscriptions: what renews, what it costs, what to cancel
 
-Date: 2027-01-01 · Status: waiting for the owner's pick, nothing built ·
-Canvas: https://claude.ai/artifact/A9RShk3NejwPFfCKFLSbkx (three directions; C is the recommended one and has the detail boards)
+Date: 2027-01-01 · Status: approved by the owner the same day (last section), being built piece by piece ·
+Canvas: https://claude.ai/artifact/A9RShk3NejwPFfCKFLSbkx (direction **C**, with its detail boards; A and B are kept for comparison)
 
 ## Why
 
@@ -11,7 +11,8 @@ the tools.
 
 ## Goals
 
-1. No renewal, end of a trial or expired card comes as a surprise: a notification before it, from one device, never twice.
+1. No renewal, end of a trial or expired card comes as a surprise: a notification before it on every device, each with its own switch, and
+   none that is out of date: what was paid, moved or cancelled on one device goes away on the others at their next sync.
 2. One honest number per month and per year, in VND, whatever the currency and the period.
 3. Every payment is on record without typing anything for the ones that pay themselves, and can be put right when it went otherwise.
 4. Adding one takes one line of text.
@@ -115,15 +116,18 @@ newest date, "3 months ahead" works the same way. Pressing twice changes nothing
 
 ### Still using it?
 
-**Every 3 months** is recommended: monthly asking becomes noise, half a year lets six payments go by. Choices: Off, 1, 2, 3, 6, 12 months;
+**Every 3 months**, adjustable: monthly asking becomes noise, half a year lets six payments go by. Choices: Off, 1, 2, 3, 6, 12 months;
 one subscription can differ (`askEvery`). The question comes 3 days before the next renewal once the time is up, so "no" still saves that
 payment; for a yearly plan once, 30 days before. At most one a day. **Keep** sets `keptOn`, **Cancel…** opens the two steps.
 
 ## Exchange rate
 
+**What it is for:** one total in VND when something is paid in another currency. Nothing else. So with everything in VND no request is made,
+and no rate, no "≈" and no exchange rate setting shows anywhere.
+
 Checked 2027-01-01 with real requests.
 
-| | Typed by hand | **Server, once a day: Frankfurter (recommended)** | Server: open.er-api.com |
+| | Typed by hand | **Server, once a day: Frankfurter (picked)** | Server: open.er-api.com |
 |---|---|---|---|
 | Requests | 0 | 365 a year, however many devices | 365 a year |
 | VND | as typed | yes: 26,001 ₫ for 1 USD | yes: 26,007 |
@@ -160,16 +164,18 @@ stay shared. Ids come from the thing and its date (`zt.b.<subId>.<due>.<lead>`),
 - **The month summary says what went up:** last month's total and the one before, then each price that rose ("Netflix 220,000 → 260,000 ₫"),
   then what comes this month. A rise is a new term with a higher amount in the same currency; an exchange rate never counts as one.
 - **Renewals of one day are one notification** ("3 renew tomorrow · 479,000 ₫").
-- **One device rings.** Every device plans for itself today, so Mac and phone would both ring. New switch, per device and not synced:
-  "Notify on this device", on for the phone, off for the tablet and the Mac.
-- **No stale ones.** Just before it shows one, the phone syncs (5 s at most) and looks again: paid, cancelled or moved meanwhile = nothing
-  shows. Offline it shows what it knows. Pressed Paid on the Mac = the phone's notification goes away on its next sync.
+- **Every device rings by default** (owner). Each device plans for itself, as for tasks and habits. Each has its own switch, "Notify on this
+  device", on everywhere at first, kept on that device and never synced: off on the tablet leaves the phone and the Mac as they are.
+- **No stale ones.** Just before it shows one, a device syncs (5 s at most) and looks again: paid, cancelled or moved meanwhile = nothing
+  shows. Offline it shows what it knows. Paid, moved or cancelled on one device takes the notification away on the others, shown or still
+  planned, at their next sync. One id per thing and date makes that possible: every device knows which one to take away.
 - On the lock screen amounts follow the system's "hide sensitive content".
 
 ### Settings → Subscriptions (both apps)
 
-Notify on this device · Renewals (off, on the day, 1, 2, 3, 7 days before; yearly apart) and time · Daily until paid · Trials · Still using
-it? · Cards · Month summary (off, day, time) · Show on Today · Show in Calendar · Exchange rate (automatic, or typed per currency).
+Notify on this device (on, per device) · Renewals (off, on the day, 1, 2, 3, 7 days before; yearly apart) and time · Daily until paid · Trials · Still using
+it? · Cards · Month summary (off, day, time) · Show on Today · Show in Calendar · Exchange rate (automatic, or typed per currency; only
+while something is paid in another currency).
 
 ## Where it shows
 
@@ -291,7 +297,7 @@ Each piece is tested alone, and can go out alone. One release after the last, as
 | 2 | **Server**: entities, rate job, MCP tools, parked changes sent again. Deploy | deploy checks above |
 | 3 | **Mac**: Rewards moves, the page, details, one-line entry, Paid and correct | snapshots against the canvas, light and dark |
 | 4 | **Android**: the same on phone and tablet | emulators at 360 dp, 412 dp, 1280 dp, font 1.3 |
-| 5 | **Today, Calendar, notifications, month summary, Settings** on both | two devices, one rings |
+| 5 | **Today, Calendar, notifications, month summary, Settings** on both | two devices: both ring, Paid on one takes the other's away at its next sync, the switch silences only its own device |
 | 6 | **Trials, cancel and its pages, sharing, cards, still using it?** on both | each has its notification |
 | 7 | **Widgets, Search, docs, README, portfolio text**, then the release | design-check, preview on the Mac |
 
@@ -316,9 +322,11 @@ Each piece is tested alone, and can go out alone. One release after the last, as
 Auto payments are not stored. Totals spread yearly plans; "still to pay" doesn't. Late by hand keeps its dates. No categories and no budget.
 No home currency setting. Renewals are not tasks. The calendar doesn't let them be dragged. Cards have names and a month.
 
-## Open: the owner's
+## Decided by the owner, 2027-01-01
 
-1. Direction: **C, by what needs doing now** (recommended), A or B.
-2. Name on the tab: **Subs** (recommended), Renewals or Bills.
-3. Which device rings: **only the phone** (recommended), or every device.
-4. Exchange rate: **the server, once a day** (recommended), or typed by hand.
+1. Direction **C**, by what needs doing now.
+2. Name on the tab: **Subs**. "Subscriptions" stays the page's title.
+3. **Every device notifies by default**, each with its own switch ("tất cả device (default), có thể setting"). Only the phone was the
+   recommendation.
+4. Exchange rate: **the server asks, once a day**, and only where it is needed: with everything in VND there is no request and no rate to see.
+5. "Still using it?" **every 3 months**, adjustable.
