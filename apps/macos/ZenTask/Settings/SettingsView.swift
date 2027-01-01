@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 /// The Settings panes, in sidebar order. Raw values are stored (`settings.pane`): add, never rename.
 /// `updates` and `about` are the shared app-shell panes; SettingsShell draws them after ZenTask's own.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, account, ticktick, smartLists, notifications, calendars, dateTime, appearance, hotkeys, habits, updates, about, timeline
+    case general, account, ticktick, smartLists, notifications, calendars, dateTime, appearance, hotkeys, habits, updates, about, timeline, subscriptions
     var id: String { rawValue }
 
     /// Plain names (revamp 2026-12-19); the raw values stay as stored.
@@ -25,6 +25,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .appearance: "Look"
         case .hotkeys: "Keyboard shortcuts"
         case .habits: "Habits"
+        case .subscriptions: "Subscriptions"
         case .updates: "Updates"
         case .about: "About"
         }
@@ -42,7 +43,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .appearance: "Light or dark, colours, and which tools sit in the rail."
         case .hotkeys: "Keys that work everywhere on this Mac, and inside ZenTask."
         case .ticktick: "Copy your TickTick tasks and habits into ZenTask."
-        case .account, .updates, .about: ""
+        case .account, .updates, .about, .subscriptions: ""
         }
     }
 
@@ -59,6 +60,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .appearance: "paintpalette"
         case .hotkeys: "command"
         case .habits: "checkmark.circle"
+        case .subscriptions: "creditcard"
         case .updates: "arrow.down.circle"
         case .about: "info.circle"
         }
@@ -67,7 +69,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     static let storageKey = "settings.pane"
 
     /// ZenTask's own pages, in sidebar order (Date & Time is part of General now).
-    static let own: [SettingsPane] = [.general, .notifications, .calendars, .timeline, .habits, .smartLists, .appearance, .hotkeys,
+    static let own: [SettingsPane] = [.general, .notifications, .calendars, .timeline, .habits, .subscriptions, .smartLists, .appearance, .hotkeys,
                                       .account, .ticktick]
 }
 
@@ -142,6 +144,7 @@ struct SettingsView: View {
         case .timeline: TimelineSettings()
         case .dateTime: GeneralSettings()
         case .habits: HabitSettings()
+        case .subscriptions: SubscriptionSettings()
         case .appearance: AppearanceSettings()
         case .hotkeys: HotkeySettings()
         case .updates, .about: EmptyView() // drawn by SettingsShell

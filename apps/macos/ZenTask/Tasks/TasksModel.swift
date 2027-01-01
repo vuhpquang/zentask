@@ -387,8 +387,15 @@ final class TasksModel {
         WidgetFeed.update(core: core, index: idx)
         CalSlideFeed.update(core: core, index: idx)
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil { files.syncSoon() }
-        if let reminders { await reminders.reschedule(core.plannedReminders(index: idx, limit: 60, subscriptions: false)) }
+        await planReminders(idx)
     }
+
+    private func planReminders(_ idx: TaskIndex) async {
+        if let reminders { await reminders.reschedule(core.plannedReminders(index: idx, limit: 60, subscriptions: SubsModel.notifies)) }
+    }
+
+    /// Again, with the records as they are: what this device notifies about changed.
+    func planReminders() { if let index { _Concurrency.Task { await planReminders(index) } } }
 
     private var recomputeTask: _Concurrency.Task<Void, Never>?
     /// The list the shown `sections` belong to (row animations only within one list).

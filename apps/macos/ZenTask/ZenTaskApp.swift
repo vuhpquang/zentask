@@ -11,6 +11,7 @@ struct ZenTaskApp: App {
     @State private var calendar: CalendarModel
     @State private var habits: HabitsModel
     @State private var countdowns: CountdownsModel
+    @State private var subs: SubsModel
     @State private var panelCalendar: PanelCalendar
     @State private var focus: FocusModel
 
@@ -39,6 +40,9 @@ struct ZenTaskApp: App {
         _calendar = State(initialValue: CalendarModel(core: model.core))
         _habits = State(initialValue: HabitsModel(core: model.core))
         _countdowns = State(initialValue: CountdownsModel(core: model.core))
+        let subs = SubsModel(core: model.core)
+        subs.note = { [weak tasks] text, undo in tasks?.show(text, undo: undo) }
+        _subs = State(initialValue: subs)
         _panelCalendar = State(initialValue: PanelCalendar(core: model.core))
         _focus = State(initialValue: FocusModel(core: model.core))
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
@@ -72,6 +76,7 @@ struct ZenTaskApp: App {
                 .environment(calendar)
                 .environment(habits)
                 .environment(countdowns)
+                .environment(subs)
                 .environment(panelCalendar)
                 .environment(focus)
                 .modifier(Themed())
@@ -86,6 +91,7 @@ struct ZenTaskApp: App {
                 .environment(model)
                 .environment(tasks)
                 .environment(calendar)
+                .environment(subs)
                 .modifier(Themed())
         }
     }
@@ -148,6 +154,7 @@ struct MainWindow: View {
                 case .today: TodayView()
                 case .calendar: CalendarView()
                 case .habits: HabitsView()
+                case .subs: SubsView()
                 case .rewards: RewardsView()
                 case .countdown: CountdownsView()
                 case .matrix: MatrixView(openTask: { id in open(nil, id) })

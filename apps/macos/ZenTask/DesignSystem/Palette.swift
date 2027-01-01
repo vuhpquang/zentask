@@ -65,6 +65,8 @@ enum Palette {
     static let slip = dynamic("#C06A20", "#E0924A")
     static let slipInk = dynamic("#7A3F0C", "#F2C08F")
     static let onSlip = dynamic("#FFFFFF", "#17181D")
+    /// Behind what is late: a subscription that wasn't paid, a charge that failed.
+    static let lateWash = dynamic("#F7E1DF", "#43282B")
     /// On the gold of a finished quest.
     static let onGold = dynamic("#2E2208", "#17181D")
 

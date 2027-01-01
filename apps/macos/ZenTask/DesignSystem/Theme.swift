@@ -727,6 +727,78 @@ enum Theme {
         static let gold = Color(red: 0.85, green: 0.47, blue: 0.02)
     }
 
+    /** Subscriptions (spec 2027-01-01, the canvas' sizes): rows, details, the add card and its dialogs. */
+    enum Subs {
+        static let edge: CGFloat = 28
+        static let top: CGFloat = 24
+        // Rows
+        static let rowHeight: CGFloat = 48
+        static let tile: CGFloat = 32
+        static let mark: CGFloat = 22
+        static let repeatGlyph: CGFloat = 0.64
+        static let markGlyph: CGFloat = 0.48
+        static let lineGap: CGFloat = 1
+        static let sectionTop: CGFloat = 18
+        static let captionBottom: CGFloat = 8
+        static let captionIcon: CGFloat = 11
+        /** A letter on its tile; currency signs of two characters are smaller. */
+        static let letter: CGFloat = 0.5
+        static let letters: CGFloat = 0.38
+        static let buttonHeight: CGFloat = 28
+        static let smallButton: CGFloat = 26
+        static let mainButton: CGFloat = 32
+        static let wideButton: CGFloat = 36
+        // Details
+        static let listMin: CGFloat = 480
+        static let detailWidth: CGFloat = 360
+        static let hero: CGFloat = 52
+        static let heroGap: CGFloat = 14
+        static let heroName: CGFloat = 20
+        static let groupRadius: CGFloat = 10
+        static let factHeight: CGFloat = 36
+        static let factIcon: CGFloat = 14
+        static let factGap: CGFloat = 10
+        static let personHeight: CGFloat = 44
+        static let personIcon: CGFloat = 26
+        static let paymentHeight: CGFloat = 34
+        static let paymentMark: CGFloat = 18
+        static let chevron: CGFloat = 10
+        static let payments = 3
+        static let trialBar: CGFloat = 8
+        static let stepsHeight: CGFloat = 26
+        static let stepsRise: CGFloat = 16
+        static let stepsLine: CGFloat = 2
+        static let stepsShown = 3
+        // First opening and the empty page
+        static let pickWidth: CGFloat = 400
+        static let pickTop: CGFloat = 96
+        static let pickTitle: CGFloat = 22
+        static let pickCheck: CGFloat = 20
+        static let pickRows = 5
+        static let fieldHeight: CGFloat = 36
+        static let emptyWidth: CGFloat = 820
+        static let firstLine: CGFloat = 44
+        static let startHeight: CGFloat = 56
+        static let startColumns = 4
+        static let startGap: CGFloat = 10
+        // The card and its dialogs
+        static let cardWidth: CGFloat = 600
+        static let cardPadding: CGFloat = 18
+        static let cardTile: CGFloat = 40
+        static let lineSize: CGFloat = 17
+        static let fieldTile: CGFloat = 50
+        static let fieldIcon: CGFloat = 15
+        static let dialogWidth: CGFloat = 400
+        static let dialogPadding: CGFloat = 20
+        static let stepMark: CGFloat = 26
+        static let amountField: CGFloat = 150
+        static let peopleWidth: CGFloat = 260
+        static let cardsWidth: CGFloat = 440
+        static let cardsHeight: CGFloat = 380
+        /** Longer lists change without moving rows. */
+        static let animatedRows = 80
+    }
+
     /** Countdown area (P6). */
     enum Countdown {
         static let cardMin: CGFloat = 230

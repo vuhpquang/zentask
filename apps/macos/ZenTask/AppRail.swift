@@ -1,9 +1,11 @@
 import SwiftUI
+@preconcurrency import ZenTaskShared
 
-/// Main areas of the app, switched from the rail (spec 2026-12-19 §2). Today, Calendar, Habits and Lists are always
+/// Main areas of the app, switched from the rail (spec 2026-12-19 §2). Today, Calendar, Habits, Subs and Lists are always
 /// there; Rewards, Countdown, Focus and Matrix are tools at the rail's bottom that Settings → Look can hide.
 enum RailTab: String, Hashable, CaseIterable {
     case today, calendar, habits, rewards, lists, countdown, focus, matrix
+    case subs = "subscriptions"
 
     /// The old Tasks area is Lists now (intents and tests still say `.tasks`).
     static let tasks = RailTab.lists
@@ -19,6 +21,7 @@ enum RailTab: String, Hashable, CaseIterable {
         case .countdown: "countdown"
         case .focus: "focus"
         case .matrix: "matrix"
+        case .subs: SubUsage.shared.PAGE
         }
     }
 
@@ -32,6 +35,7 @@ enum RailTab: String, Hashable, CaseIterable {
         case .countdown: "Countdown"
         case .matrix: "Matrix"
         case .focus: "Focus"
+        case .subs: "Subs"
         }
     }
 
@@ -45,11 +49,12 @@ enum RailTab: String, Hashable, CaseIterable {
         case .countdown: "hourglass"
         case .matrix: "square.grid.2x2"
         case .focus: "timer"
+        case .subs: "creditcard"
         }
     }
 
     /// The main areas, labelled at the top of the rail.
-    static let main: [RailTab] = [.today, .calendar, .habits, .lists]
+    static let main: [RailTab] = [.today, .calendar, .habits, .subs, .lists]
     /// Icon-only tools at the bottom.
     static let tools: [RailTab] = [.rewards, .countdown, .focus, .matrix]
 
@@ -60,7 +65,7 @@ enum RailTab: String, Hashable, CaseIterable {
     var isShown: Bool { !canHide || (UserDefaults.standard.object(forKey: featureKey) as? Bool ?? true) }
 
     /// Name and key, as its tooltip says it.
-    var help: String { "\(title) (⌘\(String(shortcut.character)))" }
+    var help: String { "\(self == .subs ? "Subscriptions" : title) (⌘\(String(shortcut.character)))" }
 
     var shortcut: KeyEquivalent {
         switch self {
@@ -73,6 +78,7 @@ enum RailTab: String, Hashable, CaseIterable {
         case .matrix: "7"
         // Added later: the others keep their numbers.
         case .rewards: "8"
+        case .subs: "9"
         }
     }
 
