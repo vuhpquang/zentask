@@ -131,7 +131,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   `Subs/` (rail ⌘9, the tab says "Subs"; canvas https://claude.ai/artifact/A9RShk3NejwPFfCKFLSbkx, page "Hướng C, vòng 2"): `SubsModel` is the one way to read and to
   act (it turns a refusal into the note at the foot, and gives Undo), for the page, Today, the calendar and Settings → Subscriptions. It takes another `SubCenter` for tests and
   shots, which have a day of their own. `SubsView` = the currency first (waits for the first sync, `AppModel.heard`), then list | `SubDetailPane`; rows `SubRows`, pickers
-  `SubPickers`, the add card `SubComposer` (the typed line survives a restart, UserDefaults `subs.draft`), the sheets `SubDialogs` behind the `SubSheets` modifier. Sheets fill their
+  `SubPickers`, the add card `SubComposer` (the typed line survives a restart, UserDefaults `subs.draft`), the sheets `SubDialogs` behind the `SubSheets` modifier, once on `MainWindow`. Sheets fill their
   `@State` in `init`: a sheet is as high as its first draw. `SubDayViews` = "Renewals" on Today (`subs.todaySelection`, details in the right column) and the calendar's sign and card.
   Keys on the list: ↑↓, Space = Paid or Keep, Return = edit, Delete asks. Stored: `subs.selected`, `subs.cancelledOpen`, `subs.allPayments`, `subs.notify` (this device's switch, on).
   A new habit starts with UserDefaults `habits.defaultReminder` (Settings → Habits). `Countdowns/` (rail ⌘5): `CountdownsModel` + `CountdownsView` (card grid, editor).

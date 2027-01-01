@@ -168,6 +168,7 @@ struct MainWindow: View {
             UserDefaults.standard.set(t.rawValue, forKey: RailTab.storageKey)
             Usage.opened(t.feature)
         }
+        .modifier(SubSheets())
         .onChange(of: searching) { _, open in if open { Usage.opened("search") } }
         .environment(\.openSearch) { withMotion { searching = true } }
         .environment(\.searchOpen, searching)

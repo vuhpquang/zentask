@@ -275,7 +275,7 @@ final class SubsModelTests: XCTestCase {
     /// The whole page with nothing but keys: the real view in a window off the screen.
     func testThePageByKeyboard() async throws {
         let app = AppModel(core: samples.core, keychain: Keychain(service: "com.vuhpquang.zentask.tests", directory: FileManager.default.temporaryDirectory.appendingPathComponent("zt-subs-tests")))
-        let host = NSHostingView(rootView: SubsView().environment(subs).environment(app).environment(TasksModel(core: samples.core)))
+        let host = NSHostingView(rootView: SubsView().modifier(SubSheets()).environment(subs).environment(app).environment(TasksModel(core: samples.core)))
         let size = CGRect(x: -5000, y: -5000, width: 1100, height: 700)
         let window = KeyWindow(contentRect: size, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

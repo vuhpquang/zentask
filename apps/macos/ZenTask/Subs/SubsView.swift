@@ -22,7 +22,6 @@ struct SubsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { subs.start(); subs.setVisible(true) }
         .onDisappear { subs.setVisible(false) }
-        .modifier(SubSheets())
         .modifier(UndoToast())
     }
 
@@ -39,7 +38,8 @@ struct SubsView: View {
     }
 }
 
-/// The sheets and the delete question, wherever subscriptions are shown.
+/// The sheets and the delete question. Once, on the window: while one area fades into another both are there, and each
+/// would show the sheet.
 struct SubSheets: ViewModifier {
     @Environment(SubsModel.self) private var subs
 

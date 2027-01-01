@@ -85,7 +85,6 @@ struct TodayView: View {
         .animation(Motion.fade, value: subs.todaySelection)
         .onChange(of: tasks.todaySelection) { _, task in if task != nil { subs.todaySelection = nil } }
         .subsInUse(subs)
-        .modifier(SubSheets())
         .modifier(UndoToast())
         .sheet(isPresented: $celebrating) {
             if let p = tasks.progress { RecordCard(progress: p) { celebrating = false } }
