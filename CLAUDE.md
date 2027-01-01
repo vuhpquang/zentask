@@ -46,7 +46,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
     outbox in one transaction. Typed models ↔ field maps via kotlinx.serialization (`toFields`/`fromFields`).
     Edits go through `update(type, id) { … }` (or `put(value, base = original)`) so a stale copy can't
     revert newer remote fields; plain `put` is for creating/importing. Changes the server refuses are
-    *parked* in the outbox (kept, not resent until edited again); `clock_skew` ones are re-stamped.
+    *parked* in the outbox (kept, not resent until edited again; `bad_request` ones once more at each start, for a server that was older than the app); `clock_skew` ones are re-stamped.
   - `ticktick/` — one-way TickTick import (spec §10): `TickTickApi` (web API v2, cookie `t`, read-only,
     optional sources flagged) → `TickTickSnapshot` → `TickTickMapper` (deterministic ids `tt_<id>`, Inbox →
     `inbox`) → `TickTickSync` (per-record baseline in `ticktick_baseline`; gone → Trash/archive, never
@@ -95,7 +95,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   HttpClient so tests fake Google.
   `mcp/`: MCP (JSON-RPC over Streamable HTTP, written by hand) — `McpReplica` is a `ZenStore` at
   `<dataDir>/mcp.db` synced in-process with `ServerDb` (pull → shared TaskActions → push), so AI edits
-  follow the app's rules; `McpTools` = the tool set; every write is audited.
+  follow the app's rules; `McpTools` = the tool set, `SubscriptionTools` the subscription ones (no tool can pick the currency; without one each says so); every write is audited.
 - `apps/macos/` — xcodegen project (`project.yml`); never hand-edit or commit the `.xcodeproj`.
   Links the **release** XCFramework in both configs. `AppModel` (@Observable) owns `ZenTaskCore`; DB in
   `~/Library/Application Support/ZenTask[-dev]/zentask.db`; server token + TickTick cookie in `~/Library/Application Support/ZenTaskSecrets/<bundle id>.json` (0600; not the Keychain: a self-signed app gets a per-build keychain partition, so every update prompted twice; older Keychain items are moved on first read)

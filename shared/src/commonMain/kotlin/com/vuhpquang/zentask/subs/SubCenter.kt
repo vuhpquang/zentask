@@ -1,5 +1,6 @@
 package com.vuhpquang.zentask.subs
 
+import com.vuhpquang.zentask.habits.Stamp
 import com.vuhpquang.zentask.model.EntityTypes
 import com.vuhpquang.zentask.model.PayCard
 import com.vuhpquang.zentask.model.Preference
@@ -19,7 +20,10 @@ class SubCenter(
 ) {
     val actions = SubscriptionActions(store, { clock().toEpochMilliseconds() }, zone)
 
-    private fun today(): LocalDate = clock().toLocalDateTime(zone()).date
+    private fun day(): LocalDate = clock().toLocalDateTime(zone()).date
+
+    /** yyyyMMdd, as every date here. */
+    fun today(): Int = Stamp.of(day())
 
     private fun data() = SubData(
         currency(), store.list(EntityTypes.sub), store.list(EntityTypes.subTerm), store.list(EntityTypes.subPayment),
@@ -58,9 +62,9 @@ class SubCenter(
     // ---- The page ----
 
     /** The whole page: Needs you, Next 7 days, Later, Cancelled, and the totals. */
-    fun board(): SubBoard = SubBoard.build(data(), prefs(), today(), zone())
+    fun board(): SubBoard = SubBoard.build(data(), prefs(), day(), zone())
 
-    fun details(id: String): SubDetails? = SubDetails.of(data(), prefs(), today(), zone(), id)
+    fun details(id: String): SubDetails? = SubDetails.of(data(), prefs(), day(), zone(), id)
 
     fun sub(id: String): Sub? = store.get(EntityTypes.sub, id)?.takeIf { !it.deleted }
 
@@ -71,10 +75,10 @@ class SubCenter(
     fun cards(): List<PayCard> = store.list(EntityTypes.payCard).filter { !it.archived }.sortedBy { it.name.lowercase() }
 
     /** The month summary as of today; null when there is nothing to say. */
-    fun summary(): SubSummary? = SubSummary.of(data(), prefs(), today(), zone())
+    fun summary(): SubSummary? = SubSummary.of(data(), prefs(), day(), zone())
 
     /** One line of text as it is typed; [ignored] are the offsets of washed words that were dismissed. Null until a currency is picked. */
-    fun read(text: String, ignored: Set<Int>): SubscriptionDraftText? = currency()?.let { SubscriptionParser.parse(text, today(), it, ignored) }
+    fun read(text: String, ignored: Set<Int>): SubscriptionDraftText? = currency()?.let { SubscriptionParser.parse(text, day(), it, ignored) }
 
     // ---- Settings ----
 

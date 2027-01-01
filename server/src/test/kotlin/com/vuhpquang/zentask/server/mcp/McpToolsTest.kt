@@ -533,4 +533,161 @@ class McpToolsTest {
         assertEquals(20, mac.get(EntityTypes.task, id)!!.remindFrom)
         assertTrue(client.tool(ai, "update_task", """{"id":"$id","remind_from":40}""").second)
     }
+
+    // ---- Subscriptions (the day is 2027-01-15) ----
+
+    private fun JsonObject.text(key: String): String? = this[key]?.jsonPrimitive?.content
+    private fun JsonObject.texts(vararg keys: String): List<String?> = keys.map { text(it) }
+    private fun JsonObject.rows(key: String): List<JsonObject> = this[key]?.jsonArray.orEmpty().map { it.jsonObject }
+
+    private suspend fun HttpClient.ok(token: String, name: String, args: String = "{}"): JsonObject =
+        tool(token, name, args).let { (text, error) -> assertFalse(error, text); obj(text) }
+
+    private suspend fun HttpClient.refused(token: String, name: String, args: String): String =
+        tool(token, name, args).let { (text, error) -> assertTrue(error, text); text }
+
+    /** A device of the owner, where the currency is picked. */
+    private inner class Phone(client: HttpClient, token: String) {
+        val store = ZenStore(createSqlDriver(null), wall = { wall })
+        val subs = com.vuhpquang.zentask.subs.SubCenter(store, { kotlin.time.Instant.fromEpochMilliseconds(wall) }, { kotlinx.datetime.TimeZone.of("Asia/Ho_Chi_Minh") })
+        private val engine = SyncEngine(store, SyncApi(client, "", token = { token }), wall = { wall })
+        suspend fun sync() = assertIs<SyncStatus.Synced>(engine.syncOnce())
+        suspend fun pick(currency: String) { subs.setCurrency(currency); sync() }
+    }
+
+    @Test
+    fun subscriptionsWaitForTheCurrency() = testApplication {
+        server()
+        val ai = client.loginToken("Claude Code")
+        val phone = Phone(client, client.loginToken("Phone"))
+        for ((name, args) in listOf(
+            "list_subscriptions" to "{}", "create_subscription" to """{"line":"Netflix 260k"}""", "update_subscription" to """{"subscription":"Netflix","price":1000}""",
+            "mark_subscription_paid" to """{"subscription":"Netflix"}""", "cancel_subscription" to """{"subscription":"Netflix"}""",
+            "delete_subscription" to """{"subscription":"Netflix"}""", "summarize_subscriptions" to "{}",
+        )) assertTrue("No currency has been picked" in client.refused(ai, name, args), name)
+        phone.sync()
+        assertTrue(phone.store.list(EntityTypes.sub).isEmpty())
+        phone.pick("VND")
+        assertEquals("VND", client.ok(ai, "list_subscriptions").text("currency"))
+        val made = client.ok(ai, "create_subscription", """{"line":"Netflix 260k ngày 14 hằng tháng"}""")
+        assertEquals(listOf("Netflix", "260,000 ₫", "monthly", "2027-02-14"), made.texts("name", "price", "renews", "next"))
+        phone.sync()
+        val row = phone.subs.board().all.single()
+        assertEquals(listOf<Any?>(made.text("id"), 260_000_000L, 20270214), listOf(row.sub.id, row.amount, row.due))
+    }
+
+    @Test
+    fun subscriptionFromFieldsAndFromALine() = testApplication {
+        server()
+        val ai = client.loginToken("Claude Code")
+        val phone = Phone(client, client.loginToken("Phone"))
+        phone.subs.setCurrency("VND")
+        phone.subs.actions.addCard("Visa blue", null, null)
+        phone.sync()
+        val internet = client.ok(ai, "create_subscription", """{"name":"Internet","price":275000,"every":3,"unit":"month","next":"2027-01-20","by_hand":true,"card":"visa BLUE","note":"fibre"}""")
+        assertEquals(listOf("275,000 ₫", "every 3 months", "2027-01-20", "true", "Visa blue", "fibre"), internet.texts("price", "renews", "next", "by_hand", "card", "note"))
+        // Without an amount it is complete, and so is one without anything but a name.
+        val gym = client.ok(ai, "create_subscription", """{"name":"Gym"}""")
+        assertEquals(listOf(null, "monthly", "2027-01-15"), gym.texts("price", "renews") + gym.rows("payments").single().text("due"))
+        // Fields win over the line.
+        val music = client.ok(ai, "create_subscription", """{"line":"Spotify 59k ngày 20","price":"65k","next":"2027-01-31"}""")
+        assertEquals(listOf("Spotify", "65,000 ₫", "2027-01-31"), music.texts("name", "price", "next"))
+        val trial = client.ok(ai, "create_subscription", """{"line":"Notion 7 days free then 120k monthly"}""")
+        assertEquals(listOf("2027-01-22", "2027-01-22"), trial.texts("trial_ends", "next"))
+        // Another currency is never taken as a number in silence.
+        val claude = client.ok(ai, "create_subscription", """{"line":"Claude ${'$'}20 monthly on the 3rd"}""")
+        assertEquals(listOf("Claude", null, "2027-02-03"), claude.texts("name", "price", "next"))
+        assertTrue("${'$'}20 isn't in ₫" in claude.text("attention")!!, claude.toString())
+        for ((args, why) in listOf(
+            """{"name":"X","price":"${'$'}20"}""" to "isn't an amount in VND", """{"name":"X","price":9.99}""" to "isn't an amount in VND", """{"name":"X","price":0}""" to "isn't an amount",
+            """{"price":1000}""" to "Missing name", """{"name":"X","card":"Amex"}""" to "Visa blue", """{"name":"X","card":"4111 1111 1111 1111"}""" to "not a number",
+            """{"line":"Netflix 260k visa 4111 1111 1111 1111"}""" to "not a number", """{"name":"X","note":"4111 1111 1111 1111"}""" to "not a number",
+            """{"name":"X","next":"20/1"}""" to "Can't read the date", """{"name":"X","next":"2026-01-20"}""" to "", """{"name":"X","cancel_url":"http://x.y"}""" to "https://", """{"name":"X","every":0}""" to "How often",
+        )) assertTrue(why in client.refused(ai, "create_subscription", args), args)
+        phone.sync()
+        assertEquals(setOf("Internet", "Gym", "Spotify", "Notion", "Claude"), phone.subs.board().all.map { it.sub.name }.toSet(), "what is refused leaves nothing behind")
+    }
+
+    @Test
+    fun subscriptionIsChangedPaidCancelledAndDeleted() = testApplication {
+        server()
+        val ai = client.loginToken("Claude Code")
+        val phone = Phone(client, client.loginToken("Phone"))
+        phone.pick("VND")
+        client.ok(ai, "create_subscription", """{"line":"Netflix 260k ngày 20"}""")
+        client.ok(ai, "create_subscription", """{"name":"Internet","price":275000,"next":"2027-01-16","by_hand":true}""")
+        wall += 7 * 86_400_000L // 22 January
+        // By hand: late until it is paid.
+        val late = client.ok(ai, "list_subscriptions").rows("needs_answer").single()
+        assertEquals(listOf("Internet", "payment", "6 days late"), late.texts("name", "needs", "status"))
+        assertEquals(listOf("2027-01-16"), late["open_payments"]!!.jsonArray.map { it.jsonPrimitive.content })
+        val paid = client.ok(ai, "mark_subscription_paid", """{"subscription":"internet"}""")["payment"]!!.jsonObject
+        assertEquals(listOf("2027-01-16", "Paid 22 Jan", "275,000 ₫"), paid.texts("due", "status", "amount"))
+        // Paid ahead with an amount is the next one, not last month's put right.
+        assertEquals("2027-02-16", client.ok(ai, "mark_subscription_paid", """{"subscription":"Internet","amount":"280k"}""")["payment"]!!.jsonObject.text("due"))
+        client.ok(ai, "mark_subscription_paid", """{"subscription":"Internet","due":"2027-02-16","undo":true}""")
+        assertEquals("2027-02-16", client.ok(ai, "list_subscriptions", """{"subscription":"Internet"}""").text("next"))
+        // Pays itself: what is said about it is about the last one.
+        val took = client.ok(ai, "mark_subscription_paid", """{"subscription":"Netflix","amount":270000}""")["payment"]!!.jsonObject
+        assertEquals(listOf("2027-01-20", "270,000 ₫"), took.texts("due", "amount"))
+        assertEquals("payment or skip", client.ok(ai, "mark_subscription_paid", """{"subscription":"Netflix","failed":true}""")["subscription"]!!.jsonObject.text("needs"))
+        client.ok(ai, "mark_subscription_paid", """{"subscription":"Netflix","skip":true}""")
+        assertTrue("Only one of" in client.refused(ai, "mark_subscription_paid", """{"subscription":"Netflix","skip":true,"failed":true}"""))
+        assertTrue("Pass due" in client.refused(ai, "mark_subscription_paid", """{"subscription":"Netflix","undo":true}"""))
+        assertTrue("isn't an amount in VND" in client.refused(ai, "mark_subscription_paid", """{"subscription":"Netflix","amount":"${'$'}10"}"""))
+        // A new price starts at the next date; the old one is history.
+        val dearer = client.ok(ai, "update_subscription", """{"subscription":"Netflix","price":"300k"}""")
+        assertEquals(listOf("260,000 ₫" to "2027-01-20", "300,000 ₫" to "2027-02-20"), dearer.rows("prices").map { it.text("price") to it.text("since") })
+        val moved = client.ok(ai, "update_subscription", """{"subscription":"Netflix","name":"Netflix Premium","unit":"year","next":"2027-03-01","ask_every":0,"by_hand":true}""")
+        assertEquals(listOf("Netflix Premium", "yearly", "2027-03-01", "300,000 ₫"), moved.texts("name", "renews", "next", "price"))
+        assertEquals(null, client.ok(ai, "update_subscription", """{"subscription":"Netflix","price":null}""").text("price"))
+        // All or nothing: a bad date takes the new name back with it.
+        client.refused(ai, "update_subscription", """{"subscription":"Internet","name":"Fibre","next":"2026-01-01"}""")
+        assertTrue("No subscription named" in client.refused(ai, "list_subscriptions", """{"subscription":"Fibre"}"""))
+        // Cancelled until a date, and back again.
+        val over = client.ok(ai, "cancel_subscription", """{"subscription":"Internet","usable_until":"2027-02-10"}""")
+        assertEquals(listOf("2027-01-22", "2027-02-10", null), over.texts("cancelled_on", "usable_until", "next"))
+        assertTrue(client.ok(ai, "list_subscriptions")["cancelled"] == null)
+        assertEquals("Internet", client.ok(ai, "list_subscriptions", """{"include_cancelled":true}""").rows("cancelled").single().text("name"))
+        assertTrue("renew_from" in client.refused(ai, "update_subscription", """{"subscription":"Internet","price":1000}"""))
+        val back = client.ok(ai, "update_subscription", """{"subscription":"Internet","renew_from":"2027-02-16","price":290000}""")
+        assertEquals(listOf("2027-02-16", "290,000 ₫", null), back.texts("next", "price", "cancelled_on"))
+        // Two that match: it asks which.
+        val second = client.ok(ai, "create_subscription", """{"name":"Internet"}""").text("id")!!
+        assertTrue(second in client.refused(ai, "delete_subscription", """{"subscription":"Internet"}"""))
+        assertEquals("Deleted Internet", client.tool(ai, "delete_subscription", """{"subscription":"$second"}""").first)
+        phone.sync()
+        assertEquals(setOf("Internet", "Netflix Premium"), phone.subs.board().all.map { it.sub.name }.toSet())
+        assertTrue(phone.store.list(EntityTypes.subTerm).none { it.subId == second })
+        val db = ServerDb(dir.resolve("zentask.db"))
+        val audit = db.auditRows()
+        db.close()
+        assertTrue(audit.last().let { (tool, changes) -> tool == "delete_subscription" && "\"Internet\"" in changes && "subTerm" in changes }, audit.last().toString())
+        assertTrue(audit.none { it.first == "list_subscriptions" })
+    }
+
+    @Test
+    fun subscriptionsSummary() = testApplication {
+        server()
+        val ai = client.loginToken("Claude Code")
+        val phone = Phone(client, client.loginToken("Phone"))
+        phone.pick("VND")
+        assertEquals("Nothing renews this month", client.ok(ai, "summarize_subscriptions").text("summary"))
+        val netflix = client.ok(ai, "create_subscription", """{"line":"Netflix 260k ngày 20"}""").text("id")!!
+        client.ok(ai, "create_subscription", """{"name":"Gym","next":"2027-01-25","by_hand":true}""")
+        phone.sync()
+        phone.subs.actions.addPerson(netflix, "Lan", null)
+        phone.sync()
+        wall += 6 * 86_400_000L // 21 January
+        val s = client.ok(ai, "summarize_subscriptions")
+        assertEquals(listOf("2027-01-20" to "260,000 ₫", "2027-01-25" to null).drop(1), s.rows("renews").map { it.text("date") to it.text("price") })
+        assertEquals(listOf("130,000 ₫", "1,560,000 ₫", "0 ₫"), listOf("a_month", "a_year", "left_this_month").map { s["money"]!!.jsonObject.text(it) })
+        assertEquals("1", s.text("without_price"))
+        assertEquals(listOf(listOf("Netflix", "Lan", "Owes 130,000 ₫")), s.rows("who_owes").map { o -> o.texts("subscription", "person", "status") })
+        // No tool can touch the currency.
+        val tools = client.rpc(ai, "tools/list")["result"]!!.jsonObject["tools"]!!.jsonArray.map { it.jsonObject }.filter { "subscription" in it.text("name")!! }
+        assertEquals(7, tools.size)
+        assertTrue(tools.none { "currency" in it["inputSchema"]!!.jsonObject["properties"]!!.jsonObject })
+        assertTrue(tools.single { it["annotations"]!!.jsonObject["destructiveHint"]!!.jsonPrimitive.boolean }.text("name") == "delete_subscription")
+    }
 }

@@ -7,6 +7,7 @@ import com.vuhpquang.zentask.server.store.ServerDb
 import com.vuhpquang.zentask.server.sync.rejection
 import com.vuhpquang.zentask.store.ZenStore
 import com.vuhpquang.zentask.store.createSqlDriver
+import com.vuhpquang.zentask.subs.SubCenter
 import com.vuhpquang.zentask.tasks.TagActions
 import com.vuhpquang.zentask.tasks.TaskActions
 import com.vuhpquang.zentask.tasks.TaskIndex
@@ -16,6 +17,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import java.nio.file.Path
+import kotlin.time.Instant
 
 /**
  * The MCP server's own copy of the data: a regular client store (`ZenStore`, its own HLC node) kept in
@@ -37,6 +39,7 @@ class McpReplica(
         val countdowns: CountdownActions,
         val places: com.vuhpquang.zentask.tasks.PlaceActions,
         val templates: com.vuhpquang.zentask.tasks.TemplateActions,
+        val subs: SubCenter,
     ) {
         val index: TaskIndex by lazy { TaskIndex.load(store) }
     }
@@ -51,13 +54,14 @@ class McpReplica(
     private val listActions = ListActions(store, wall)
     private val habitActions = HabitActions(store, wall)
     private val countdownActions = CountdownActions(store, wall)
+    private val subs = SubCenter(store, { Instant.fromEpochMilliseconds(wall()) }, { zone })
     private val mutex = Mutex()
 
     suspend fun <T> transact(block: (Context) -> T): T = mutex.withLock {
         withContext(Dispatchers.IO) {
             pull()
             val result = block(Context(store, actions, tagActions, listActions, habitActions, countdownActions,
-                com.vuhpquang.zentask.tasks.PlaceActions(store, wall), com.vuhpquang.zentask.tasks.TemplateActions(store, actions, wall)))
+                com.vuhpquang.zentask.tasks.PlaceActions(store, wall), com.vuhpquang.zentask.tasks.TemplateActions(store, actions, wall), subs))
             push()
             pull() // advance the checkpoint past our own writes (so a restored server is noticed)
             result

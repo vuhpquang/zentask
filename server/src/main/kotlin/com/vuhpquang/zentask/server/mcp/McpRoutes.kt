@@ -106,7 +106,7 @@ fun Route.mcpRoutes(db: ServerDb, replica: McpReplica, limiter: McpRateLimiter) 
                                     put("name", t.name); put("description", t.description); put("inputSchema", t.schema)
                                     putJsonObject("annotations") {
                                         put("readOnlyHint", !t.writes)
-                                        put("destructiveHint", t.name == "delete_task" || t.name == "delete_tag")
+                                        put("destructiveHint", t.name == "delete_task" || t.name == "delete_tag" || t.name == "delete_subscription")
                                     }
                                 },
                             )

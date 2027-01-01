@@ -726,7 +726,7 @@ object McpTools {
                 ctx.tags.delete(name)
                 ToolResult("Deleted #$name (removed from ${affected.size} tasks)", changed = affected)
             },
-        )
+        ) + SubscriptionTools.all
     }
 
     fun byName(name: String): Tool? = all.firstOrNull { it.name == name }
@@ -1173,6 +1173,7 @@ object McpTools {
         val kinds = listOf(
             EntityTypes.task, EntityTypes.project, EntityTypes.column, EntityTypes.filter, EntityTypes.projectGroup, EntityTypes.checklistItem, EntityTypes.tag,
             EntityTypes.habit, EntityTypes.habitCheckin, EntityTypes.countdown,
+            EntityTypes.sub, EntityTypes.subTerm, EntityTypes.subPayment, EntityTypes.subPerson,
         )
         ids.distinct().forEach { id ->
             val raw = kinds.firstNotNullOfOrNull { k -> ctx.store.rawRecord(k.name, id)?.let { k.name to it } }
@@ -1186,46 +1187,47 @@ object McpTools {
         val list = (args["list"] as? JsonPrimitive)?.contentOrNull?.let { key ->
             ctx.index.projects.firstOrNull { it.id == key || it.name.equals(key, ignoreCase = true) }?.id
         }
-        return direct + listOfNotNull(list)
+        val sub = (args["subscription"] as? JsonPrimitive)?.contentOrNull?.let { SubscriptionTools.find(ctx, it).singleOrNull() }
+        return direct + listOfNotNull(list) + sub?.let { SubscriptionTools.records(ctx, it.id) }.orEmpty()
     }
 
     // ---- schema helpers ----
 
-    private fun schema(vararg props: Pair<String, JsonObject>, required: List<String> = emptyList()) = buildJsonObject {
+    internal fun schema(vararg props: Pair<String, JsonObject>, required: List<String> = emptyList()) = buildJsonObject {
         put("type", "object")
         putJsonObject("properties") { props.forEach { (k, v) -> put(k, v) } }
         if (required.isNotEmpty()) putJsonArray("required") { required.forEach { add(JsonPrimitive(it)) } }
         put("additionalProperties", false)
     }
 
-    private fun str(d: String) = buildJsonObject { put("type", "string"); put("description", d) }
-    private fun nullable(d: String) = buildJsonObject {
+    internal fun str(d: String) = buildJsonObject { put("type", "string"); put("description", d) }
+    internal fun nullable(d: String) = buildJsonObject {
         putJsonArray("type") { add(JsonPrimitive("string")); add(JsonPrimitive("null")) }
         put("description", d)
     }
     private const val REMINDERS_HELP = "Reminders: on_time, 5m, 30m, 1h, 1d (before); all-day tasks: on_day (09:00), 1d, 2d, 7d before."
     private const val REPEAT_HELP = "daily, weekdays, weekly, monthly, yearly, or an RRULE like FREQ=WEEKLY;BYDAY=MO,TH."
     private const val COUNTDOWN_REMINDERS_HELP = "Reminders as <days before>@HH:mm, e.g. [\"7@09:00\", \"0@08:00\"]; [] = none."
-    private fun int(d: String) = buildJsonObject { put("type", "integer"); put("description", d) }
-    private fun bool(d: String) = buildJsonObject { put("type", "boolean"); put("description", d) }
+    internal fun int(d: String) = buildJsonObject { put("type", "integer"); put("description", d) }
+    internal fun bool(d: String) = buildJsonObject { put("type", "boolean"); put("description", d) }
     private fun strArray(d: String) = buildJsonObject { put("type", "array"); putJsonObject("items") { put("type", "string") }; put("description", d) }
-    private fun enumStr(d: String, vararg values: String) = buildJsonObject {
+    internal fun enumStr(d: String, vararg values: String) = buildJsonObject {
         put("type", "string"); put("description", d); putJsonArray("enum") { values.forEach { add(JsonPrimitive(it)) } }
     }
 
     // ---- argument helpers ----
 
-    private fun JsonObject.str(k: String): String? = when (val v = this[k]) {
+    internal fun JsonObject.str(k: String): String? = when (val v = this[k]) {
         null, is JsonNull -> null
         is JsonPrimitive -> if (v.isString) v.content else throw ToolError("$k must be a string")
         else -> throw ToolError("$k must be a string")
     }
 
-    private fun JsonObject.req(k: String): String = str(k)?.takeIf { it.isNotBlank() } ?: throw ToolError("Missing $k")
+    internal fun JsonObject.req(k: String): String = str(k)?.takeIf { it.isNotBlank() } ?: throw ToolError("Missing $k")
 
-    private fun JsonObject.int(k: String): Int? = (this[k] as? JsonPrimitive)?.let { it.intOrNull ?: throw ToolError("$k must be a number") }
+    internal fun JsonObject.int(k: String): Int? = (this[k] as? JsonPrimitive)?.let { it.intOrNull ?: throw ToolError("$k must be a number") }
 
-    private fun JsonObject.bool(k: String): Boolean? = (this[k] as? JsonPrimitive)?.let { it.booleanOrNull ?: throw ToolError("$k must be true or false") }
+    internal fun JsonObject.bool(k: String): Boolean? = (this[k] as? JsonPrimitive)?.let { it.booleanOrNull ?: throw ToolError("$k must be true or false") }
 
     private fun JsonObject.strings(k: String): List<String> = when (val v = this[k]) {
         null, is JsonNull -> emptyList()

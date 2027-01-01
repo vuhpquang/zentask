@@ -234,8 +234,8 @@ Missing: monthly, from today, no amount.
 
 ## MCP
 
-`list_subscriptions`, `create_subscription` (one line or fields), `update_subscription` (also keep and renew), `mark_subscription_paid` (`due`,
-`paid_on`, `amount`, `failed`, `skip`, `undo`), `cancel_subscription`, `delete_subscription`, `summarize_subscriptions` (what renews and needs an
+`list_subscriptions` (or one of them in full), `create_subscription` (one line or fields), `update_subscription` (also keep and renew), `mark_subscription_paid` (`due`,
+`paid_on`, `amount`, `failed`, `skip`, `undo`; without `due` the oldest open one, else the next, for one that pays itself the last), `cancel_subscription`, `delete_subscription`, `summarize_subscriptions` (what renews and needs an
 answer, then month, year, what went up, who owes). The same shared actions as the apps, audited, Asia/Ho_Chi_Minh. Amounts are in the picked
 currency; until it is picked every tool answers that the owner has to do that in the app, and no tool can pick or change it. An amount in
 another currency is refused, in a one-line entry left out and said. A card number in any text field is refused. Deleting follows the existing rule: only when the

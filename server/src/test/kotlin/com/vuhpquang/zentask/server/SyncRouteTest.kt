@@ -130,6 +130,16 @@ class SyncRouteTest {
     }
 
     @Test
+    fun acceptsSubscriptionRecords() = testApplication {
+        server()
+        val token = client.loginToken()
+        val kinds = listOf("subscription", "subTerm", "subPayment", "subPerson", "payCard")
+        val res = client.sync(token, 0, kinds.mapIndexed { i, kind -> task("s$i").copy(entity = kind) }).body()
+        assertEquals(emptyList(), res.rejected)
+        assertEquals(kinds.toSet(), client.pullAll(token).first.map { it.entity }.toSet())
+    }
+
+    @Test
     fun rejectsUnknownEntity() = testApplication {
         server()
         assertRejected("bad_request", task("x").copy(entity = "nope"))

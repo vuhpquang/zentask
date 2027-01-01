@@ -403,8 +403,10 @@ Chỉ dùng khi chưa lấy được cookie. Trong TickTick, vào **Settings →
 
 ## 6. Kết nối Claude Code (MCP) với ZenTask
 
-Server ZenTask có endpoint MCP tại `https://zentask-api.vuhpquang.com/mcp`. Claude dùng nó để tìm, thêm, sửa, hoàn thành và xoá task, tag, list; xem lịch; xem và check-in habit; xem và tạo countdown. Thay đổi do AI làm xuất hiện trên Mac sau lần sync kế tiếp.
+Server ZenTask có endpoint MCP tại `https://zentask-api.vuhpquang.com/mcp`. Claude dùng nó để tìm, thêm, sửa, hoàn thành và xoá task, tag, list; xem lịch; xem và check-in habit; xem và tạo countdown; xem, thêm, sửa, đánh dấu đã trả, huỷ và xoá subscription, và tóm tắt cả tháng. Thay đổi do AI làm xuất hiện trên Mac sau lần sync kế tiếp.
 
+> **Subscription:** phải chọn currency trong app trước (trang Subscriptions); chưa chọn thì AI chỉ trả lời là cần chọn, và AI không tự chọn hay đổi được. Giá ghi bằng currency khác (ví dụ "$20" khi đang dùng VND) không được lưu thành số: AI sẽ hỏi lại. Xoá subscription là xoá hẳn, không qua Trash, nên AI chỉ xoá khi anh yêu cầu rõ; bình thường là huỷ.
+>
 > AI dùng một **token riêng** như một thiết bị, thu hồi được bất cứ lúc nào. "Xoá" mặc định là đưa vào Trash; AI chỉ xoá hẳn được task đã nằm trong Trash. Mọi thay đổi qua MCP được ghi nhật ký trên server (bảng `mcp_audit`).
 
 ### 6.1 Tạo token cho Claude (chạy trên Mac)
