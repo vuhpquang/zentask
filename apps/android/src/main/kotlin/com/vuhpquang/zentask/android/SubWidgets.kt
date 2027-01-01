@@ -107,8 +107,10 @@ class SubscriptionsWidget : InkWidget<SubWidget>() {
             if (ring) Arc(24.dp, 2f, 1f, if (row.late) LocalInks.current.overdue else LocalInks.current.open) else Glyph(R.drawable.ic_widget_repeat, 22.dp, GlanceTheme.colors.onSurfaceVariant)
         }
         Row(GlanceModifier.defaultWeight().height(48.dp).clickable(page), verticalAlignment = Alignment.CenterVertically) {
-            Tile(row.iconId, row.letter, row.tone, 32.dp, letter = true)
-            Text(row.name, GlanceModifier.defaultWeight().padding(start = 10.dp, end = 8.dp), maxLines = 1, style = text(15, medium = true))
+            // In large text the name needs the room of its tile.
+            val tile = LocalSize.current.width.value / LocalContext.current.resources.configuration.fontScale >= 190
+            if (tile) Tile(row.iconId, row.letter, row.tone, 32.dp, letter = true)
+            Text(row.name, GlanceModifier.defaultWeight().padding(start = if (tile) 10.dp else 0.dp, end = 8.dp), maxLines = 1, style = text(15, medium = true))
             Text(row.line, GlanceModifier.padding(end = 2.dp), maxLines = 1, style = text(14, if (row.late) LocalInks.current.overdue else GlanceTheme.colors.onSurfaceVariant))
         }
     }

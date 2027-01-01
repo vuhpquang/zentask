@@ -166,7 +166,7 @@ private fun PaymentDialog(app: ZenApp, ops: SubOps, id: String, due: Int, onAmou
             SubTiles(listOf(
                 { m -> DateTile(app, "Paid on", paidOn, m, washed = true, to = today) { paidOn = it } },
                 { m -> CardTile(app, cardId, m, washed = cardId != null) { cardId = it } },
-            ), least = 130.dp)
+            ))
             AmountField(app, text, Modifier.focusRequester(focus), "Amount", !typed.ok) { text = it; refused = null }
             Refused(refused ?: if (typed.ok) null else app.amountHelp())
         }
@@ -207,7 +207,7 @@ private fun RenewDialog(app: ZenApp, ops: SubOps, id: String, close: () -> Unit)
             { m -> EveryTile(every, unit, m) { n, u -> every = n; unit = u } },
             { m -> PaysTile(pays, m) { pays = it } },
             { m -> PriceTile(app, amount, m) { amount = it } },
-        ), least = 130.dp)
+        ))
         Refused(refused)
         SubAnswers("Cancel", "Renew", close = close) {
             // Another period counts its days from the new start.
@@ -329,7 +329,7 @@ private fun CancelStep(number: Int, done: Boolean, text: String, button: @Compos
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (done) CheckMark(CheckLook.Done, 1f, size = 26.dp)
             else Box(Modifier.size(26.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                Text("$number", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                PictureText("$number", 13.dp, MaterialTheme.colorScheme.onPrimaryContainer)
             }
             Text(text, style = HabitText.body, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).padding(start = 12.dp))
             if (!under) button(Modifier.padding(start = 8.dp))

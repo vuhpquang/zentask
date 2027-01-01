@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -58,6 +59,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -70,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.vuhpquang.zentask.android.ZenApp
@@ -93,9 +96,15 @@ internal fun SubIcon(iconId: String?, letter: String, tone: String, size: Dp, mo
     if (iconId != null && iconId in HabitArt.data.icons) { HabitIcon(iconId, tone, size, modifier, round = round); return }
     val t = artTone(tone)
     Box(modifier.size(size).clip(if (round) CircleShape else RoundedCornerShape(size * HabitArt.TILE_RADIUS)).background(t.tile), contentAlignment = Alignment.Center) {
-        // Part of the picture, so it doesn't grow with the text.
-        Text(letter, fontSize = with(LocalDensity.current) { (size * LETTER).toSp() }, fontWeight = FontWeight.Bold, color = t.ink, maxLines = 1)
+        PictureText(letter, size * LETTER, t.ink)
     }
+}
+
+/** A letter or a number that is part of a picture, so it doesn't grow with the text. */
+@Composable
+internal fun PictureText(text: String, size: Dp, color: Color) {
+    val sp = with(LocalDensity.current) { size.toSp() }
+    Text(text, fontSize = sp, lineHeight = sp * 1.2f, letterSpacing = 0.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1, softWrap = false)
 }
 
 @Composable
@@ -130,6 +139,9 @@ internal enum class SubMarkLook { Ring, Late, Repeat, Paid, Failed, Skipped;
     }
 }
 
+/** Keeps an amount and its sign on one line. */
+private const val NBSP = '\u00a0'
+
 /** A name and the line under it: what matters in the text's colour (or the overdue one), the money quiet after it. */
 @Composable
 internal fun SubWords(name: String, line: String, money: String?, modifier: Modifier = Modifier, warn: Boolean = false) {
@@ -140,7 +152,7 @@ internal fun SubWords(name: String, line: String, money: String?, modifier: Modi
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(ink)) { append(line) }
-                if (money != null) withStyle(SpanStyle(quiet)) { if (line.isNotEmpty()) append(" · "); append(money) }
+                if (money != null) withStyle(SpanStyle(quiet)) { if (line.isNotEmpty()) append(" · "); append(money.replace(' ', NBSP)) }
             },
             style = HabitText.line,
         )
@@ -156,13 +168,14 @@ internal fun SubCaption(text: String, modifier: Modifier = Modifier, trailing: @
     }
 }
 
-/** One row's part of a card whose rows are laid out one by one, so that a long list stays light. */
+/** One row's part of a card (as [SubCard]) whose rows are laid out one by one, so that a long list stays light. */
 @Composable
 internal fun Modifier.cardPart(first: Boolean, last: Boolean): Modifier {
     val r = 16.dp
-    val line = Zen.border
+    val full = LocalPagePlace.current == PagePlace.Full
+    val line = if (full) Zen.border else Color.Transparent
     return clip(RoundedCornerShape(topStart = if (first) r else 0.dp, topEnd = if (first) r else 0.dp, bottomStart = if (last) r else 0.dp, bottomEnd = if (last) r else 0.dp))
-        .background(MaterialTheme.colorScheme.surfaceContainer)
+        .background(if (full) MaterialTheme.colorScheme.surfaceContainer else Zen.window)
         .drawWithContent {
             drawContent()
             val w = 1.dp.toPx()
@@ -185,7 +198,7 @@ internal fun SubCard(modifier: Modifier = Modifier, content: @Composable ColumnS
 internal fun WidePill(text: String, modifier: Modifier = Modifier, accent: Boolean = false, onClick: () -> Unit) {
     Box(modifier.heightIn(min = 48.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(CircleShape).background(if (accent) MaterialTheme.colorScheme.primaryContainer else Zen.track).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(CircleShape).background(if (accent) MaterialTheme.colorScheme.primaryContainer else Zen.track).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) { Text(text, style = HabitText.label, color = if (accent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center) }
     }
@@ -224,11 +237,15 @@ internal fun SubTile(icon: ImageVector, label: String, value: String, modifier: 
     }
 }
 
+/** What a tile needs beside its words, and the words ("Wed 20 Jan") at the normal size. */
+private val TILE_FRAME = 54.dp
+private val TILE_WORDS = 78.dp
+
 /** Tiles beside each other, as many as fit with their words whole. */
 @Composable
-internal fun SubTiles(tiles: List<@Composable (Modifier) -> Unit>, modifier: Modifier = Modifier, least: Dp = 140.dp) {
+internal fun SubTiles(tiles: List<@Composable (Modifier) -> Unit>, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val columns = ((maxWidth + 8.dp) / (least * LocalDensity.current.fontScale + 8.dp)).toInt().coerceIn(1, 3)
+        val columns = ((maxWidth + 8.dp) / (TILE_FRAME + TILE_WORDS * LocalDensity.current.fontScale + 8.dp)).toInt().coerceIn(1, 3)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (line in tiles.chunked(columns)) Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (t in line) t(Modifier.weight(1f).fillMaxHeight())
@@ -253,7 +270,7 @@ internal fun SubDialog(close: () -> Unit, content: @Composable ColumnScope.() ->
 internal fun SubAnswers(no: String, yes: String, enabled: Boolean = true, close: () -> Unit, act: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = close) { Text(no, style = HabitText.label) }
-        Button(onClick = act, enabled = enabled) { Text(yes, style = HabitText.label) }
+        Button(onClick = act, enabled = enabled, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)) { Text(yes, style = HabitText.label) }
     }
 }
 

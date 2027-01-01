@@ -6,6 +6,7 @@ import com.vuhpquang.zentask.ZenTaskCore
 import com.vuhpquang.zentask.habits.Stamp
 import com.vuhpquang.zentask.model.EntityTypes
 import com.vuhpquang.zentask.model.SubTerm
+import com.vuhpquang.zentask.subs.DueState
 import com.vuhpquang.zentask.subs.SubDraft
 import com.vuhpquang.zentask.subs.SubPlan
 import com.vuhpquang.zentask.tasks.PlannedReminder
@@ -18,6 +19,14 @@ import kotlinx.datetime.plus
 object DebugSubs {
     private const val DONG = 1000L
 
+    /** Creates [draft] and moves its first date to [from], which may have gone by (the app itself only takes one still ahead). */
+    private fun create(core: ZenTaskCore, draft: SubDraft, from: Int): String {
+        val id = core.subscriptions.actions.create(draft).id
+        val term = core.store.list(EntityTypes.subTerm).first { it.subId == id }
+        if (from != term.from) { core.store.delete(EntityTypes.subTerm, term.id); core.store.put(EntityTypes.subTerm, term.copy(id = "term_${id}_$from", from = from)) }
+        return id
+    }
+
     fun seed(core: ZenTaskCore) {
         val subs = core.subscriptions
         if (subs.currency() == null) subs.setCurrency("VND")
@@ -27,16 +36,18 @@ object DebugSubs {
         val month = today.year * 100 + today.month.ordinal + 1
         val visa = subs.actions.addCard("Visa gold", "amber", month)
         val debit = subs.actions.addCard("Debit blue", "blue", month + 200)
-        fun add(name: String, price: Int?, from: Int, every: Int = 1, unit: String = SubTerm.MONTH, hand: Boolean = false, trial: Int? = null, card: String? = null, people: List<String> = emptyList(), icon: String? = null, old: Boolean = true): String {
-            val s = subs.actions.create(SubDraft(name, SubPlan(price?.let { it * DONG }, every, unit, pays = if (hand) SubTerm.HAND else SubTerm.AUTO), from, trial, card, icon, people = people))
+        fun add(name: String, price: Int?, from: Int, every: Int = 1, unit: String = SubTerm.MONTH, hand: Boolean = false, trial: Int? = null, card: String? = null, people: List<String> = emptyList(), icon: String? = null, old: Boolean = true, late: Int = 0): String {
+            val id = create(core, SubDraft(name, SubPlan(price?.let { it * DONG }, every, unit, pays = if (hand) SubTerm.HAND else SubTerm.AUTO), maxOf(from, day(0)), trial, card, icon, people = people), from)
             // Long enough ago to have a history; a young one isn't asked about.
             val since = if (old) 400 else 20
-            core.store.put(EntityTypes.sub, core.store.get(EntityTypes.sub, s.id)!!.copy(createdAt = System.currentTimeMillis() - since * 86_400_000L, keptOn = if (old) day(-5) else null))
-            return s.id
+            core.store.put(EntityTypes.sub, core.store.get(EntityTypes.sub, id)!!.copy(createdAt = System.currentTimeMillis() - since * 86_400_000L, keptOn = if (old) day(-5) else null))
+            subs.schedule(id)!!.open().filter { it.state == DueState.LATE }.dropLast(late).forEach { subs.actions.paid(id, it.due, it.due, null, card) }
+            return id
         }
-        add("Internet", 275_000, months(8, -2), hand = true, icon = "house")
+        add("Internet", 275_000, months(8, -2), hand = true, icon = "house", late = 1)
         val netflix = add("Netflix", 220_000, months(14), card = visa.id, people = listOf("Linh", "Minh"))
         subs.actions.setPrice(netflix, 260_000 * DONG, day(0))
+        core.store.list(EntityTypes.subPerson).first { it.subId == netflix && it.name == "Linh" }.let { core.store.put(EntityTypes.subPerson, it.copy(paidUntil = months(3))) }
         val spotify = add("Spotify", 65_000, months(5, -1), card = visa.id)
         subs.actions.failed(spotify, months(0, -1))
         add("Notion", 240_000, day(2), trial = day(2), old = false)
@@ -61,20 +72,21 @@ object DebugSubs {
         if (subs.currency() == null) subs.setCurrency("VND")
         val today: LocalDate = Stamp.date(core.todayStamp())!!
         subs.actions.together {
-            for (i in 1..count) subs.actions.create(SubDraft("Service $i", SubPlan(if (i % 9 == 0) null else (20 + i) * 1000 * DONG, pays = if (i % 4 == 0) SubTerm.HAND else SubTerm.AUTO), Stamp.of(today.plus(i % 31, DateTimeUnit.DAY).minus(i % 20, DateTimeUnit.MONTH))))
+            for (i in 1..count) {
+                val first = Stamp.of(today.plus(i % 31, DateTimeUnit.DAY).minus(if (i % 4 == 0) 0 else i % 20, DateTimeUnit.MONTH))
+                create(core, SubDraft("Service $i", SubPlan(if (i % 9 == 0) null else (20 + i) * 1000 * DONG, pays = if (i % 4 == 0) SubTerm.HAND else SubTerm.AUTO), maxOf(first, Stamp.of(today))), first)
+            }
         }
     }
 
     /** One notification of each kind, from what is there: with Paid, a trial, still using it?, several at once, a card, the month. */
-    fun notify(context: Context, zen: ZenApp) {
+    fun notify(context: Context, zen: ZenApp, onlyMonth: Boolean = false) {
         val planned = zen.core.subscriptions.reminders()
         Log.i("ZenTaskSeed", "${planned.size} notifications planned for subscriptions")
-        for (r in planned.sortedBy { it.fireAt }.distinctBy { "${it.kind}|${it.buttons}|${it.subId.isEmpty()}" }) ReminderReceiver.fire(context, zen, Reminders.fireIntent(context, r))
-        // The month's, whatever day it is.
+        if (!onlyMonth) for (r in planned.sortedBy { it.fireAt }.distinctBy { "${it.kind}|${it.buttons}|${it.subId.isEmpty()}" }) ReminderReceiver.fire(context, zen, Reminders.fireIntent(context, r))
+        // This month's, whatever day it is; the next month's would be out of date at once.
         val stamp = zen.core.todayStamp()
-        if (planned.none { it.kind == PlannedReminder.KIND_SUB_SUMMARY }) {
-            val s = zen.core.subscriptions.summary() ?: return
-            ReminderReceiver.fire(context, zen, Reminders.fireIntent(context, PlannedReminder("zt.b.month.$stamp", "", s.title, 0, kind = PlannedReminder.KIND_SUB_SUMMARY, body = s.lines.joinToString("\n"), stamp = stamp)))
-        }
+        val s = zen.core.subscriptions.summary() ?: return
+        ReminderReceiver.fire(context, zen, Reminders.fireIntent(context, PlannedReminder("zt.b.month.$stamp.0", "", s.title, 0, kind = PlannedReminder.KIND_SUB_SUMMARY, body = s.lines.joinToString("\n"), stamp = stamp)))
     }
 }

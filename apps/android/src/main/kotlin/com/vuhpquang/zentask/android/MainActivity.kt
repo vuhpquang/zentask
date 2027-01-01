@@ -18,6 +18,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -70,6 +72,7 @@ import com.vuhpquang.zentask.android.ui.HeldTask
 import com.vuhpquang.zentask.android.ui.LocalDesk
 import com.vuhpquang.zentask.android.ui.LocalOpenTask
 import com.vuhpquang.zentask.android.ui.TIMELINE_SETTINGS
+import com.vuhpquang.zentask.android.ui.TabLabel
 import com.vuhpquang.zentask.android.ui.TaskDesk
 import com.vuhpquang.zentask.android.ui.LocalPagePlace
 import com.vuhpquang.zentask.android.ui.LocalRoom
@@ -429,11 +432,13 @@ private fun Tabs(
                     // Lists again while in a list: back to all lists.
                     if (area == a && a == Area.Lists) zen.openList.value = ViewState.LISTS_HOME
                     pick(a)
-                }, icon = { Icon(a.icon, null) }, label = { Text(a.title) })
+                }, icon = { Icon(a.icon, null) }, label = { TabLabel { Text(a.title, maxLines = 1, softWrap = false) } })
             }
         }
     }) { padding ->
-        Box(Modifier.padding(bottom = if (wide) 0.dp else padding.calculateBottomPadding()).fillMaxSize()) {
+        // The keyboard covers the tabs: a page that makes room for it must not count them twice.
+        val bar = PaddingValues(bottom = if (wide) 0.dp else padding.calculateBottomPadding())
+        Box(Modifier.padding(bar).consumeWindowInsets(bar).fillMaxSize()) {
             // Tabs cross-fade; one that changes under a page moving away is simply there.
             Crossfade(area, animationSpec = PageMotion.tabs(covered), label = "area") { shown ->
                 when (shown) {

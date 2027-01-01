@@ -94,13 +94,17 @@ fun <T : Any> IconGrid(groups: List<Pair<String, List<T>>>, id: (T) -> String, m
     }
 }
 
+/** What a subscription is most often about comes before water and pills. */
+private val SUB_GROUPS = listOf("Digital", "Hobbies", "Home", "Work", "Money", "Learning", "Travel")
+
 /** The hundred icons, by group, in the chosen colour; search by name or keyword. */
 @Composable
 fun IconSheet(iconId: String?, tone: String, close: () -> Unit, pickTone: (String) -> Unit, /** The letter that can stand for an icon; null = there is none. Picked, it is [SubLook.LETTER]. */ letter: String? = null, pick: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     val found = remember(query) {
         val by = (if (query.isBlank()) HabitIcons.ALL else HabitIcons.search(query)).groupBy { it.group }
-        HabitIcons.GROUPS.mapNotNull { g -> by[g]?.let { g to it } }
+        val order = if (letter == null) HabitIcons.GROUPS else HabitIcons.GROUPS.sortedBy { g -> SUB_GROUPS.indexOf(g).let { if (it < 0) SUB_GROUPS.size else it } }
+        order.mapNotNull { g -> by[g]?.let { g to it } }
     }
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.height(620.dp)) {

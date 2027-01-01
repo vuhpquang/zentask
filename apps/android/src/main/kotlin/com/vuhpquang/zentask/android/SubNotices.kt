@@ -70,9 +70,9 @@ object SubNotices {
             .setSilent(!zen.core.notificationPrefs().sound)
             .setAutoCancel(true)
             .setContentIntent(open(context, id, page))
-            .setLargeIcon(icon(context, zen, subId, id))
-        if (summary == null) n.setStyle(NotificationCompat.BigTextStyle().bigText(body))
-        else n.setStyle(NotificationCompat.DecoratedCustomViewStyle()).setCustomBigContentView(summaryView(context, summary)).addAction(0, "Open", open(context, id, page))
+        val icon = icon(context, zen, subId, id)
+        if (summary == null) n.setLargeIcon(icon).setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        else n.setStyle(NotificationCompat.DecoratedCustomViewStyle()).setCustomBigContentView(summaryView(context, summary, icon)).addAction(0, "Open", open(context, id, page))
         for (b in fire.getStringArrayExtra(Reminders.EXTRA_BUTTONS).orEmpty()) when (b) {
             SubReminders.PAID -> n.addAction(0, "Paid", button(context, id, fire, ACTION_PAID))
             SubReminders.TOMORROW -> n.addAction(0, "Tomorrow", button(context, id, fire, ACTION_TOMORROW))
@@ -162,16 +162,23 @@ object SubNotices {
         }
     }
 
-    private fun summaryView(context: Context, s: SubSummary): RemoteViews {
+    private fun summaryView(context: Context, s: SubSummary, icon: Bitmap): RemoteViews {
         fun view(layout: Int) = RemoteViews(context.packageName, layout)
-        // The system gives an opened notification about 250 dp, its header included.
-        val room = (ROOM_DP / (LINE_DP * context.resources.configuration.fontScale)).toInt()
+        // The system gives an opened notification about 350 dp, its header and button included.
+        val scale = context.resources.configuration.fontScale
+        val room = (ROOM_DP / (LINE_DP * scale)).toInt()
         return view(R.layout.notice_summary).apply {
             setTextViewText(R.id.notice_title, s.title)
+            setImageViewBitmap(R.id.notice_icon, icon)
             removeAllViews(R.id.notice_lines)
             for (l in lines(s, room)) addView(R.id.notice_lines, when {
                 l.head -> view(R.layout.notice_head).apply { setTextViewText(R.id.notice_text, l.text) }
                 l.foot -> view(R.layout.notice_foot).apply { setTextViewText(R.id.notice_text, l.text) }
+                // In large text both don't fit beside each other: the name is said in full.
+                scale > 1.3f -> view(R.layout.notice_line).apply {
+                    setTextViewText(R.id.notice_text, listOfNotNull(l.text, l.value).joinToString(" · "))
+                    setViewVisibility(R.id.notice_value, View.GONE)
+                }
                 else -> view(R.layout.notice_line).apply {
                     setTextViewText(R.id.notice_text, l.text)
                     setTextViewText(R.id.notice_value, l.value.orEmpty())
@@ -182,6 +189,6 @@ object SubNotices {
         }
     }
 
-    private const val ROOM_DP = 200
+    private const val ROOM_DP = 230
     private const val LINE_DP = 20
 }

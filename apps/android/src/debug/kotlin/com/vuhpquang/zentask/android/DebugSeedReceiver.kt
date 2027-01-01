@@ -33,8 +33,11 @@ class DebugSeedReceiver : BroadcastReceiver() {
             zen.hours.pretend(SharedHours.of(rows, day, ZoneId.systemDefault()))
             return
         }
-        // `--es notify subs`: the same for subscriptions.
-        if (intent.hasExtra("notify")) { if (intent.getStringExtra("notify") == "subs") DebugSubs.notify(context, zen) else DebugHabits.notify(context, zen); return }
+        // `--es notify subs`: the same for subscriptions; `--es notify month`: only the month's summary.
+        intent.getStringExtra("notify")?.let { what ->
+            if (what == "subs" || what == "month") DebugSubs.notify(context, zen, onlyMonth = what == "month") else DebugHabits.notify(context, zen)
+            return
+        }
         // `--es subs seed`: made-up subscriptions in every state; `--es subs 200`: that many more.
         intent.getStringExtra("subs")?.let { what ->
             if (zen.signedIn.value || core.token != null) { Log.w("ZenTaskSeed", "Not seeded: signed in"); return }

@@ -7,4 +7,5 @@
     android:ellipsize="end"
     android:maxLines="1"
     android:paddingTop="6dp"
-    android:textSize="13sp" />
+    android:textSize="13sp"
+    android:textStyle="bold" />

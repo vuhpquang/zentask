@@ -199,7 +199,7 @@ private fun SubList(app: ZenApp, s: SubBoard, inline: Boolean, picked: String?, 
                 NeedRow(r, inline, r.sub.id == picked, taps, place(i == 0, i == needs - 1))
             }
             itemsIndexed(s.cards, { _, c -> "card:${c.card.id}" }, { _, _ -> "need" }) { i, c ->
-                CardNeedRow(c, place(s.needs.isEmpty() && i == 0, i == s.cards.lastIndex)) { taps.ask(SubAsk.move(c.card.id)) }
+                CardNeedRow(c, inline, place(s.needs.isEmpty() && i == 0, i == s.cards.lastIndex)) { taps.ask(SubAsk.move(c.card.id)) }
             }
         }
         rows("Next 7 days", s.soon, if (needs > 0) 12.dp else 0.dp, picked, taps)
@@ -216,7 +216,7 @@ private fun SubList(app: ZenApp, s: SubBoard, inline: Boolean, picked: String?, 
                     Text("Cancelled · ${s.cancelled.size}", style = MaterialTheme.typography.titleSmall)
                 }
             }
-            if (cancelledOpen) itemsIndexed(s.cancelled, { _, r -> r.sub.id }, { _, _ -> "cancelled" }) { i, r -> CancelledRow(r, r.sub.id == picked, taps, place(i == 0, i == s.cancelled.lastIndex)) }
+            if (cancelledOpen) itemsIndexed(s.cancelled, { _, r -> r.sub.id }, { _, _ -> "cancelled" }) { i, r -> CancelledRow(r, inline, r.sub.id == picked, taps, place(i == 0, i == s.cancelled.lastIndex)) }
         }
         s.totals?.line?.let { line ->
             item("totals", "totals") { Text(line, style = HabitText.line, color = Zen.secondary, modifier = Modifier.animateItem().padding(start = 4.dp, end = 4.dp, top = 16.dp)) }
@@ -259,43 +259,38 @@ private fun NeedRow(row: SubRow, inline: Boolean, picked: Boolean, taps: SubTaps
     val id = row.sub.id
     // On a phone a failed charge has one answer too, so that the line stays one; the other is in the details.
     val line = if (row.need == SubNeed.FAILED && !inline) "Charge failed" else row.line
-    val answers: List<Triple<String, Boolean, () -> Unit>> = when (row.need) {
-        SubNeed.LATE -> listOf(Triple("Paid", true) { row.due?.let { taps.ops.paid(id, it) } })
-        SubNeed.FAILED -> listOfNotNull(Triple("Paid", true) { row.due?.let { taps.ops.paid(id, it) } }, if (inline) Triple("Skip", false) { row.due?.let { taps.ops.skip(id, it) } } else null)
-        else -> listOf(Triple("Keep", true) { taps.ops.keep(id) }, Triple("Cancel…", false) { taps.cancel(id) })
+    val answers = when (row.need) {
+        SubNeed.LATE -> listOf(Answer("Paid") { row.due?.let { taps.ops.paid(id, it) } })
+        SubNeed.FAILED -> listOfNotNull(Answer("Paid") { row.due?.let { taps.ops.paid(id, it) } }, if (inline) Answer("Skip", false) { row.due?.let { taps.ops.skip(id, it) } } else null)
+        else -> listOf(Answer("Keep") { taps.ops.keep(id) }, Answer("Cancel…", false) { taps.cancel(id) })
     }
-    // Under the words where they wouldn't leave room for them.
+    Answered(modifier.rowOf(row, picked, taps), inline, row.sub.name, answers, { SubIcon(row, 40.dp) }) { SubWords(row.sub.name, line, row.amountText, it, warn = row.warns) }
+}
+
+@Composable
+private fun CardNeedRow(c: SubCardRow, inline: Boolean, modifier: Modifier, move: () -> Unit) =
+    Answered(modifier, inline, c.card.name, listOf(Answer("Move ${c.toMove.size}", act = move)), { HabitIcon("card", c.tone, 40.dp) }) { SubWords(c.card.name, c.line, null, it, warn = c.expired) }
+
+@Composable
+private fun CancelledRow(row: SubRow, inline: Boolean, picked: Boolean, taps: SubTaps, modifier: Modifier) =
+    Answered(modifier.rowOf(row, picked, taps), inline, row.sub.name, listOf(Answer("Renew", false) { taps.ask(SubAsk.renew(row.sub.id)) }), { SubIcon(row, 40.dp) }) { SubWords(row.sub.name, row.line, null, it) }
+
+private class Answer(val text: String, val accent: Boolean = true, val act: () -> Unit)
+
+/** A row about [name] with its [answers]: at its end, or under the words where they wouldn't leave room for them. */
+@Composable
+private fun Answered(modifier: Modifier, inline: Boolean, name: String, answers: List<Answer>, icon: @Composable () -> Unit, words: @Composable (Modifier) -> Unit) {
     val under = !inline && (answers.size > 1 || LocalDensity.current.fontScale > 1.3f)
-    Column(modifier.rowOf(row, picked, taps)) {
-        Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            SubIcon(row, 40.dp)
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            icon()
             Spacer(Modifier.width(12.dp))
-            SubWords(row.sub.name, line, row.amountText, Modifier.weight(1f), warn = row.warns)
-            if (!under) for ((text, accent, act) in answers) RowPill(text, accent = accent, says = "$text, ${row.sub.name}", modifier = Modifier.padding(start = 8.dp), onClick = act)
+            words(Modifier.weight(1f))
+            if (!under) for (a in answers) RowPill(a.text, accent = a.accent, says = "${a.text}, $name", modifier = Modifier.padding(start = 8.dp), onClick = a.act)
         }
-        if (under) Row(Modifier.padding(start = 66.dp, end = 14.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((text, accent, act) in answers) WidePill(text, Modifier.weight(1f).semantics { contentDescription = "$text, ${row.sub.name}" }, accent, act)
+        if (under) Row(Modifier.padding(start = 66.dp, end = 14.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (a in answers) WidePill(a.text, Modifier.weight(1f).semantics { contentDescription = "${a.text}, $name" }, a.accent, a.act)
         }
-    }
-}
-
-@Composable
-private fun CardNeedRow(c: SubCardRow, modifier: Modifier, move: () -> Unit) {
-    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        HabitIcon("card", c.tone, 40.dp)
-        Spacer(Modifier.width(12.dp))
-        SubWords(c.card.name, c.line, null, Modifier.weight(1f), warn = c.expired)
-        RowPill("Move ${c.toMove.size}", accent = true, modifier = Modifier.padding(start = 8.dp), onClick = move)
-    }
-}
-
-@Composable
-private fun CancelledRow(row: SubRow, picked: Boolean, taps: SubTaps, modifier: Modifier) {
-    Row(modifier.rowOf(row, picked, taps).heightIn(min = 56.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        SubIcon(row, 40.dp)
-        Spacer(Modifier.width(12.dp))
-        SubWords(row.sub.name, row.line, null, Modifier.weight(1f))
-        RowPill("Renew", says = "Renew ${row.sub.name}", modifier = Modifier.padding(start = 8.dp)) { taps.ask(SubAsk.renew(row.sub.id)) }
     }
 }
 

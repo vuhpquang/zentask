@@ -91,6 +91,15 @@ class SubAddDraftTest {
         SubAddDraft("", people = listOf("Linh")).save(prefs)
         assertEquals(SubAddDraft(), SubAddDraft.of(prefs, 20270101))
     }
+
+    @Test fun aCardNumberIsNeverKept() {
+        val prefs = FakePrefs()
+        for (d in listOf(SubAddDraft("Visa 4111 1111 1111 1111"), SubAddDraft("Netflix", people = listOf("Linh", "4111-1111-1111-1111")))) {
+            SubAddDraft("Netflix").save(prefs)
+            d.save(prefs)
+            assertTrue(prefs.all.isEmpty())
+        }
+    }
 }
 
 /** Preferences in memory. */

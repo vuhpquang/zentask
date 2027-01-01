@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -47,11 +48,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -79,7 +78,7 @@ internal fun CurrencyFirst(app: ZenApp) {
             }
             if (!searching) Button(
                 onClick = { picked?.let { code -> SubOps.refused { app.core.subscriptions.setCurrency(code) } } }, enabled = picked != null,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                modifier = Modifier.navigationBarsPadding().fillMaxWidth().heightIn(min = 52.dp),
             ) { Text("Start", style = HabitText.name, color = Zen.onAccent) }
             Spacer(Modifier.size(20.dp))
         }
@@ -152,6 +151,6 @@ private fun SignTile(c: SubCurrency, size: Dp) {
     val t = artTone(c.tone)
     val share = when (c.sign.length) { 1 -> 0.5f; 2 -> 0.38f; 3 -> 0.3f; else -> 0.24f }
     Box(Modifier.size(size).clip(RoundedCornerShape(size * HabitArt.TILE_RADIUS)).background(t.tile), contentAlignment = Alignment.Center) {
-        Text(c.sign, fontSize = with(LocalDensity.current) { (size * share).toSp() }, fontWeight = FontWeight.Bold, color = t.ink, maxLines = 1, softWrap = false)
+        PictureText(c.sign, size * share, t.ink)
     }
 }

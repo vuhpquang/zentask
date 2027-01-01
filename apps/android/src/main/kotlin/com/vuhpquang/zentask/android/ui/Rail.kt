@@ -40,8 +40,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.vuhpquang.zentask.android.Area
@@ -91,6 +93,13 @@ internal fun Rail(
     }
 }
 
+/** A tab's name grows with the text up to [most]: larger, "Calendar" has no room. The icon says it too. */
+@Composable
+internal fun TabLabel(most: Float = 1.15f, text: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(most)), text)
+}
+
 /** What the rail takes at its normal sizes; with less, everything is a little tighter so nothing has to scroll away on a 1024 × 640 dp tablet. */
 private val RAIL_ROOM = 704.dp
 
@@ -103,7 +112,7 @@ private fun RailTab(title: String, icon: ImageVector, on: Boolean, height: Dp, p
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, null, Modifier.size(24.dp), tint = ink)
-        Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = ink, maxLines = 1)
+        TabLabel(1.3f) { Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = ink, maxLines = 1, softWrap = false) }
     }
 }
 

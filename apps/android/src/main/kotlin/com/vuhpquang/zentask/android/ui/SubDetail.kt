@@ -129,7 +129,8 @@ internal fun SubDetailScreen(app: ZenApp, id: String, go: (String) -> Unit, open
                 Answers(d, taps)
                 if (d.row.sub.cancelledOn == null) Facts(d, taps, { go(SubPage.edit(id)) }, openSettings)
                 if (d.people.isNotEmpty()) People(d, taps)
-                if (d.row.sub.cancelledOn == null) SubCard { SubFact(Icons.Outlined.Block, "Cancel…", d.cancelHost) { taps.cancel(id) } }
+                // Not twice: a question that is open has its own.
+                if (d.row.sub.cancelledOn == null && !d.offersCancel) SubCard { SubFact(Icons.Outlined.Block, "Cancel…", d.cancelHost) { taps.cancel(id) } }
                 Prices(d) { taps.ask(SubAsk.price(id)) }
                 if (d.payments.isNotEmpty()) Payments(d, taps) { go(SubPage.payments(id)) }
                 if (d.row.sub.note.isNotBlank()) Column {
@@ -148,10 +149,14 @@ private fun Header(d: SubDetails) {
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(d.row.sub.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
-            Text(d.subtitle, style = HabitText.line, color = Zen.secondary)
+            // Until when it is usable has its own row.
+            Text(if (d.row.sub.cancelledOn == null) d.subtitle else "Cancelled", style = HabitText.line, color = Zen.secondary)
         }
     }
 }
+
+/** Its trial ends, or "Still using it?": [Answers] has the button to cancel. */
+private val SubDetails.offersCancel: Boolean get() = open == null && (trial?.asks ?: (row.need == SubNeed.ASK))
 
 /** What needs the owner now, or the way back after it was cancelled. */
 @Composable
@@ -201,12 +206,10 @@ private fun Question(title: String, value: String?, part: Float? = null, warn: B
 private fun Facts(d: SubDetails, taps: SubTaps, edit: () -> Unit, openSettings: () -> Unit) {
     val id = d.row.sub.id
     SubCard {
-        d.nextText?.let { next ->
-            if (d.trial != null) SubFact(Icons.Outlined.Repeat, next, onClick = edit)
-            else SubFact(Icons.Outlined.CalendarMonth, next, d.nextAway) { taps.ask(SubAsk.next(id)) }
-        }
+        if (d.trial == null) d.nextText?.let { SubFact(Icons.Outlined.CalendarMonth, it, d.nextAway) { taps.ask(SubAsk.next(id)) } }
         // A trial reminds by itself; the others all do as Settings says.
         d.remind?.let { SubFact(Icons.Outlined.NotificationsNone, it) { if (d.trial != null) taps.ask(SubAsk.remind(id)) else openSettings() } }
+        if (d.trial != null) d.nextText?.let { SubFact(Icons.Outlined.Repeat, it, onClick = edit) }
         SubFact(Icons.Outlined.CreditCard, d.card?.name ?: "Add a card") { taps.ask(SubAsk.payWith(id)) }
         if (d.people.isEmpty()) SubFact(Icons.Outlined.Group, "Only me") { taps.ask(SubAsk.addPerson(id)) }
         if (d.trial == null) SubFact(Icons.AutoMirrored.Outlined.HelpOutline, "Still using it?", d.asked.replaceFirstChar { it.lowercase() }) { taps.ask(SubAsk.asked(id)) }
@@ -240,7 +243,7 @@ private fun Prices(d: SubDetails, change: () -> Unit) {
             (d.row.partText?.let { "my part $it" } ?: d.monthText?.let { "$it a month" })?.let { Text(it, style = HabitText.line, color = Zen.secondary) }
         }
         val only = d.prices.singleOrNull()
-        if (only?.ahead == true) Text("${only.text} ${only.since}", style = HabitText.body, color = Zen.secondary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+        if (only != null) Text("${only.text} ${if (only.ahead) "" else "since "}${only.since}", style = HabitText.body, color = Zen.secondary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
         else Steps(d.prices)
     }
 }

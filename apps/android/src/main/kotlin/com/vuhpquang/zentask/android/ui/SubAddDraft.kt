@@ -1,6 +1,7 @@
 package com.vuhpquang.zentask.android.ui
 
 import android.content.SharedPreferences
+import com.vuhpquang.zentask.subs.CardName
 import com.vuhpquang.zentask.subs.SubDraft
 import com.vuhpquang.zentask.subs.SubPlan
 import com.vuhpquang.zentask.subs.SubscriptionDraftText
@@ -72,7 +73,10 @@ internal data class SubAddDraft(
     fun draft(v: SubAddValues, plan: SubPlan): SubDraft =
         SubDraft(v.name, plan.copy(amount = v.amount, every = v.every, unit = v.unit, day = v.dayOfMonth, pays = v.pays), v.day, v.day.takeIf { v.free }, cardId, iconId, tone, people = people)
 
-    fun save(prefs: SharedPreferences) = prefs.edit().clear().putString("text", text).putString("ignored", ignored.joinToString(",")).putInt("day", day ?: 0).putBoolean("free", free)
+    /** A card number is never kept, here as little as in a subscription. */
+    private val holdsNumber: Boolean get() = CardName.holdsNumber(text) || people.any(CardName::holdsNumber)
+
+    fun save(prefs: SharedPreferences) = if (holdsNumber) prefs.edit().clear().apply() else prefs.edit().clear().putString("text", text).putString("ignored", ignored.joinToString(",")).putInt("day", day ?: 0).putBoolean("free", free)
         .putInt("every", every ?: 0).putString("unit", unit).putString("pays", pays).putLong("amount", amount ?: -1).putString("cardId", cardId)
         .putString("people", people.joinToString("\n")).putString("iconId", iconId).putString("tone", tone).apply()
 
