@@ -7,6 +7,8 @@ struct WidgetPress: Codable, Equatable {
         case task, habit
         /// Moves overdue tasks to `day`.
         case today
+        /// Paid, for the date `day`.
+        case subscription
     }
 
     struct Item: Codable, Equatable {
@@ -29,7 +31,7 @@ struct WidgetPress: Codable, Equatable {
     static let linger: Int64 = 3000
 
     /// What the press is about: of two for the same thing only the later one counts.
-    var subject: String { kind.rawValue + "|" + (kind == .today ? "" : items.first?.id ?? "") + (kind == .habit ? "@\(day)" : "") }
+    var subject: String { kind.rawValue + "|" + (kind == .today ? "" : items.first?.id ?? "") + (kind == .habit || kind == .subscription ? "@\(day)" : "") }
 }
 
 extension [WidgetPress] {

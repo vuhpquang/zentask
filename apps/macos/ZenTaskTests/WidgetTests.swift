@@ -78,6 +78,40 @@ final class WidgetDayTests: XCTestCase {
         XCTAssertNil(day.anyTime.last?.day)
     }
 
+    func testSubscriptionsOnTheDayAfter() {
+        let today = s.subs?.first, later = s.subs?.first { $0.stamp == 20_270_103 }
+        XCTAssertEqual(today?.rows.map(\.name).prefix(3), ["Internet", "iCloud+ 2 TB", "Mobile plan"])
+        XCTAssertEqual(today?.next?.away, "in 4 days")
+        XCTAssertEqual(later?.next?.away, "today", "while ZenTask is closed")
+        // A file from before subscriptions.
+        var old = s
+        old.subs = nil
+        let data = try! JSONEncoder().encode(old)
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("subs"))
+        XCTAssertEqual(WidgetSnapshot.decode(data), old)
+        XCTAssertEqual(WidgetSnapshot.decode(try! JSONEncoder().encode(s)), s)
+    }
+
+    func testPayingOnTheWidget() {
+        let at = sample.date, late = s.subs![0].rows[0]
+        func paid(_ l: WidgetSnapshot.Sub, _ on: Bool = true, _ seconds: Double = 0) -> WidgetPress {
+            WidgetPress(kind: .subscription, items: [.init(id: l.id)], done: on, day: l.due, at: Int64(at.addingTimeInterval(seconds).timeIntervalSince1970 * 1000))
+        }
+        let now = s.applying([paid(late)], at: at.addingTimeInterval(1)).subs![0]
+        XCTAssertEqual(now.rows.first?.paid, true)
+        XCTAssertEqual(now.needs, 5)
+        let after = s.applying([paid(late)], at: at.addingTimeInterval(4)).subs![0]
+        XCTAssertEqual(after.rows.first?.name, "iCloud+ 2 TB")
+        XCTAssertEqual(after.needs, 4)
+        XCTAssertEqual(s.applying([paid(late), paid(late, false, 1)], at: at.addingTimeInterval(5)), s, "taken back in time")
+        // The next one of all, which wasn't late.
+        var hand = s
+        hand.subs![0].next = s.subs![0].rows[2]
+        XCTAssertEqual(hand.applying([paid(hand.subs![0].next!)], at: at.addingTimeInterval(4)).subs![0].next?.name, "iCloud+ 2 TB")
+        XCTAssertEqual(hand.applying([paid(hand.subs![0].next!)], at: at.addingTimeInterval(4)).subs![0].needs, 5)
+        XCTAssertNotEqual(paid(s.subs![0].rows[0]).subject, paid(s.subs![0].rows[2]).subject)
+    }
+
     func testTheCard() {
         var free = s
         free.days[0].timed.removeAll { $0.title == "Pick up the framed photos" }

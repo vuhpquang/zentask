@@ -59,11 +59,13 @@ enum WidgetArt {
     }
 }
 
-/// A habit's drawing on its tile.
+/// A habit's or a subscription's drawing on its tile.
 struct WidgetTile: View {
     @Environment(\.widgetInks) private var inks
     let icon: String?
-    let emoji: String?
+    var emoji: String?
+    /// For a subscription without a drawing.
+    var letter: String?
     let tone: String
     let size: CGFloat
 
@@ -88,6 +90,8 @@ struct WidgetTile: View {
                 .frame(width: size * 0.74, height: size * 0.74)
             } else if let emoji {
                 Text(emoji).font(.system(size: size * 0.5))
+            } else if let letter {
+                Text(letter).font(.system(size: size * (letter.count > 1 ? 0.36 : 0.46), weight: .bold)).foregroundStyle(color(.ink, t))
             }
         }
         .frame(width: size, height: size)

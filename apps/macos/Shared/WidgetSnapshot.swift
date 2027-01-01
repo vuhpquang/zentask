@@ -86,6 +86,44 @@ struct WidgetSnapshot: Codable, Equatable {
         var lines: [Line]
     }
 
+    /// A subscription and one of its dates.
+    struct Sub: Codable, Equatable, Identifiable {
+        var id: String
+        var name: String
+        /// A drawing of `habit-icons.json`, else the letter.
+        var icon: String?
+        var letter: String
+        var tone: String
+        /// The day (yyyyMMdd).
+        var due: Int
+        /// Paid by hand, so it can be ticked off; the others pay themselves.
+        var byHand: Bool
+        var late: Bool
+        /// "2 days late", "Mon", "22 Jan".
+        var line: String
+        /// "Mon 18 Jan" and "in 4 days".
+        var day: String
+        var away: String
+        /// Ticked on the widget a moment ago (never written by the app).
+        var paid = false
+
+        private enum CodingKeys: String, CodingKey { case id, name, icon, letter, tone, due, byHand, late, line, day, away }
+    }
+
+    /// The subscriptions as they stand on one day, so that the widget stays right while ZenTask is closed. No amounts.
+    struct Subs: Codable, Equatable {
+        /// yyyyMMdd
+        var stamp: Int
+        /// False until a currency is picked.
+        var ready = true
+        /// How many need an answer.
+        var needs = 0
+        /// The next date of all, whatever is late.
+        var next: Sub?
+        /// Late ones first, then by date; each subscription once.
+        var rows: [Sub] = []
+    }
+
     /// The colours of one look, `#RRGGBB`.
     struct Colours: Codable, Equatable {
         var card, window, text, secondary, track, line, accent, onAccent, soft, softInk, high, medium, low, none, done, overdue: String
@@ -111,6 +149,8 @@ struct WidgetSnapshot: Codable, Equatable {
     var quits: [Quit] = []
     var countdowns: [Countdown] = []
     var lists: [List] = []
+    /// One for each day of `days`; nil in a file of a version without subscriptions.
+    var subs: [Subs]?
     var light = Colours.light
     var dark = Colours.dark
 

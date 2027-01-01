@@ -1,7 +1,7 @@
 import AppIntents
 import Foundation
 
-/// A circle pressed on a widget: this task or habit becomes done, or open again. The system fills in `value` with the state
+/// A circle pressed on a widget: this task, habit or payment becomes done, or open again. The system fills in `value` with the state
 /// the person asked for.
 struct WidgetTickIntent: SetValueIntent {
     static let title: LocalizedStringResource = "Tick on a ZenTask widget"
@@ -11,7 +11,7 @@ struct WidgetTickIntent: SetValueIntent {
     @Parameter(title: "Item") var item: String
     /// The date the task was shown with, epoch milliseconds; empty = none.
     @Parameter(title: "Date") var was: String
-    /// The day a habit is checked in for (yyyyMMdd).
+    /// The day a habit is checked in for, or a subscription was due (yyyyMMdd).
     @Parameter(title: "Day") var day: Int
     @Parameter(title: "Done") var value: Bool
 
@@ -31,6 +31,14 @@ struct WidgetTickIntent: SetValueIntent {
         was = ""
         self.day = day
         value = !cell.done
+    }
+
+    init(sub: WidgetSnapshot.Sub) {
+        kind = WidgetPress.Kind.subscription.rawValue
+        item = sub.id
+        was = ""
+        day = sub.due
+        value = !sub.paid
     }
 
     func perform() async throws -> some IntentResult {

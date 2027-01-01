@@ -14,6 +14,7 @@ struct ZenTaskWidgets: WidgetBundle {
         HabitRingWidget()
         QuitWidget()
         CountdownWidget()
+        SubsWidget()
     }
 }
 
@@ -224,6 +225,18 @@ struct CountdownWidget: Widget {
         }
         .configurationDisplayName("Countdown")
         .description("Days left to your next countdowns.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+        .contentMarginsDisabled()
+    }
+}
+
+struct SubsWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "zentask.subs", provider: DayProvider()) { entry in
+            Sized { family in DayView(entry: entry) { SubsWidgetView(snapshot: $0, day: $1, family: family) } }
+        }
+        .configurationDisplayName("Renewals")
+        .description("The next subscriptions, and what needs you.")
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
     }

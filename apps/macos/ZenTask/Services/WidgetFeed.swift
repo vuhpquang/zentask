@@ -73,7 +73,7 @@ enum WidgetFeed {
     // MARK: Content
 
     /// How much of it a widget could ever show; the rest would only make the file bigger.
-    private nonisolated static let overdueLimit = 300, lineLimit = 60, listLimit = 12, daysAhead: Int32 = 7
+    private nonisolated static let overdueLimit = 300, lineLimit = 60, listLimit = 12, daysAhead: Int32 = 7, subLimit: Int32 = 6
 
     nonisolated static func make(core: ZenTaskCore, index: TaskIndex) -> WidgetSnapshot {
         let today = core.todayStamp()
@@ -101,6 +101,9 @@ enum WidgetFeed {
         s.countdowns = core.countdownCards().filter { $0.countdown.archivedAt == nil && !$0.countdown.deleted && $0.daysLeft >= 0 }
             .sorted { $0.daysLeft < $1.daysLeft }.prefix(30)
             .map { .init(id: $0.countdown.id, name: $0.countdown.name.isEmpty ? "Countdown" : $0.countdown.name, stamp: Int(core.stampOf(millis: $0.dateMillis))) }
+        s.subs = core.subscriptions.widget(days: daysAhead, rows: subLimit).map { d in
+            .init(stamp: Int(d.day), ready: d.ready, needs: Int(d.needsCount), next: d.next.map(sub), rows: d.rows.map(sub))
+        }
         s.lists = lists(core, index, colours)
         s.light = palette(.light)
         s.dark = palette(.dark)
@@ -117,6 +120,11 @@ enum WidgetFeed {
             if t.startDate != nil, let end = t.dueDate?.int64Value, end > start { l.end = end }
         }
         return l
+    }
+
+    private nonisolated static func sub(_ r: SubWidgetRow) -> WidgetSnapshot.Sub {
+        .init(id: r.subId, name: r.name, icon: r.iconId, letter: r.letter, tone: r.tone, due: Int(r.due), byHand: r.sign == .ring, late: r.late,
+              line: r.line, day: r.day, away: r.away)
     }
 
     private nonisolated static func habits(_ core: ZenTaskCore, _ stamps: [Int]) -> ([WidgetSnapshot.Habit], [WidgetSnapshot.Quit]) {

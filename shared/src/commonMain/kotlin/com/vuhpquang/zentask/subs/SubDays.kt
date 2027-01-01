@@ -53,6 +53,8 @@ data class SubWidget(
     val next: SubWidgetRow?,
     /** Late ones first, then by date. */
     val rows: List<SubWidgetRow>,
+    /** The number in [needs]. */
+    val needsCount: Int = 0,
 )
 
 /** Subscriptions on Today, in the calendar and on a widget. */
@@ -107,7 +109,7 @@ internal object SubDays {
         val count = board.needsCount
         return SubWidget(
             day = Stamp.of(day), ready = true, needs = when (count) { 0 -> null; 1 -> "1 needs you"; else -> "$count need you" },
-            next = lines.firstOrNull { !it.late }, rows = lines.distinctBy { it.subId }.take(rows),
+            next = lines.firstOrNull { !it.late }, rows = lines.distinctBy { it.subId }.take(rows), needsCount = count,
         )
     }
 

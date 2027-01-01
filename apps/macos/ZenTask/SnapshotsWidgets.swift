@@ -76,6 +76,29 @@ enum WidgetShots {
             ])
         }
 
+        // Subscriptions: the next one and the three after what is late; paid a moment ago, without a drawing, before a currency, none.
+        func subs(_ s: WidgetSnapshot, _ f: WidgetFamily, _ mode: WidgetRenderingMode = .fullColor) -> AnyView {
+            AnyView(SubsWidgetView(snapshot: s, day: WidgetDay(s, at: now), family: f, pretend: mode))
+        }
+        var paid = s, letters = s, unpicked = s, none = s
+        paid.subs?[0].rows[0].paid = true
+        letters.subs?[0].next = sample.sub("The Mountain Goat Film Club", nil, "amber", away: 1)
+        letters.subs?[0].rows = [sample.sub("The Mountain Goat Film Club, family", nil, "violet", away: -12, byHand: true), sample.sub("Notion", nil, "amber", away: 0), sample.sub("Gym", nil, "pink", away: 16, byHand: true)]
+        letters.subs?[0].needs = 1
+        unpicked.subs = [.init(stamp: sample.stamp, ready: false)]
+        none.subs = [.init(stamp: sample.stamp)]
+        for (suffix, mode) in [("", WidgetRenderingMode.fullColor), ("-mono", .vibrant)] {
+            board("subs" + suffix, width: 624, height: 244, mono: mode != .fullColor, [
+                .init(x: 40, y: 40, family: .systemSmall, view: subs(s, .systemSmall, mode)), .init(x: 236, y: 40, family: .systemMedium, view: subs(s, .systemMedium, mode)),
+            ])
+        }
+        board("subs-more", width: 624, height: 804, [
+            .init(x: 40, y: 40, family: .systemSmall, view: subs(letters, .systemSmall)), .init(x: 236, y: 40, family: .systemMedium, view: subs(letters, .systemMedium)),
+            .init(x: 40, y: 228, family: .systemSmall, view: subs(unpicked, .systemSmall)), .init(x: 236, y: 228, family: .systemMedium, view: subs(unpicked, .systemMedium)),
+            .init(x: 40, y: 416, family: .systemSmall, view: subs(none, .systemSmall)), .init(x: 236, y: 416, family: .systemMedium, view: subs(none, .systemMedium)),
+            .init(x: 236, y: 604, family: .systemMedium, view: subs(paid, .systemMedium)),
+        ])
+
         // MARK: Other days
 
         func state(_ name: String, _ s: WidgetSnapshot, _ at: Date) {

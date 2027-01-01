@@ -38,6 +38,22 @@ struct WidgetSample {
         .init(id: id, name: name, icon: icon, tone: tone, line: line, share: share, days: (0...7).map(stamp), done: done)
     }
 
+    /// [away] days from today; less than 0 = late.
+    func sub(_ name: String, _ icon: String?, _ tone: String, away: Int, byHand: Bool = false, seen offset: Int = 0) -> WidgetSnapshot.Sub {
+        let due = stamp(away), words = WidgetWords(calendar: calendar, locale: Locale(identifier: "en_GB")), left = away - offset
+        return .init(id: name, name: name, icon: icon, letter: String(name.prefix(1)), tone: tone, due: due, byHand: byHand, late: left < 0,
+                     line: left == -1 ? "1 day late" : left < 0 ? "\(-left) days late" : left == 0 ? "Today" : left < 7 ? String(words.long(due).prefix(3)) : words.short(due),
+                     day: words.long(due), away: left == 0 ? "today" : left == 1 ? "tomorrow" : "in \(left) days")
+    }
+
+    /// What stands there on the day `offset` days from now.
+    private func subs(_ offset: Int) -> WidgetSnapshot.Subs {
+        let rows = [sub("Internet", "house", "blue", away: -2, byHand: true, seen: offset), sub("iCloud+ 2 TB", "drive", "teal", away: 4, seen: offset),
+                    sub("Mobile plan", "phone", "blue", away: 5, byHand: true, seen: offset), sub("Notion", nil, "amber", away: 7, seen: offset), sub("Gym", "dumbbell", "pink", away: 9, byHand: true, seen: offset)]
+        let shown = rows.filter { $0.byHand || !$0.late }
+        return .init(stamp: stamp(offset), needs: 4 + shown.filter(\.late).count, next: shown.first { !$0.late }, rows: shown)
+    }
+
     var snapshot: WidgetSnapshot {
         var s = WidgetSnapshot(day: stamp)
         s.overdue = [late("Book the train to Đà Lạt", 5, days: 2)]
@@ -71,6 +87,7 @@ struct WidgetSample {
             .init(id: "birthday", name: "Mum's birthday", stamp: stamp(24)),
             .init(id: "passport", name: "Passport expires", stamp: stamp(51)),
         ]
+        s.subs = (0...7).map(subs)
         s.lists = [.init(id: "home", name: "Home", lines: s.overdue + s.days[0].anyTime + s.days[1].anyTime)]
         return s
     }

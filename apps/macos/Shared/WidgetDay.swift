@@ -316,6 +316,9 @@ extension WidgetSnapshot {
             case .habit:
                 guard p.day == s.day, let item = p.items.first, let i = s.habits.firstIndex(where: { $0.id == item.id }) else { continue }
                 s.habits[i].done = p.done
+            case .subscription:
+                guard p.done, let item = p.items.first else { continue }
+                s.pay(item.id, due: p.day, lingers: now < p.at + WidgetPress.linger)
             case .today:
                 guard let i = s.days.firstIndex(where: { $0.stamp == p.day }) else { continue }
                 let dates = Dictionary(p.items.map { ($0.id, $0.was) }, uniquingKeysWith: { a, _ in a })
@@ -337,6 +340,22 @@ extension WidgetSnapshot {
             }
         }
         return s
+    }
+
+    /// The row stays a moment with its check, then it is gone: when it is due next only the app knows.
+    private mutating func pay(_ id: String, due: Int, lingers: Bool) {
+        for i in (subs ?? []).indices {
+            guard var day = subs?[i] else { continue }
+            func isIt(_ l: Sub) -> Bool { l.id == id && l.due == due }
+            if lingers {
+                day.rows = day.rows.map { var l = $0; if isIt(l) { l.paid = true }; return l }
+            } else {
+                if day.rows.contains(where: { isIt($0) && $0.late }) { day.needs = max(0, day.needs - 1) }
+                day.rows.removeAll(where: isIt)
+                if let next = day.next, isIt(next) { day.next = day.rows.first { !$0.late } }
+            }
+            subs?[i] = day
+        }
     }
 
     private mutating func eachList(_ change: (inout [Line]) -> Void) {

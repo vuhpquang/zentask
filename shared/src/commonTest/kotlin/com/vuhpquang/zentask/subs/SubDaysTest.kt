@@ -80,6 +80,7 @@ class SubDaysTest {
         assertEquals(listOf(20270114, 20270115), days.take(2).map { it.day })
         val now = days.first()
         assertEquals("2 need you", now.needs)
+        assertEquals(2, now.needsCount)
         assertEquals(listOf("Internet 2 days late", "Notion Sat", "iCloud+ 2 TB Mon"), now.rows.map { "${it.name} ${it.line}" })
         assertEquals(listOf(SubSign.RING, SubSign.REPEAT, SubSign.REPEAT), now.rows.map { it.sign })
         assertEquals(listOf("Notion", "Sat 16 Jan", "in 2 days"), now.next!!.run { listOf(name, day, away) })
