@@ -66,6 +66,9 @@ object AmountText {
     /** The largest amount kept: 9,999,999,999. */
     const val MAX = 9_999_999_999 * ONE
 
+    /** Nothing longer is an amount, whatever is pasted. */
+    const val MAX_LENGTH = 40
+
     private val POW10 = LongArray(16).also { p -> p[0] = 1; for (i in 1..15) p[i] = p[i - 1] * 10 }
     private val MILLION_AND = Regex("""^(\d{1,4})(?:tr|triệu|trieu)(\d{1,3})$""")
 
@@ -84,7 +87,9 @@ object AmountText {
      * not a number, 0, too large, finer than the currency goes, or with the sign of another one.
      */
     fun read(text: String, currency: String): Long? {
-        val m = Currencies.pattern(currency).matchEntire(text.trim().lowercase()) ?: return null
+        val typed = text.trim()
+        if (typed.length > MAX_LENGTH) return null
+        val m = Currencies.pattern(currency).matchEntire(typed.lowercase()) ?: return null
         val (before, number, size, after) = m.destructured
         if (listOf(before, after).any { it.isNotBlank() && !Currencies.means(it.trim(), currency) }) return null
         return read(number, size.trim(), currency)

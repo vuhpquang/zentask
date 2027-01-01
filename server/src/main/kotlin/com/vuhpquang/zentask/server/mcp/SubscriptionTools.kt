@@ -19,6 +19,7 @@ import com.vuhpquang.zentask.subs.SubNeed
 import com.vuhpquang.zentask.subs.SubPlan
 import com.vuhpquang.zentask.subs.SubRow
 import com.vuhpquang.zentask.subs.SubText
+import com.vuhpquang.zentask.subs.SubscriptionParser
 import com.vuhpquang.zentask.tasks.QuickAddParser
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.JsonNull
@@ -76,7 +77,7 @@ internal object SubscriptionTools {
             ),
             writes = true,
         ) { a, ctx, currency ->
-            val line = a.str("line")?.let { ctx.subs.read(it, emptySet()) }
+            val line = a.str("line")?.let { if (it.length > SubscriptionParser.MAX_TEXT) throw ToolError("line is too long") else ctx.subs.read(it, emptySet()) }
             if (line?.cardNumber == true) throw ToolError(CardName.REFUSED)
             val day = a.day("next")
             val trial = a.day("trial_ends") ?: line?.trialEnds.takeIf { day == null }
@@ -259,10 +260,12 @@ internal object SubscriptionTools {
     private fun price(a: JsonObject, ctx: McpReplica.Context, currency: String, key: String = "price"): Long? {
         val given = a[key] as? JsonPrimitive ?: throw ToolError("$key must be an amount")
         if (given is JsonNull) return null
+        // Any scale that could still be an amount; "1e2000000000" written out would be two billion digits.
+        val number = given.content.takeIf { !given.isString && it.length <= AmountText.MAX_LENGTH }?.toBigDecimalOrNull()?.takeIf { it.scale() in -15..15 }
         // In a JSON number a dot is always decimal: 1.499 isn't 1,499.
-        val text = if (given.isString) given.content else given.content.toBigDecimalOrNull()?.stripTrailingZeros()?.let { if (it.scale() == 3) it.setScale(4) else it }?.toPlainString()
+        val text = if (given.isString) given.content else number?.stripTrailingZeros()?.let { if (it.scale() == 3) it.setScale(4) else it }?.toPlainString()
         return text?.let { ctx.subs.amount(it, null) }
-            ?: throw ToolError("${given.content} isn't an amount in $currency, the one currency of all subscriptions. Nothing is converted: ask the owner what it is in $currency, or leave $key out")
+            ?: throw ToolError("${given.content.take(AmountText.MAX_LENGTH)} isn't an amount in $currency, the one currency of all subscriptions. Nothing is converted: ask the owner what it is in $currency, or leave $key out")
     }
 
     private fun JsonObject.day(key: String): Int? = str(key)?.let { s ->

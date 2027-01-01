@@ -118,7 +118,7 @@ object SubscriptionParser {
 
         val first = trial ?: from ?: today
         return SubscriptionDraftText(
-            name = reader.rest(), amount = amount, amountText = amount?.let { AmountText.show(it, currency) }, 
+            name = reader.rest(), amount = amount, amountText = amount?.let { AmountText.show(it, currency) },
             foreign = foreign, foreignText = foreign?.let { "$it isn't in ${Currencies.sign(currency)}" }, every = every, unit = unit, from = Stamp.of(first),
             trialEnds = trial?.let(Stamp::of), pays = pays, tokens = reader.tokens.sortedBy { it.start }, cardNumber = CardName.holdsNumber(text), day = Steps.dayOfMonth(first, day),
         )
@@ -133,6 +133,7 @@ object SubscriptionParser {
 
         /** Washes the first (or [last]) place [regex] fits whole words and [use] accepts it. */
         fun take(kind: Kind, regex: Regex, last: Boolean = false, use: (Hit) -> Boolean): Boolean {
+            if (text.length > MAX_TEXT) return false
             // Everything but amounts is looked for without diacritics: "đ" after a number is đồng, "đô" a dollar, "đồ" neither.
             val hits = regex.findAll(left(if (kind == Kind.AMOUNT || kind == Kind.FOREIGN) low else plain)).filter { whole(it.range) }
                 .map { m -> Hit(m.range.first, m.range.last + 1, m.groupValues) }.toList()
@@ -167,6 +168,9 @@ object SubscriptionParser {
             return out.split(' ', '\t', '\n').filter { it.isNotEmpty() }.joinToString(" ").replace(" ,", ",").trim { it.isWhitespace() || it in ",;:·-–/" }
         }
     }
+
+    /** Nothing is read from anything longer: that is a page someone pasted, not a line. */
+    const val MAX_TEXT = 500
 
     /** "Netflix 4K" is a plan, not 4,000. */
     private val SCREENS = setOf("2K", "4K", "8K")

@@ -48,6 +48,7 @@ class AmountsTest {
         assertNull(usd("9.9995"), "finer than a cent")
         assertEquals(9_999_999_999L, vnd("9999999999"))
         assertNull(vnd("10000000000"), "over the limit")
+        assertNull(vnd("1" + ".000".repeat(20_000)), "a whole page pasted")
     }
 
     @Test

@@ -604,6 +604,11 @@ class McpToolsTest {
             """{"line":"Netflix 260k visa 4111 1111 1111 1111"}""" to "not a number", """{"name":"X","note":"4111 1111 1111 1111"}""" to "not a number",
             """{"name":"X","next":"20/1"}""" to "Can't read the date", """{"name":"X","next":"2026-01-20"}""" to "", """{"name":"X","cancel_url":"http://x.y"}""" to "https://", """{"name":"X","every":0}""" to "How often",
         )) assertTrue(why in client.refused(ai, "create_subscription", args), args)
+        // Nothing that is sent can make the server write out a number of two billion digits, or read a page as a price.
+        for (price in listOf("1e2000000000", "1e-2000000000", "1E+40", "9".repeat(5_000), "\"1${".000".repeat(20_000)}\""))
+            assertTrue("isn't an amount in VND" in client.refused(ai, "create_subscription", "{\"name\":\"X\",\"price\":$price}"), price.take(20))
+        assertTrue("too long" in client.refused(ai, "create_subscription", "{\"line\":\"Netflix 1${".000".repeat(20_000)}\"}"))
+        assertEquals("260,000 ₫", client.ok(ai, "update_subscription", "{\"subscription\":\"Gym\",\"price\":2.6e5}").text("price"))
         phone.sync()
         assertEquals(setOf("Internet", "Gym", "Spotify", "Notion", "Claude"), phone.subs.board().all.map { it.sub.name }.toSet(), "what is refused leaves nothing behind")
     }

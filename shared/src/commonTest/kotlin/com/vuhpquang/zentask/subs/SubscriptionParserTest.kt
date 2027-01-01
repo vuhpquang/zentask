@@ -138,6 +138,8 @@ class SubscriptionParserTest {
 
     @Test
     fun whatIsMissingIsNotGuessed() {
+        // A pasted page is no line: nothing is looked for in it.
+        for (page in listOf("Netflix 1" + ".000".repeat(20_000), "Netflix monthly ".repeat(5_000))) assertTrue(parse(page).tokens.isEmpty())
         assertNull(parse("Netflix 0k").amount)
         assertEquals("", parse("").name)
         assertEquals("", parse("260k").name)
