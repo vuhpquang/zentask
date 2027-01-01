@@ -108,7 +108,8 @@ internal fun SubDetailScreen(app: ZenApp, id: String, go: (String) -> Unit, open
     // Deleted here or on another device: there is nothing left to show.
     if (read != null && read.details == null && !column) LaunchedEffect(Unit) { close() }
     val d = read?.details
-    val taps = remember(ops) { SubTaps(ops, {}, { ask = it }, { app.subCancel.value = it }) }
+    // Also by id: in the column another subscription comes with an [ask] of its own.
+    val taps = remember(ops, id) { SubTaps(ops, {}, { ask = it }, { app.subCancel.value = it }) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
