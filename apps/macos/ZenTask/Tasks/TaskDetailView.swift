@@ -134,6 +134,8 @@ struct TaskDetailView: View {
             }
             .buttonStyle(.plain)
 
+            if let choices = StartReminding(task: task, hasReminder: reminderText != nil) { StartRemindingRow(task: task, choices: choices) }
+
             Button { pickingList = true } label: {
                 DetailRowLabel(symbol: nil, swatch: listTint, text: tasks.projectName(pickedList ?? task.projectId))
             }
@@ -383,6 +385,67 @@ struct TaskDetailView: View {
         case nil:
             break
         }
+    }
+}
+
+/// "Start reminding" of a weekly or monthly task (`Task.remindFrom`): every day from there on until it is done. Nil when there is no cycle to
+/// start in or nothing that reminds.
+struct StartReminding {
+    /// 1–7 = Monday to Sunday (weekly); 1–31 = a day of the month, 101–107 = the month's first Monday to Sunday (monthly).
+    let monthly: Bool
+    let value: Int32?
+
+    init?(task: ZTask, hasReminder: Bool) {
+        let rule = task.repeatRule ?? ""
+        monthly = rule.contains("FREQ=MONTHLY")
+        guard hasReminder, task.startDate != nil || task.dueDate != nil, monthly || rule.contains("FREQ=WEEKLY") else { return nil }
+        let fits = monthly ? Array(1...31) + Self.firstWeekdays : Self.weekdays
+        // A value meant for the other cycle (day 20 on a weekly task) means nothing: shown as unset.
+        value = task.remindFrom.map(\.int32Value).flatMap { fits.contains($0) ? $0 : nil }
+    }
+
+    static let weekdays = Array(Int32(1)...7)
+    static let firstWeekdays = weekdays.map { Habit.companion.REMIND_FIRST_WEEKDAY + $0 }
+
+    static func weekday(_ value: Int32) -> String { Calendar.current.weekdaySymbols[Int(value % 100) % 7] }
+
+    var title: String {
+        guard let value else { return "Start reminding: only on the day" }
+        if !monthly { return "Remind from \(Self.weekday(value))" }
+        return value > 31 ? "Remind from the first \(Self.weekday(value))" : "Remind from day \(value)"
+    }
+}
+
+struct StartRemindingRow: View {
+    @Environment(TasksModel.self) private var tasks
+    let task: ZTask
+    let choices: StartReminding
+
+    var body: some View {
+        Menu {
+            picker { Text("Only on the day").tag(Int32?.none) }
+            Divider()
+            if choices.monthly {
+                Menu("From the first") { picker { days(StartReminding.firstWeekdays, StartReminding.weekday) } }
+                Menu("From day") { picker { days(Array(1...31)) { "\($0)" } } }
+            } else {
+                picker { days(StartReminding.weekdays) { "From " + StartReminding.weekday($0) } }
+            }
+        } label: {
+            DetailRowLabel(symbol: "calendar.badge.clock", text: choices.title, placeholder: choices.value == nil)
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+    }
+
+    private func picker<Choices: View>(@ViewBuilder _ content: () -> Choices) -> some View {
+        Picker("Start reminding", selection: Binding(get: { choices.value }, set: { day in
+            tasks.core.actions.setRemindFrom(id: task.id, day: day.map { KotlinInt(value: $0) })
+        }), content: content)
+        .pickerStyle(.inline).labelsHidden()
+    }
+
+    private func days(_ values: [Int32], _ name: @escaping (Int32) -> String) -> some View {
+        ForEach(values, id: \.self) { Text(name($0)).tag(Int32?.some($0)) }
     }
 }
 

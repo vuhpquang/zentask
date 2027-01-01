@@ -383,6 +383,8 @@ boards: https://claude.ai/artifact/KNzRkBtBFZHsg1E44F8xu8 (direction A).
   encoding) on `FREQ=WEEKLY` / `FREQ=MONTHLY` tasks. `ReminderPlanner.startDay` = the latest matching day on or before the
   task's day (one cycle back at most); `fireTimes` adds one reminder a day (`zt.<id>.from<yyyyMMdd>`) from that day on while
   the task is open (also after its day), at the time of its earliest trigger on its day. Needs at least one reminder.
+  A reminder written as a rule (`remindWhen`, what both editors save) starts on that day too (`RulePlanner.taskFires`,
+  `ReminderPlanner.firstDay`). Editors: Android `StartRemindingChip`, Mac `StartRemindingRow` (`Tasks/TaskDetailView.swift`).
 - Time + place condition (tasks and habits, synced): `placeMode` `or` (null) / `and`, `placeFrom` / `placeTo` ("HH:mm",
   null = earliest reminder time / 23:59; `PlaceWindow.clean`), `placeRemindedOn` (yyyyMMdd). OR = whichever comes first
   reminds that day: `core.locationReminder` writes `placeRemindedOn = today` (tasks with time reminders, every habit) and the

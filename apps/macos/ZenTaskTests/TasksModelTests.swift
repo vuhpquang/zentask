@@ -24,6 +24,27 @@ final class TasksModelTests: XCTestCase {
         XCTAssertEqual(ids(m), [task.id], "created in Today, due today")
     }
 
+    func testStartRemindingIsForWeeklyAndMonthlyTasksThatRemind() async throws {
+        let m = await model()
+        m.sidebar = .smart(.today)
+        m.quickAdd("Pay rent")
+        await m.reload()
+        let id = try XCTUnwrap(m.selectedTask).id
+        func row(reminds: Bool = true) -> StartReminding? { m.core.task(id: id).flatMap { StartReminding(task: $0, hasReminder: reminds) } }
+        XCTAssertNil(row(), "no repeat, no cycle to start in")
+        m.core.actions.setRepeat(id: id, rule: "RRULE:FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=25", from: "due")
+        XCTAssertNil(row(reminds: false))
+        XCTAssertEqual(row()?.title, "Start reminding: only on the day")
+        m.core.actions.setRemindFrom(id: id, day: 20)
+        XCTAssertEqual(row()?.title, "Remind from day 20")
+        m.core.actions.setRemindFrom(id: id, day: 101)
+        XCTAssertEqual(row()?.title, "Remind from the first \(StartReminding.weekday(1))")
+        m.core.actions.setRepeat(id: id, rule: "RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=FR", from: "due")
+        XCTAssertNil(row()?.value, "a month's value means nothing to a weekly task")
+        m.core.actions.setRemindFrom(id: id, day: 7)
+        XCTAssertEqual(row()?.title, "Remind from \(Calendar.current.weekdaySymbols[0])", "7 = Sunday")
+    }
+
     func testCompletingMovesTaskOutOfToday() async throws {
         let m = await model()
         m.sidebar = .smart(.today)

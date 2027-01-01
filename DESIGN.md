@@ -318,4 +318,4 @@ Tablet: `emulator -avd Tab_S10FE -read-only -no-window -port 5554` (2304 × 1440
   views the revamp didn't touch — move to tokens when touching those views.
 - Theme colours are shared (`ThemePalettes`); list colours offered (`Palette.colors`) and Android `ZenColors` fixed colours
   (habit day map, flame) are still defined per platform; keep them in step by hand.
-- Mac has no editor yet for a task's "Start reminding"; it honours it (shared planners). Old place conditions open as a rule.
+- Old place conditions open as a rule on the Mac.

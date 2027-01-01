@@ -452,6 +452,12 @@ enum Snapshots {
         }
         tasks.todaySelection = review.id
         both(window(), size: CGSize(width: 1280, height: 800), name: "today-detail", dir: dir)
+        // The same task once a month, reminding from a few days before.
+        core.actions.setRepeat(id: review.id, rule: "RRULE:FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=25", from: "due")
+        core.actions.setReminders(id: review.id, triggers: ["TRIGGER:PT0S"])
+        core.actions.setRemindFrom(id: review.id, day: 20)
+        wait { await tasks.reload() }
+        both(window(), size: CGSize(width: 1280, height: 800), name: "today-detail-monthly", dir: dir)
         tasks.todaySelection = nil
         UserDefaults.standard.set(RailTab.lists.rawValue, forKey: RailTab.storageKey)
         tasks.sidebar = .project(personal.id)
