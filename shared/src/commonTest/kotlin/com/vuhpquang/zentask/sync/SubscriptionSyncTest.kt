@@ -166,6 +166,33 @@ class SubscriptionSyncTest {
     }
 
     @Test
+    fun aRenewalTakenBackIsTakenBackEverywhere() {
+        val s = shared(pays = SubTerm.AUTO)
+        both(20270113)
+        a.actions.changePlan(s.id, a.schedule(s.id).plan!!.copy(amount = 300_000_000), 20270512)
+        a.actions.cancel(s.id, 20270212)
+        meet()
+        both(20270601)
+        fun seen(d: Desk) = Triple(d.row(s.id).line, d.center.details(s.id)!!.prices.map { it.text to it.since }, d.schedule(s.id).dates(day(20270101), day(20271231)).map { it.due to it.amount })
+        val before = seen(a)
+        assertEquals(before, seen(b))
+        // The renewal reached the other device before it was taken back.
+        val undo = a.actions.renew(s.id, 20270610, null)
+        meet()
+        assertEquals(20270610, b.row(s.id).due)
+        a.now += 5_000
+        a.actions.restoreRenewed(s.id, undo)
+        meet()
+        for (d in listOf(a, b)) assertEquals(before, seen(d))
+        // And when both travel together.
+        a.now += 60_000
+        a.actions.restoreRenewed(s.id, a.actions.renew(s.id, 20270620, null))
+        meet()
+        for (d in listOf(a, b)) assertEquals(before, seen(d))
+        assertEquals(a.store.list(EntityTypes.subTerm).map { it.id }.toSet(), b.store.list(EntityTypes.subTerm).map { it.id }.toSet())
+    }
+
+    @Test
     fun anAppThatDoesNotKnowThemKeepsThemThroughEverythingItDoes() {
         // To an older app every subscription record is one of an unknown kind.
         val old = Desk(20270101).store

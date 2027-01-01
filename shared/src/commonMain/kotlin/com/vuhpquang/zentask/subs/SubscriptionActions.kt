@@ -48,6 +48,15 @@ data class SubFields(
     val trial: Boolean,
 )
 
+/** What [SubscriptionActions.renew] changed, as it was before; only for [SubscriptionActions.restoreRenewed]. */
+class SubRenewal internal constructor(
+    internal val sub: Sub,
+    /** The terms it took away or wrote over. */
+    internal val terms: List<SubTerm>,
+    /** Ids of the ones it added. */
+    internal val added: List<String>,
+)
+
 /**
  * What can be done to a subscription, for both apps and MCP. Everything is checked before the first write, and what can't
  * be is refused with an [IllegalArgumentException] whose message can be shown as it is (Swift: `try`). Each action is one
@@ -361,9 +370,9 @@ class SubscriptionActions(
         cancel(id, day)
     }
 
-    /** Runs again from [from], with [plan] or the one it had. The time in between has no dates. */
+    /** Runs again from [from], with [plan] or the one it had. The time in between has no dates. Returns what it was before, for [restoreRenewed] (Undo). */
     @Throws(Exception::class)
-    fun renew(id: String, from: Int, plan: SubPlan?) {
+    fun renew(id: String, from: Int, plan: SubPlan?): SubRenewal {
         val s = schedule(id)
         val end = s.sub.cancelledOn
         require(end != null) { "It isn't cancelled" }
@@ -371,11 +380,25 @@ class SubscriptionActions(
         val last = s.terms.lastOrNull { it.priced && it.from <= now() } ?: s.terms.firstOrNull { it.priced }
         val clean = checked(plan ?: last?.plan ?: throw IllegalArgumentException(NO_DATES), from, last?.day)
         val now = now()
-        store.inTransaction {
+        return store.inTransaction {
+            val before = terms(id)
             for (t in s.terms) if (t.from > end && t.from != from) store.delete(EntityTypes.subTerm, t.id)
             schedule(id).dropped(from)?.let { pause(id, it) }
             term(termId(id, from), id, from, clean)
             store.update(EntityTypes.sub, id, CANCEL) { it.copy(cancelledOn = null, usableUntil = null, trialEnds = null, keptOn = now) }
+            val after = terms(id).associateBy { it.id }
+            SubRenewal(s.sub, before.filter { after[it.id] != it }, (after.keys - before.map { it.id }.toSet()).toList())
+        }
+    }
+
+    /** Undo of [renew]: cancelled as it was, with the dates and prices it had. What was changed about it since then stays. */
+    fun restoreRenewed(id: String, before: SubRenewal) {
+        store.inTransaction {
+            if (store.get(EntityTypes.sub, id)?.deleted != false) return@inTransaction
+            for (t in before.added) store.delete(EntityTypes.subTerm, t)
+            for (t in before.terms) term(t.id, id, t.from, t.plan)
+            val was = before.sub
+            store.update(EntityTypes.sub, id, CANCEL) { it.copy(cancelledOn = was.cancelledOn, usableUntil = was.usableUntil, trialEnds = was.trialEnds, keptOn = was.keptOn) }
         }
     }
 
@@ -450,9 +473,11 @@ class SubscriptionActions(
 
     private fun live(id: String): Sub = store.get(EntityTypes.sub, id)?.takeIf { !it.deleted } ?: throw IllegalArgumentException("No such subscription")
 
+    private fun terms(id: String): List<SubTerm> = store.idsWhere(EntityTypes.subTerm, "subId", id).mapNotNull { store.get(EntityTypes.subTerm, it) }
+
     internal fun schedule(id: String): SubSchedule = SubSchedule(
         live(id),
-        store.idsWhere(EntityTypes.subTerm, "subId", id).mapNotNull { store.get(EntityTypes.subTerm, it) },
+        terms(id),
         store.idsWhere(EntityTypes.subPayment, "subId", id).mapNotNull { store.get(EntityTypes.subPayment, it) },
         today(),
     )

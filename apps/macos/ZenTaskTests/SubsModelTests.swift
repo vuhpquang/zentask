@@ -68,6 +68,24 @@ final class SubsModelTests: XCTestCase {
         XCTAssertFalse(subs.yes(try row("Canva Pro")), "a cancelled one has nothing to say yes to")
     }
 
+    func testRenewingCanBeUndone() async throws {
+        let before = try row("Medium")
+        let plan = try XCTUnwrap(subs.fields(id("Medium"))).plan
+        XCTAssertNotNil(subs.renew(id("Medium"), from: 20270101, plan: plan), "not in the past")
+        XCTAssertTrue(notes.isEmpty, "nothing was renewed")
+        XCTAssertNil(subs.renew(id("Medium"), from: 20270120, plan: plan.with(amount: .some(120_000_000))))
+        await subs.reload()
+        XCTAssertEqual(try row("Medium").due?.int32Value, 20270120)
+        XCTAssertEqual(notes.last?.text, "Medium renewed")
+        try await undo()
+        let after = try row("Medium")
+        XCTAssertEqual(after.line, before.line)
+        XCTAssertEqual(after.amount, before.amount)
+        XCTAssertEqual(after.sub.cancelledOn, before.sub.cancelledOn)
+        XCTAssertEqual(after.sub.usableUntil, before.sub.usableUntil)
+        XCTAssertEqual(subs.board?.cancelled.count, 2)
+    }
+
     func testTheFirstCurrencyLeavesOneThatIsThere() async throws {
         subs.pickCurrency("USD")
         XCTAssertEqual(samples.center.currency(), "USD", "not synced yet: still the first pick")

@@ -50,7 +50,11 @@ internal class SubOps(private val app: ZenApp, private val say: Say) {
         if (run { actions.cancel(id, until) }) say.say("${name(id)} cancelled") { actions.restoreCancelled(id) }
     }
 
-    fun renew(id: String, from: Int, plan: SubPlan): String? = refused { actions.renew(id, from, plan) }
+    /** From its dialog. Returns why not. */
+    fun renew(id: String, from: Int, plan: SubPlan): String? = refused {
+        val before = actions.renew(id, from, plan)
+        say.say("${name(id)} renewed") { actions.restoreRenewed(id, before) }
+    }
 
     fun edit(id: String, change: (Sub) -> Sub) { subs.sub(id)?.let { old -> run { actions.update(old, change(old)) } } }
 

@@ -265,8 +265,13 @@ final class SubsModel {
         catch { return Self.reason(error) }
     }
 
+    /// From its sheet. Returns why not.
     func renew(_ id: String, from: Int32, plan: SubPlan) -> String? {
-        do { try actions.renew(id: id, from: from, plan: plan); return nil } catch { return Self.reason(error) }
+        do {
+            let before = try actions.renew(id: id, from: from, plan: plan)
+            note("\(center.sub(id: id)?.name ?? "") renewed") { [weak self] in self?.actions.restoreRenewed(id: id, before: before) }
+            return nil
+        } catch { return Self.reason(error) }
     }
 
     func usable(_ id: String, until: Int32) { run { try actions.usableUntil(id: id, day: until) } }
@@ -321,13 +326,13 @@ final class SubsModel {
     var currency: SubCurrency? { board?.currency.map { center.currencyOf(code: $0) } }
     /// What to ask before the currency changes; nil = nothing to ask.
     func confirmCurrency(_ code: String) -> CurrencyChange? { center.confirmCurrency(code: code) }
+    /// The answer to the first question; one that is already there, or still on its way here, stays.
+    func pickCurrency(_ code: String) { run { try center.pickCurrency(code: code) } }
     func setCurrency(_ code: String) { run { try center.setCurrency(code: code) } }
 
     func set(_ prefs: SubPrefs) {
         self.prefs = prefs
         center.setPrefs(prefs: prefs)
-    /// The answer to the first question; one that is already there, or still on its way here, stays.
-    func pickCurrency(_ code: String) { run { try center.pickCurrency(code: code) } }
     }
 }
 

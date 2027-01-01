@@ -366,6 +366,51 @@ class SubscriptionActionsTest {
         assertEquals(2, d.store.list(EntityTypes.subTerm).count { it.subId == quick.id })
     }
 
+    /** Everything stored about [id] but the times of writing, tombstones left out. */
+    private fun kept(id: String) = d.store.get(EntityTypes.sub, id)!!.copy(updatedAt = 0) to d.store.list(EntityTypes.subTerm).filter { it.subId == id }.map { it.copy(updatedAt = 0) }.sortedBy { it.id }
+
+    @Test
+    fun renewedAndTakenBackIsExactlyAsBefore() {
+        // With a later price that renewing drops, a pause it puts in between, and an answer to "Still using it?".
+        val s = d.add(from = 20270114)
+        d.goTo(20270210)
+        d.actions.keep(s.id)
+        d.actions.changePlan(s.id, d.schedule(s.id).plan!!.copy(amount = 300_000_000), 20270514)
+        d.actions.cancel(s.id, 20270220)
+        for ((today, from) in listOf(20270211 to 20270220, 20270211 to 20270514, 20270601 to 20270610)) {
+            d.goTo(today)
+            val before = kept(s.id)
+            val row = d.row(s.id); val dates = d.schedule(s.id).stamps(20270101, 20271231); val prices = d.center.details(s.id)!!.prices
+            val undo = d.actions.renew(s.id, from, SubPlan(199_000_000, 3, SubTerm.MONTH, pays = SubTerm.HAND))
+            assertEquals(from, d.row(s.id).due)
+            d.actions.restoreRenewed(s.id, undo)
+            assertEquals(before, kept(s.id), "renewed from $from")
+            assertEquals(Triple(row.line, dates, prices), Triple(d.row(s.id).line, d.schedule(s.id).stamps(20270101, 20271231), d.center.details(s.id)!!.prices))
+            // And once more: the term it writes is a deleted one now.
+            d.actions.restoreRenewed(s.id, d.actions.renew(s.id, from, null))
+            assertEquals(before, kept(s.id), "again from $from")
+        }
+    }
+
+    @Test
+    fun takingARenewalBackLeavesWhatCameAfterIt() {
+        val s = d.add("Gym", trialEnds = 20270114)
+        d.goTo(20270105)
+        d.actions.cancel(s.id, null)
+        val undo = d.actions.renew(s.id, 20270120, null)
+        val now = d.store.get(EntityTypes.sub, s.id)!!
+        assertNull(now.trialEnds, "no free days any more")
+        d.actions.update(now, now.copy(name = "Gym and pool"))
+        d.actions.restoreRenewed(s.id, undo)
+        val back = d.store.get(EntityTypes.sub, s.id)!!
+        assertEquals(listOf<Any?>("Gym and pool", 20270114, 20270105, null), listOf(back.name, back.trialEnds, back.cancelledOn, back.keptOn))
+        // Deleted meanwhile, perhaps elsewhere: it stays deleted.
+        val again = d.actions.renew(s.id, 20270120, null)
+        d.actions.delete(s.id)
+        d.actions.restoreRenewed(s.id, again)
+        assertTrue(d.store.list(EntityTypes.sub).isEmpty() && d.store.list(EntityTypes.subTerm).isEmpty())
+    }
+
     @Test
     fun peoplePayTheirPart() {
         val s = d.add(from = 20270114)
