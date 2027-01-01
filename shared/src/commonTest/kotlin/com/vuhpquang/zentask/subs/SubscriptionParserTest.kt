@@ -57,20 +57,20 @@ class SubscriptionParserTest {
     @Test
     fun withDollarsPicked() {
         for ((text, want) in listOf(
-            "Claude \$20 monthly on the 3rd" to "Claude · 20 USD · monthly · 20270103",
-            "Claude 20 usd hàng tháng ngày 3" to "Claude · 20 USD · monthly · 20270103",
-            "Claude 20\$/month" to "Claude · 20 USD · monthly · 20270101",
-            "Claude USD 20" to "Claude · 20 USD · monthly · 20270101",
-            "Claude 20 đô mỗi tháng ngày 3" to "Claude · 20 USD · monthly · 20270103",
-            "JetBrains \$169 yearly on March 9" to "JetBrains · 169 USD · yearly · 20270309",
-            "Domain \$1,200.50 annually 2027-05-02" to "Domain · 1,200.50 USD · yearly · 20270502",
-            "Notion 7 days free then \$10 monthly" to "Notion · 10 USD · monthly · 20270108 · trial",
-            "Notion free trial until Jan 16 \$10" to "Notion · 10 USD · monthly · 20270116 · trial",
-            "iCloud+ 9.99 monthly" to "iCloud+ · 9.99 USD · monthly · 20270101",
+            "Claude \$20 monthly on the 3rd" to "Claude · \$20 · monthly · 20270103",
+            "Claude 20 usd hàng tháng ngày 3" to "Claude · \$20 · monthly · 20270103",
+            "Claude 20\$/month" to "Claude · \$20 · monthly · 20270101",
+            "Claude USD 20" to "Claude · \$20 · monthly · 20270101",
+            "Claude 20 đô mỗi tháng ngày 3" to "Claude · \$20 · monthly · 20270103",
+            "JetBrains \$169 yearly on March 9" to "JetBrains · \$169 · yearly · 20270309",
+            "Domain \$1,200.50 annually 2027-05-02" to "Domain · \$1,200.50 · yearly · 20270502",
+            "Notion 7 days free then \$10 monthly" to "Notion · \$10 · monthly · 20270108 · trial",
+            "Notion free trial until Jan 16 \$10" to "Notion · \$10 · monthly · 20270116 · trial",
+            "iCloud+ 9.99 monthly" to "iCloud+ · \$9.99 · monthly · 20270101",
             "Netflix 260k đồng ngày 14" to "Netflix · 260k đồng? · monthly · 20270114",
             "Netflix 260.000đ/tháng" to "Netflix · 260.000đ? · monthly · 20270101",
         )) assertEquals(want, say(text, "USD"), text)
-        assertEquals("Grab · 15 SGD · monthly · 20270101", say("Grab \$15", "SGD"))
+        assertEquals("Grab · S\$15 · monthly · 20270101", say("Grab \$15", "SGD"))
         assertEquals("Grab · US\$15? · monthly · 20270101", say("Grab US\$15", "SGD"))
     }
 
@@ -90,6 +90,7 @@ class SubscriptionParserTest {
         val p = parse("Claude \$20 monthly")
         assertEquals(listOf(SubscriptionDraftText.Kind.FOREIGN to "\$20", SubscriptionDraftText.Kind.REPEAT to "monthly"), p.tokens.map { it.kind to it.label })
         assertEquals("\$20 isn't in ₫", p.foreignText)
+        assertEquals("How much is \$20 in ₫?", p.foreignQuestion)
         assertEquals("Claude" to null, p.draft()!!.let { it.name to it.plan.amount }, "the rest is kept")
         // Dismissed, it is a part of the name like any other word.
         assertEquals("Claude \$20" to null, parse("Claude \$20 monthly", ignored = setOf(7)).let { it.name to it.foreign })

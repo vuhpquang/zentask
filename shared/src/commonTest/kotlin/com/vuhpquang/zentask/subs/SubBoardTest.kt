@@ -86,8 +86,8 @@ class SubBoardTest {
     @Test
     fun theOneLineOfMoney() {
         val t = board().totals!!
-        assertEquals("2,657,057 ₫ a month · 31,884,689 ₫ a year · 2,061,800 ₫ left in January", t.line)
-        assertEquals("2,657,057 ₫ a month · 2,061,800 ₫ left in January", t.shortLine)
+        assertEquals("2.7M ₫ a month · 31.9M ₫ a year", t.line)
+        assertEquals(listOf(2_657_057L, 31_884_689L, 2_061_800L), listOf(t.month, t.year, t.left).map { it / 1000 })
         assertEquals(0, t.withoutAmount)
     }
 
@@ -114,7 +114,7 @@ class SubBoardTest {
         assertEquals(12, without.totals.withoutAmount)
         // One of them without: left out, and the rest still adds up.
         val t = board(SubData("VND", subs, terms.map { if (it.subId == "claude") it.copy(amount = null) else it }, payments, people, listOf(visa))).totals!!
-        assertEquals("2,137,057 ₫ a month · 1,541,800 ₫ left in January", t.shortLine)
+        assertEquals("2.1M ₫ a month · 25.6M ₫ a year", t.line)
         assertEquals(1, t.withoutAmount)
         val d = SubDetails.of(bare, SubPrefs(), day(today), VN, "netflix")!!
         assertEquals("monthly", d.plan)
@@ -127,42 +127,40 @@ class SubBoardTest {
     fun yearlyPlansAreSpreadButWhatIsLeftIsNot() {
         val t = board(one(sub("o", "Office"), term(20270120, 1_200_000, unit = SubTerm.YEAR, sub = "o"))).totals!!
         assertEquals(listOf(100_000L, 1_200_000L, 1_200_000L), listOf(t.month, t.year, t.left).map { it / 1000 })
-        // Nothing left to pay this month is not said.
-        assertEquals("100,000 ₫ a month", board(one(sub("o", "Office"), term(20270320, 1_200_000, unit = SubTerm.YEAR, sub = "o"))).totals!!.shortLine)
+        assertEquals("100,000 ₫ a month · 1.2M ₫ a year", t.line)
     }
 
     @Test
     fun totalsAreRoundedToWhatTheCurrencyShows() {
         fun line(code: String) = board(SubData(code, listOf(sub("x", "X")), listOf(term(20270120, sub = "x", unit = SubTerm.YEAR).copy(amount = 100_000)))).totals!!.line
-        assertEquals("8.33 USD a month · 100 USD a year · 100 USD left in January", line("USD"))
-        assertEquals("8.333 KWD a month · 100 KWD a year · 100 KWD left in January", line("KWD"))
-        assertEquals("8 JPY a month · 100 JPY a year · 100 JPY left in January", line("JPY"))
+        assertEquals("\$8.33 a month · \$100 a year", line("USD"))
+        assertEquals("8.333 KWD a month · 100 KWD a year", line("KWD"))
+        assertEquals("¥8 a month · ¥100 a year", line("JPY"))
     }
 
     @Test
     fun theMonthSummarySaysWhatRenewsBeforeTheMoney() {
         val s = SubSummary.of(data(), SubPrefs(), day(20270201), VN)!!
-        assertEquals("February: 10 renew, 3 need you", s.title)
+        assertEquals("10 renew in February", s.title)
+        assertEquals(listOf("4 need you: Internet, Gym, Figma, Visa gold", "Netflix went up", "January 1.4M ₫ · December 654,000 ₫"), s.lines)
         assertEquals(
-            listOf(
-                "Needs you: Internet, Gym, Figma",
-                "Next: Internet 12 Feb, Figma 13 Feb, Netflix 14 Feb and 7 more",
-                "3,501,800 ₫ to pay · January 1,391,800 ₫ · December 654,000 ₫",
-                "Netflix 220,000 → 260,000 ₫",
-            ),
-            s.lines,
+            listOf("Internet: 20 days late", "Gym: 12 days late", "Figma: Charge failed Wed 13 Jan", "Visa gold: Expired, 5 to move"), s.needs.map { "${it.name}: ${it.line}" },
         )
+        assertTrue(s.needs.all { it.late })
+        assertEquals(listOf("Internet" to "Fri 12 Feb", "Figma" to "Sat 13 Feb", "Netflix" to "Sun 14 Feb"), s.first.map { it.sub.name to it.day })
+        assertEquals("220,000 → 260,000 ₫", s.rises.single().text)
         assertEquals(listOf("Internet", "Fri 12 Feb", "275,000 ₫"), s.renews.first().let { listOf(it.sub.name, it.day, it.amountText) })
         assertEquals(listOf("Netflix"), s.rises.map { it.sub.name })
         // Without amounts: the same without the money.
         val bare = SubSummary.of(SubData("VND", subs, terms.map { it.copy(amount = null) }, payments, people, listOf(visa)), SubPrefs(), day(20270201), VN)!!
         assertEquals(s.title, bare.title)
-        assertEquals(s.lines.take(2), bare.lines)
+        assertEquals(s.lines.take(1), bare.lines)
+        assertNull(bare.money)
         assertTrue(bare.rises.isEmpty())
         // A trial renews nothing yet; what was cancelled neither.
         assertFalse(SubSummary.of(data(), SubPrefs(), day(today), VN)!!.renews.any { it.sub.id in setOf("notion", "canva") })
-        assertEquals("January: 1 renews", SubSummary.of(one(sub("s", "S"), term(20270125)), SubPrefs(), day(today), VN)!!.title)
-        assertEquals("January: nothing renews", SubSummary.of(one(sub("s", "S"), term(20261210, unit = SubTerm.YEAR)), SubPrefs(), day(today), VN)!!.title)
+        assertEquals("1 renews in January", SubSummary.of(one(sub("s", "S"), term(20270125)), SubPrefs(), day(today), VN)!!.title)
+        assertEquals("Nothing renews in January", SubSummary.of(one(sub("s", "S"), term(20261210, unit = SubTerm.YEAR)), SubPrefs(), day(today), VN)!!.title)
         assertNull(SubSummary.of(one(sub("s", "S"), term(20270609)), SubPrefs(), day(today), VN))
     }
 
@@ -244,19 +242,63 @@ class SubBoardTest {
         assertEquals(listOf(20270114, 20261214, 20261114), d.payments.take(3).map { it.due })
         assertEquals(35, d.payments.size)
         assertEquals("Visa gold", d.card?.name)
-        assertEquals("1 day before, 09:00", d.remind)
+        assertEquals("1 day before, 9:00", d.remind)
         // Lan's two parts are December's (220,000) and January's (260,000).
         assertEquals(listOf("Hùng" to "Paid to 14 Apr", "Lan" to "Owes 120,000 ₫", "Minh" to "Paid to 14 Jan"), d.people.map { it.person.name to it.line })
         assertEquals(listOf(false, true, false), d.people.map { it.owes })
+        assertEquals(listOf("Paid to 14 Apr" to null, "Owes since Dec" to "120,000 ₫", "Paid to 14 Jan" to null), d.people.map { it.status to it.owed })
+        assertEquals("Shared by 4", d.shared)
         assertEquals("65,000 ₫", d.monthText, "shared: what is the owner's in a month")
         assertEquals(listOf("Paid", "Paid"), d.payments.take(2).map { it.line })
         val figma = SubDetails.of(data(), SubPrefs(), day(today), VN, "figma")!!
         assertNull(figma.monthText, "monthly and alone: that is the price")
         assertEquals(listOf("Failed", "Paid"), figma.payments.map { it.line })
         val office = SubDetails.of(data(), SubPrefs(), day(today), VN, "office")!!
-        assertEquals(listOf("1 week before, 09:00", "124,917 ₫"), listOf(office.remind, office.monthText))
-        assertNull(SubDetails.of(data(), SubPrefs(renewalDays = SubPrefs.OFF), day(today), VN, "gym")!!.remind)
+        assertEquals(listOf("7 days before, 9:00", "124,917 ₫"), listOf(office.remind, office.monthText))
+        assertEquals("On the day, 9:00", SubDetails.of(data(), SubPrefs(renewalDays = SubPrefs.OFF), day(today), VN, "gym")!!.remind)
+        assertNull(SubDetails.of(data(), SubPrefs(renewalDays = SubPrefs.OFF), day(today), VN, "netflix")!!.remind)
         assertNull(SubDetails.of(data(), SubPrefs(), day(today), VN, "nope"))
+    }
+
+    /** What the details say around the numbers, in the canvas's words. */
+    @Test
+    fun theWordsOfTheDetails() {
+        fun d(id: String, on: Int = today, prefs: SubPrefs = SubPrefs()) = SubDetails.of(data(), prefs, day(on), VN, id)!!
+        val netflix = d("netflix")
+        assertEquals(listOf<String?>("Every month, pays itself", "Renews Sun 14 Feb", "in 31 days", null, "Every 3 months", "netflix.com"), netflix.run { listOf(subtitle, nextText, nextAway, open, asked, cancelHost) })
+        assertEquals(listOf("Today", "14 Dec", "14 Nov"), netflix.payments.take(3).map { it.day })
+        val gym = d("gym")
+        assertEquals(listOf<String?>("Every 4 weeks, by hand", "Due Wed 20 Jan", "in 6 days", "Only me", null), gym.run { listOf(subtitle, nextText, nextAway, shared, cancelHost) })
+        val internet = d("internet")
+        assertEquals(listOf<String?>("2 days late, due Tue 12 Jan", "Then Fri 12 Feb", "in 29 days", "Every day until paid, 9:00"), internet.run { listOf(open, nextText, nextAway, remind) })
+        assertEquals("1 day before, 9:00", d("internet", prefs = SubPrefs(dailyUntilPaid = false)).remind)
+        assertEquals("2 late, since Tue 12 Jan", d("internet", on = 20270213).open)
+        assertEquals("Charge failed Wed 13 Jan", d("figma").open)
+        val notion = d("notion")
+        assertEquals(listOf<String?>("Free trial", "Then every month", null, "Fri 15 Jan, 9:00"), notion.run { listOf(subtitle, nextText, nextAway, remind) })
+        assertEquals(SubTrial(20270116, "Free until Sat 16 Jan", "2 days", 1 - 2.0 / 14, true), notion.trial)
+        assertEquals("Tomorrow", d("notion", on = 20270115).trial!!.left)
+        assertNull(d("notion", on = 20270116).trial)
+        assertEquals("Usable until Tue 2 Feb", d("canva").subtitle)
+    }
+
+    @Test
+    fun aKnownServiceBringsItsIconAndItsCancelPage() {
+        fun of(name: String) = SubServices.of(name)?.name
+        assertEquals(listOf<String?>("Netflix", "iCloud+", "YouTube Premium", "Office 365", "Internet", "Mobile plan", "Electricity"), listOf("Netflix Premium", "iCloud+ 2 TB", "youtube", "Microsoft 365 Family", "Cáp quang FPT", "Gói cước Viettel", "Tiền điện").map(::of))
+        for (none in listOf("", "Netflixes", "Office rental", "Gymnastics club", "Claudette")) assertNull(of(none).takeIf { it != "Gym" || none != "" }, none)
+        val rows = board().all.associateBy { it.sub.name }
+        assertEquals(listOf<String?>("drive", "dumbbell", null), listOf("iCloud+ 2 TB", "Gym", "Netflix").map { rows[it]!!.iconId })
+        assertEquals("pink", rows["Netflix"]!!.tone)
+        // What was picked wins, the letter too.
+        val picked = board(one(sub("g", "Gym").copy(iconId = SubLook.LETTER, tone = "gold"), term(20270120, sub = "g"))).all.single()
+        assertEquals(listOf<String?>(null, "gold", "G"), listOf(picked.iconId, picked.tone, picked.letter))
+        assertEquals("https://a.example/x", SubServices.cancelUrl(sub("n", "Netflix").copy(cancelUrl = "https://a.example/x")))
+        for (s in SubServices.START) {
+            assertEquals(s.name, of(s.name))
+            assertTrue(s.iconId == null || com.vuhpquang.zentask.habits.HabitIcons.byId(s.iconId) != null, s.name)
+            assertTrue(s.cancelUrl == null || s.cancelUrl.startsWith("https://"), s.name)
+        }
     }
 
     @Test

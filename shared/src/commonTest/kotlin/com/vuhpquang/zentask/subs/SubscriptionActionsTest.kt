@@ -367,7 +367,7 @@ class SubscriptionActionsTest {
         assertEquals("VND", new.center.board().currency)
         new.add()
         assertEquals("260,000 ₫", new.center.board().all.single().amountText)
-        assertEquals("SGD", new.center.currencies("SGD").first())
+        assertEquals("SGD", new.center.currencies("", "SGD").first().code)
     }
 
     @Test
@@ -378,13 +378,13 @@ class SubscriptionActionsTest {
         d.actions.paid(s.id, 20270114, null, 255_000_000, null)
         d.actions.addPerson(s.id, "Lan", 50_000_000)
         d.store.markSynced(d.store.pending(100))
-        assertEquals("Amounts keep their numbers, nothing is converted: 260,000 ₫ becomes 260,000 USD", d.center.confirmCurrency("USD"))
+        assertEquals(CurrencyChange("Change to US dollar?", "Amounts keep their numbers. 260,000 ₫ becomes \$260,000."), d.center.confirmCurrency("USD"))
         assertNull(d.center.confirmCurrency("VND"))
         val before = d.center.details(s.id)!!
         d.center.setCurrency("USD")
         assertEquals(1, d.store.pending(100).size, "only the setting changes")
         val after = d.center.details(s.id)!!
-        assertEquals(listOf("260,000 USD · monthly", "255,000 USD", "50,000 USD"), listOf(after.plan, after.payments.single().amountText, after.people.single().partText))
+        assertEquals(listOf("\$260,000 · monthly", "\$255,000", "\$50,000"), listOf(after.plan, after.payments.single().amountText, after.people.single().partText))
         d.center.setCurrency("VND")
         assertEquals(before.plan to before.payments, d.center.details(s.id)!!.let { it.plan to it.payments })
         // Cents survive a currency without them, also in a field nobody touched.

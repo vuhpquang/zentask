@@ -10,6 +10,7 @@ import com.vuhpquang.zentask.notify.NotificationPlanner
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
@@ -53,7 +54,7 @@ data class SubRow(
     val plan: SubPlan?,
     val trial: Boolean,
 ) {
-    val iconId: String? get() = HabitIcons.byId(sub.iconId)?.id
+    val iconId: String? get() = SubLook.icon(sub.iconId, sub.name)
     val tone: String get() = SubLook.tone(sub.tone, sub.name)
     /** For the tile when there is no icon. */
     val letter: String get() = SubLook.letter(sub.name)
@@ -67,11 +68,20 @@ data class SubCardRow(
     val line: String,
     /** Ids of the running subscriptions on it: "Move 5". */
     val toMove: List<String>,
-)
+    val expired: Boolean,
+) {
+    val tone: String get() = SubLook.tone(card.tone, card.name)
+}
 
 object SubLook {
+    /** An icon id that says: the letter, and not the icon the name would give. */
+    const val LETTER = "letter"
+
+    /** The icon that was picked, else the one [SubServices] knows for the name; null = the letter. */
+    fun icon(id: String?, name: String): String? = if (id == null) SubServices.of(name)?.iconId else HabitIcons.byId(id)?.id
+
     fun tone(tone: String?, name: String): String =
-        tone?.takeIf { it in HabitIcons.TONES } ?: HabitIcons.TONES[name.trim().lowercase().fold(7) { h, c -> (h * 31 + c.code) and 0xFFFF } % HabitIcons.TONES.size]
+        tone?.takeIf { it in HabitIcons.TONES } ?: SubServices.of(name)?.tone ?: HabitIcons.TONES[name.trim().lowercase().fold(7) { h, c -> (h * 31 + c.code) and 0xFFFF } % HabitIcons.TONES.size]
 
     fun letter(name: String): String = name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?"
 }
@@ -178,17 +188,23 @@ class SubBoard private constructor(
             return (SubText.daysTo(sub.trialEnds ?: return false, today) ?: return false) <= maxOf(TRIAL_DAYS, lead)
         }
 
-        /** Time is up since it was added or last kept, and the next date is near enough to still save it. */
         private fun asks(sub: Sub, next: SubDue?, prefs: SubPrefs, today: LocalDate, zone: TimeZone): Boolean {
-            val months = (sub.askEvery ?: prefs.askEvery).takeIf { it > 0 } ?: return false
-            val due = next?.takeIf { it.state == DueState.COMING }?.let { Stamp.date(it.due) } ?: return false
+            val from = askDay(sub, next ?: return false, prefs, zone) ?: return false
+            return next.state == DueState.COMING && today >= from && Stamp.of(today) < next.due
+        }
+
+        /**
+         * From which day on "Still using it?" is asked before [next]: once the time is up since it was added or last kept, and
+         * near enough to that date to still save it. Null = not before this one.
+         */
+        internal fun askDay(sub: Sub, next: SubDue, prefs: SubPrefs, zone: TimeZone): LocalDate? {
+            val months = (sub.askEvery ?: prefs.askEvery).takeIf { it > 0 } ?: return null
+            val due = Stamp.date(next.due) ?: return null
             val days = if (isYearly(next.plan)) ASK_DAYS_YEARLY else ASK_DAYS
-            val away = due.toEpochDays() - today.toEpochDays()
-            if (away !in 1..days) return false
             val kept = sub.keptOn?.let(Stamp::date)
-            if (kept != null && due.toEpochDays() - kept.toEpochDays() <= days) return false // answered for this one
+            if (kept != null && due.toEpochDays() - kept.toEpochDays() <= days) return null // answered for this one
             val since = kept ?: Instant.fromEpochMilliseconds(sub.createdAt).toLocalDateTime(zone).date
-            return since.plus(months, DateTimeUnit.MONTH) <= today
+            return maxOf(since.plus(months, DateTimeUnit.MONTH), due.minus(days, DateTimeUnit.DAY)).takeIf { it < due }
         }
 
         fun isYearly(p: SubPlan): Boolean = when (p.unit) {
@@ -203,7 +219,7 @@ class SubBoard private constructor(
             val away = last.toEpochDays() - today.toEpochDays()
             val on = subs.filter { it.cardId == card.id && it.cancelledOn == null }.map { it.id }
             if (away > CARD_DAYS || on.isEmpty()) return@mapNotNull null
-            SubCardRow(card, (if (away < 0) "Expired " else "Expires ") + SubText.day(Stamp.of(last), today), on)
+            SubCardRow(card, (if (away < 0) "Expired " else "Expires ") + SubText.day(Stamp.of(last), today), on, expired = away < 0)
         }.sortedBy { it.card.expires }
 
         /** The last day a card can be used, from its yyyyMM. */
@@ -218,7 +234,7 @@ data class SubPrice(/** "260,000 ₫". */ val text: String, /** "Mar 2024". */ v
 data class SubPaymentRow(
     /** yyyyMMdd: what Paid, Failed, Skip and Undo are called with. */
     val due: Int,
-    /** "Thu 14 Jan". */
+    /** "Today", "14 Dec". */
     val day: String,
     val state: DueState,
     /** "Paid", "Paid 16 Jan" when that was another day, "Late", "Failed", "Skipped". */
@@ -240,11 +256,40 @@ data class SubPersonRow(
     val owes: Boolean,
     /** "Paid to 14 Jan", "Owes 130,000 ₫", without an amount "Owes 2 payments". */
     val line: String,
+    /** The same in two parts: "Owes since Dec" or [line], and "130,000 ₫" or null. */
+    val status: String,
+    val owed: String?,
+) {
+    val letter: String get() = SubLook.letter(person.name)
+    val tone: String get() = SubLook.tone(null, person.id)
+}
+
+/** A trial that still runs. */
+data class SubTrial(
+    /** yyyyMMdd. */
+    val ends: Int,
+    /** "Free until Sat 16 Jan". */
+    val title: String,
+    /** "2 days", "Tomorrow". */
+    val left: String,
+    /** How much of it is over, 0 to 1. */
+    val part: Double,
+    /** Nobody has answered it yet: Keep, Cancel…. */
+    val asks: Boolean,
 )
 
 /** Everything the details show. */
 class SubDetails private constructor(
     val row: SubRow,
+    /** Under the name: "Every month, pays itself", "Every month, by hand", "Free trial", "Usable until Tue 2 Feb". */
+    val subtitle: String,
+    /** Late or failed: "2 days late, due Tue 12 Jan", "Charge failed Wed 13 Jan"; the date it is about is [SubRow.due]. */
+    val open: String?,
+    val trial: SubTrial?,
+    /** "Renews Sun 14 Feb", "Due Tue 19 Jan", while one is late "Then Fri 12 Feb", during a trial "Then every month". */
+    val nextText: String?,
+    /** "in 31 days"; nothing during a trial. */
+    val nextAway: String?,
     /** "260,000 ₫ · monthly", without an amount "monthly". */
     val plan: String,
     /** The next date (yyyyMMdd) and how many days away it is. */
@@ -258,9 +303,17 @@ class SubDetails private constructor(
     val payments: List<SubPaymentRow>,
     val people: List<SubPersonRow>,
     val card: PayCard?,
-    /** "1 day before, 09:00"; null = no reminder. */
+    /** "1 day before, 9:00", "Every day until paid, 9:00", for a trial the day itself: "Fri 15 Jan, 9:00"; null = no reminder. */
     val remind: String?,
+    /** How often "Still using it?" comes: "Every 3 months", "Never". */
+    val asked: String,
+    /** Where it is cancelled, and "netflix.com"; null = no page is known. */
+    val cancelUrl: String?,
+    val cancelHost: String?,
 ) {
+    /** "Shared by 4", the owner counted; "Only me". */
+    val shared: String get() = if (people.isEmpty()) "Only me" else "Shared by ${people.size + 1}"
+
     companion object {
         /** Null when there is no such subscription, and until a currency is picked. */
         fun of(data: SubData, prefs: SubPrefs, today: LocalDate, zone: TimeZone, id: String): SubDetails? {
@@ -273,20 +326,58 @@ class SubDetails private constructor(
             val people = data.people(sub)
             val parts = SubShare.of(s.plan?.amount, people, currency).parts
             val simple = people.isEmpty() && s.plan?.let { it.unit == SubTerm.MONTH && it.every == 1 } == true
+            val row = SubBoard.row(sub, data, currency, prefs, today, zone)
+            val late = s.open().filter { it.state == DueState.LATE }
+            val trial = trial(sub, s, today, zone)
+            val url = SubServices.cancelUrl(sub)
             return SubDetails(
-                row = SubBoard.row(sub, data, currency, prefs, today, zone), plan = s.plan?.let { SubText.plan(it, currency) }.orEmpty(),
+                row = row,
+                subtitle = when {
+                    sub.cancelledOn != null -> row.line
+                    trial != null -> "Free trial"
+                    else -> s.plan?.let { "${SubText.every(it.every, it.unit)}, ${if (it.byHand) "by hand" else "pays itself"}" } ?: "No date"
+                },
+                open = when {
+                    late.size > 1 -> "${late.size} late, since ${SubText.weekday(late.first().due, today)}"
+                    late.isNotEmpty() -> "${row.line}, due ${SubText.weekday(late.first().due, today)}"
+                    row.need == SubNeed.FAILED -> row.line
+                    else -> null
+                },
+                trial = trial,
+                nextText = when {
+                    next == null -> null
+                    trial != null -> "Then " + s.plan!!.let { SubText.every(it.every, it.unit) }.lowercase()
+                    late.isNotEmpty() -> "Then ${SubText.weekday(next, today)}"
+                    s.next()?.plan?.byHand == true -> "Due ${SubText.weekday(next, today)}"
+                    else -> "Renews ${SubText.weekday(next, today)}"
+                },
+                nextAway = if (trial != null) null else next?.let { SubText.daysTo(it, today) }?.let(SubText::away),
+                plan = s.plan?.let { SubText.plan(it, currency) }.orEmpty(),
                 next = next, nextDays = next?.let { SubText.daysTo(it, today) },
                 monthText = if (simple) null else SubTotals(data, currency, today).monthOf(sub, s)?.let { AmountText.show(it, currency) },
                 prices = prices.map { SubPrice(AmountText.show(it.amount!!, currency), SubText.month(it.from), it.from) },
                 payments = (past + s.ahead()).sortedByDescending { it.due }.map { payment(it, currency, today) },
                 people = people.sortedBy { com.vuhpquang.zentask.tasks.QuickAddParser.fold(it.name.lowercase()) }.map { person(it, people, past, parts[it.id], currency, today, zone) },
                 card = sub.cardId?.let { c -> data.cards.firstOrNull { it.id == c && !it.deleted } },
-                remind = remind(sub, s, prefs),
+                remind = remind(sub, s, prefs, late.isNotEmpty(), today), asked = SubText.asked(sub.askEvery ?: prefs.askEvery),
+                cancelUrl = url, cancelHost = url?.let(SubServices::host),
+            )
+        }
+
+        private fun trial(sub: Sub, s: SubSchedule, today: LocalDate, zone: TimeZone): SubTrial? {
+            if (!s.trial) return null
+            val ends = sub.trialEnds?.let(Stamp::date) ?: return null
+            val began = minOf(Instant.fromEpochMilliseconds(sub.createdAt).toLocalDateTime(zone).date, today)
+            val left = (ends.toEpochDays() - today.toEpochDays()).toInt()
+            val all = ends.toEpochDays() - began.toEpochDays()
+            return SubTrial(
+                ends = Stamp.of(ends), title = "Free until ${SubText.weekday(Stamp.of(ends), today)}", left = if (left == 1) "Tomorrow" else "$left days",
+                part = (1 - left.toDouble() / all).coerceIn(0.0, 1.0), asks = sub.keptOn == null,
             )
         }
 
         private fun payment(d: SubDue, currency: String, today: LocalDate) = SubPaymentRow(
-            due = d.due, day = SubText.weekday(d.due, today), state = d.state,
+            due = d.due, day = if (d.due == Stamp.of(today)) "Today" else SubText.day(d.due, today), state = d.state,
             line = when (d.state) {
                 DueState.PAID -> if (d.paidOn == null || d.paidOn == d.due) "Paid" else "Paid ${SubText.day(d.paidOn, today)}"
                 DueState.FAILED -> "Failed"
@@ -301,22 +392,36 @@ class SubDetails private constructor(
         private fun person(p: SubPerson, people: List<SubPerson>, past: List<SubDue>, part: Long?, currency: String, today: LocalDate, zone: TimeZone): SubPersonRow {
             val until = p.paidUntil ?: Stamp.of(Instant.fromEpochMilliseconds(p.createdAt).toLocalDateTime(zone).date)
             // A part of nothing is nothing to owe.
-            val open = past.filter { it.due > until && it.state != DueState.FAILED && it.state != DueState.SKIPPED }
-                .map { SubShare.of(it.amount, people, currency).parts[p.id] }.filter { it != 0L }
+            val dates = past.filter { it.due > until && it.state != DueState.FAILED && it.state != DueState.SKIPPED }
+                .map { it.due to SubShare.of(it.amount, people, currency).parts[p.id] }.filter { it.second != 0L }
+            val open = dates.map { it.second }
+            val owed = if (open.isEmpty() || null in open) null else AmountText.show(open.sumOf { it ?: 0 }, currency)
             val line = when {
                 open.isEmpty() -> if (p.paidUntil == null) "Owes nothing" else "Paid to " + SubText.day(until, today)
                 null in open -> if (open.size == 1) "Owes 1 payment" else "Owes ${open.size} payments"
-                else -> "Owes " + AmountText.show(open.sumOf { it ?: 0 }, currency)
+                else -> "Owes $owed"
             }
-            return SubPersonRow(p, part?.let { AmountText.show(it, currency) }, open.isNotEmpty(), line)
+            return SubPersonRow(
+                p, part?.let { AmountText.show(it, currency) }, open.isNotEmpty(), line,
+                status = if (open.isEmpty()) line else "Owes since ${SubText.since(dates.first().first, today)}", owed = owed,
+            )
         }
 
-        private fun remind(sub: Sub, s: SubSchedule, prefs: SubPrefs): String? {
+        private fun remind(sub: Sub, s: SubSchedule, prefs: SubPrefs, late: Boolean, today: LocalDate): String? {
             if (sub.cancelledOn != null) return null
-            if (s.trial) return if (prefs.trials) NotificationPlanner.countdownReminderTitle(sub.trialRemind ?: prefs.trialRemind) else null
+            val ends = sub.trialEnds?.let(Stamp::date)
+            if (s.trial && ends != null) {
+                val (days, minutes) = (sub.trialRemind ?: prefs.trialRemind).let(NotificationPlanner::parseCountdownReminder)?.takeIf { prefs.trials } ?: return null
+                return "${SubText.weekday(Stamp.of(ends.minus(days, DateTimeUnit.DAY)), today)}, ${SubText.clock(minutes)}"
+            }
+            if (late && prefs.dailyUntilPaid) return "Every day until paid, ${SubText.clock(prefs.renewalMinutes)}"
             val plan = s.plan ?: return null
             val days = if (SubBoard.isYearly(plan)) prefs.renewalDaysYearly else prefs.renewalDays
-            return if (days < 0) null else NotificationPlanner.countdownReminderTitle(NotificationPlanner.countdownReminder(days, prefs.renewalMinutes))
+            return when {
+                days >= 0 -> "${SubText.lead(days)}, ${SubText.clock(prefs.renewalMinutes)}"
+                plan.byHand -> "${SubText.lead(0)}, ${SubText.clock(prefs.renewalMinutes)}"
+                else -> null
+            }
         }
     }
 }

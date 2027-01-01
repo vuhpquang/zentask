@@ -70,10 +70,10 @@ data class CalendarViewOptions(
     }
 }
 
-/** One thing on the calendar: a Google/iCal event (read-only), a dated task, or a countdown. */
+/** One thing on the calendar: a Google/iCal event (read-only), a dated task, a countdown, a habit or a subscription's date. */
 data class CalendarEntry(
     val id: String,
-    /** "event", "task", "countdown" or "habit" (id `<habitId>@<yyyyMMdd>`). */
+    /** "event", "task", "countdown", "habit" (id `<habitId>@<yyyyMMdd>`) or [SUBSCRIPTION] (id `<subId>@<yyyyMMdd>`). */
     val kind: String,
     val title: String,
     val start: Long,
@@ -85,7 +85,13 @@ data class CalendarEntry(
     val priority: Int = 0,
     /** For "repeat" and "checklist" entries: the task they belong to (opens on click). */
     val taskId: String? = null,
-)
+    /** [SUBSCRIPTION]: the date and what became of it. */
+    val sub: com.vuhpquang.zentask.subs.SubDay? = null,
+) {
+    companion object {
+        const val SUBSCRIPTION = "subscription"
+    }
+}
 
 /** A timed entry placed in a day: minutes since midnight and its overlap column. */
 data class PlacedEntry(val entry: CalendarEntry, val startMinute: Int, val endMinute: Int, val column: Int, val columns: Int)
@@ -122,6 +128,7 @@ object CalendarQueries {
         projects: List<Project> = emptyList(),
         checklist: List<ChecklistItem> = emptyList(),
         focus: List<FocusRecord> = emptyList(),
+        subscriptions: List<CalendarEntry> = emptyList(),
     ): List<CalendarDay> {
         val listColor = projects.associate { it.id to it.color }
         // Tasks far outside the window can't show; skip them before any time-zone work (margin: all-day zones).
@@ -181,7 +188,7 @@ object CalendarQueries {
                 CalendarEntry(f.id, "focus", f.taskId?.let { titles[it] }?.takeIf { it.isNotBlank() } ?: "Focus", f.start, f.end, false, null, true, taskId = f.taskId)
             }
         }
-        val all = entries + taskEntries + repeatEntries + checklistEntries + focusEntries +
+        val all = entries + taskEntries + repeatEntries + checklistEntries + focusEntries + subscriptions.filter { options.showCompleted || !it.done } +
             (if (options.showCountdowns) countdownEntries(countdowns, first, count, zone).map { if (options.countdownColor.isNotEmpty()) it.copy(color = options.countdownColor) else it } else emptyList()) +
             (if (options.showHabits) habitEntries(habits, checkins, first, count, zone).filter { options.showCompleted || !it.done }
                 .map { if (options.habitColor.isNotEmpty()) it.copy(color = options.habitColor) else it } else emptyList())

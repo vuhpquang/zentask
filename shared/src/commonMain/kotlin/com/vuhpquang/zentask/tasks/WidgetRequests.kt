@@ -9,6 +9,8 @@ import com.vuhpquang.zentask.model.Task
 import com.vuhpquang.zentask.model.TaskStatus
 import com.vuhpquang.zentask.model.ZenJson
 import com.vuhpquang.zentask.store.ZenStore
+import com.vuhpquang.zentask.subs.DueState
+import com.vuhpquang.zentask.subs.SubscriptionActions
 import com.vuhpquang.zentask.sync.Hlc
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
@@ -24,12 +26,12 @@ import kotlin.time.Instant
 @Serializable
 data class WidgetRequest(
     val id: String,
-    /** [TASK], [HABIT] or [TODAY]. */
+    /** [TASK], [HABIT], [TODAY] or [SUBSCRIPTION]. */
     val kind: String,
     val items: List<Item> = emptyList(),
-    /** Task, habit: done or open again. */
+    /** Task, habit: done or open again. Subscription: paid or not. */
     val done: Boolean = true,
-    /** Habit: the day checked in. [TODAY]: the day the tasks move to (yyyyMMdd). */
+    /** Habit: the day checked in. [TODAY]: the day the tasks move to. [SUBSCRIPTION]: the date it was due (yyyyMMdd). */
     val day: Int = 0,
     /** When it was pressed, epoch milliseconds. */
     val at: Long,
@@ -43,6 +45,7 @@ data class WidgetRequest(
         const val HABIT = "habit"
         /** Moves overdue tasks to a day. */
         const val TODAY = "today"
+        const val SUBSCRIPTION = "subscription"
     }
 }
 
@@ -68,7 +71,7 @@ class WidgetRequests(
         ZenJson.decodeFromString(WidgetRequest.serializer(), text).takeIf { r ->
             r.items.isNotEmpty() && r.at > 0 && when (r.kind) {
                 WidgetRequest.TASK -> true
-                WidgetRequest.HABIT, WidgetRequest.TODAY -> Stamp.date(r.day) != null
+                WidgetRequest.HABIT, WidgetRequest.TODAY, WidgetRequest.SUBSCRIPTION -> Stamp.date(r.day) != null
                 else -> false
             }
         }
@@ -84,6 +87,7 @@ class WidgetRequests(
                 WidgetRequest.TASK -> task(r, item)
                 WidgetRequest.HABIT -> habit(r, item)
                 WidgetRequest.TODAY -> move(r, item)
+                WidgetRequest.SUBSCRIPTION -> subscription(r, item)
                 else -> WidgetOutcome.BROKEN
             }
         }
@@ -125,6 +129,17 @@ class WidgetRequests(
             h.type == Habit.TYPE_REAL -> actions.checkIn(h.id, day, (h.goal - (checkins.maxOfOrNull { it.value } ?: 0.0)).coerceAtLeast(h.step))
             else -> actions.checkIn(h.id, day, null)
         }
+        return WidgetOutcome.APPLIED
+    }
+
+    private fun subscription(r: WidgetRequest, item: WidgetRequest.Item): WidgetOutcome {
+        if (store.get(EntityTypes.sub, item.id)?.takeIf { !it.deleted && it.cancelledOn == null } == null) return WidgetOutcome.GONE
+        val actions = SubscriptionActions(store, wall = { r.at }, zone = zone)
+        // The date was moved or the plan changed after the widget was drawn.
+        val date = actions.schedule(item.id).on(r.day) ?: return WidgetOutcome.STALE
+        if ((date.state == DueState.PAID) == r.done) return WidgetOutcome.ALREADY
+        if (newer(EntityTypes.subPayment.name, SubscriptionActions.paymentId(item.id, r.day), r.at, "state")) return WidgetOutcome.STALE
+        if (r.done) actions.paid(item.id, r.day) else actions.clear(item.id, r.day)
         return WidgetOutcome.APPLIED
     }
 

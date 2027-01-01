@@ -47,15 +47,10 @@ class SubTotals internal constructor(private val data: SubData, private val curr
     /** How many running ones have no amount and are left out. */
     val withoutAmount: Int = running.count { (_, s) -> s.plan?.amount == null }
 
-    /** "2,657,000 ₫ a month · 31,885,000 ₫ a year · 2,062,000 ₫ left in January"; null while it would say nothing. */
-    val line: String? = line(withYear = true)
-    /** The same without the year, for a phone. */
-    val shortLine: String? = line(withYear = false)
+    /** "2.6M ₫ a month · 31.4M ₫ a year", the small line at the foot of the page; null while it would say nothing. */
+    val line: String? = if (year == 0L) null else "${short(month)} a month · ${short(year)} a year"
 
-    private fun line(withYear: Boolean): String? = if (year == 0L) null else listOfNotNull(
-        "${show(month)} a month", "${show(year)} a year".takeIf { withYear },
-        if (left > 0) "${show(left)} left in ${SubText.monthName(Stamp.of(today) / 100)}" else null,
-    ).joinToString(" · ")
+    internal fun short(amount: Long): String = AmountText.short(amount, currency)
 
     internal fun show(amount: Long): String = AmountText.show(amount, currency)
 
@@ -95,7 +90,7 @@ class SubTotals internal constructor(private val data: SubData, private val curr
         val after = priced.lastOrNull { it.from / 100 == month } ?: return@mapNotNull null
         val before = priced.lastOrNull { it.from / 100 < month } ?: return@mapNotNull null
         if (after.amount!! <= before.amount!! || after.unit != before.unit || after.every != before.every) return@mapNotNull null
-        SubRise(sub, "${AmountText.number(before.amount, currency)} → ${show(after.amount)}")
+        SubRise(sub, if (currency in CurrencyNames.BEFORE) "${show(before.amount)} → ${show(after.amount)}" else "${AmountText.number(before.amount, currency)} → ${show(after.amount)}")
     }.sortedBy { it.sub.name.lowercase() }
 
     private companion object {
@@ -119,6 +114,9 @@ data class SubRise(val sub: Sub, /** "220,000 → 260,000 ₫". */ val text: Str
 /** A date still ahead. */
 data class SubAhead(val sub: Sub, /** yyyyMMdd. */ val due: Int, /** "Tue 2 Feb". */ val day: String, /** The whole charge; null = no amount. */ val amountText: String?)
 
+/** One of those that need the owner, in the month summary. */
+data class SubNeedLine(val name: String, /** "13 days late", "Expired, 5 to move". */ val line: String, /** Late, failed or expired: in the overdue colour. */ val late: Boolean)
+
 /**
  * The month summary, for its notification and for MCP: what renews and what needs an answer, and after that the money. What
  * it says on [LocalDate] `today` can be asked ahead of time, as far as it is known.
@@ -126,14 +124,20 @@ data class SubAhead(val sub: Sub, /** yyyyMMdd. */ val due: Int, /** "Tue 2 Feb"
 class SubSummary private constructor(
     /** Until the month ends, soonest first. */
     val renews: List<SubAhead>,
-    val needs: List<SubRow>,
+    /** As on the page, the cards too. */
+    val needs: List<SubNeedLine>,
     /** Last month's. */
     val rises: List<SubRise>,
-    /** "February: 9 renew, 2 need you". */
+    /** "12 renew in February". */
     val title: String,
-    /** What needs an answer, what renews next, the money, one line per price that went up; what there is nothing of is left out. */
+    /** "2 need you: Mobile plan, Visa gold", "Netflix went up", [money]; what there is nothing of is left out. */
     val lines: List<String>,
+    /** "January 2.4M ₫ · December 2.1M ₫": what was paid in the last two months, and nothing about what is left. */
+    val money: String?,
 ) {
+    /** The next few, for the long form of the notification. */
+    val first: List<SubAhead> get() = renews.take(NAMES)
+
     companion object {
         private const val NAMES = 3
 
@@ -146,25 +150,25 @@ class SubSummary private constructor(
             val before = last.minus(1, DateTimeUnit.MONTH)
             val paid = listOf(last, before).map { d -> (Stamp.of(d) / 100).let { it to totals.paidIn(it) } }
             val rises = totals.rises(paid.first().first)
-            if (board.needs.isEmpty() && ahead.isEmpty() && paid.all { it.second == 0L }) return null
+            val needs = board.needs.map { SubNeedLine(it.sub.name, it.line, it.need == SubNeed.LATE || it.need == SubNeed.FAILED) } +
+                board.cards.map { SubNeedLine(it.card.name, "${if (it.expired) "Expired" else it.line}, ${it.toMove.size} to move", it.expired) }
+            if (needs.isEmpty() && ahead.isEmpty() && paid.all { it.second == 0L }) return null
             val renews = ahead.map { (sub, d) -> SubAhead(sub, d.due, SubText.weekday(d.due, today), d.amount?.let(totals::show)) }
-            val money = listOfNotNull(if (totals.left > 0) "${totals.show(totals.left)} to pay" else null) +
-                paid.filter { it.second > 0 }.map { (month, sum) -> "${SubText.monthName(month)} ${totals.show(sum)}" }
+            val money = paid.filter { it.second > 0 }.joinToString(" · ") { (month, sum) -> "${SubText.monthName(month)} ${totals.short(sum)}" }.ifEmpty { null }
             return SubSummary(
-                renews = renews, needs = board.needs, rises = rises,
-                title = SubText.monthName(Stamp.of(today) / 100) + ": " + listOfNotNull(
-                    when (renews.size) { 0 -> "nothing renews"; 1 -> "1 renews"; else -> "${renews.size} renew" },
-                    when (board.needs.size) { 0 -> null; 1 -> "1 needs you"; else -> "${board.needs.size} need you" },
-                ).joinToString(", "),
+                renews = renews, needs = needs, rises = rises,
+                title = when (renews.size) { 0 -> "Nothing renews"; 1 -> "1 renews"; else -> "${renews.size} renew" } + " in ${SubText.monthName(Stamp.of(today) / 100)}",
                 lines = listOfNotNull(
-                    names(board.needs.map { it.sub.name })?.let { "Needs you: $it" },
-                    names(renews.map { "${it.sub.name} ${SubText.day(it.due, today)}" })?.let { "Next: $it" },
-                    money.joinToString(" · ").ifEmpty { null },
-                ) + rises.map { "${it.sub.name} ${it.text}" },
+                    names(needs.map { it.name })?.let { if (needs.size == 1) "1 needs you: $it" else "${needs.size} need you: $it" },
+                    names(rises.map { it.sub.name })?.let { "$it went up" },
+                    money,
+                ),
+                money = money,
             )
         }
 
-        private fun names(all: List<String>): String? = when {
+        /** "Netflix, Figma and 3 more". */
+        internal fun names(all: List<String>): String? = when {
             all.isEmpty() -> null
             all.size <= NAMES + 1 -> all.joinToString(", ")
             else -> all.take(NAMES).joinToString(", ") + " and ${all.size - NAMES} more"

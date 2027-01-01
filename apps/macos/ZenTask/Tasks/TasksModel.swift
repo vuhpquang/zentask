@@ -387,7 +387,7 @@ final class TasksModel {
         WidgetFeed.update(core: core, index: idx)
         CalSlideFeed.update(core: core, index: idx)
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil { files.syncSoon() }
-        if let reminders { await reminders.reschedule(core.plannedReminders(index: idx, limit: 60)) }
+        if let reminders { await reminders.reschedule(core.plannedReminders(index: idx, limit: 60, subscriptions: false)) }
     }
 
     private var recomputeTask: _Concurrency.Task<Void, Never>?

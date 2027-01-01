@@ -2,6 +2,7 @@ package com.vuhpquang.zentask.subs
 
 import com.vuhpquang.zentask.habits.Stamp
 import com.vuhpquang.zentask.model.SubTerm
+import com.vuhpquang.zentask.notify.NotificationPlanner
 import kotlinx.datetime.LocalDate
 
 /** The words both apps and MCP use, so they say the same. */
@@ -23,6 +24,38 @@ object SubText {
         else -> "paused"
     }
 
+    /** "Every month", "Every 4 weeks". */
+    fun every(every: Int, unit: String): String = when {
+        unit !in UNITS -> "Paused"
+        every <= 1 -> "Every $unit"
+        else -> "Every $every ${unit}s"
+    }
+
+    /** "1 day before", "On the day". */
+    fun lead(days: Int): String = when {
+        days <= 0 -> "On the day"
+        days == 1 -> "1 day before"
+        else -> "$days days before"
+    }
+
+    /** "9:00" for minutes after midnight. */
+    fun clock(minutes: Int): String = "${minutes / 60}:${(minutes % 60).toString().padStart(2, '0')}"
+
+    /** "1 day before, 9:00" for a trial's "<days>@HH:mm". */
+    fun reminder(text: String): String = NotificationPlanner.parseCountdownReminder(text)?.let { (days, minutes) -> "${lead(days)}, ${clock(minutes)}" } ?: text
+
+    /** "today", "tomorrow", "in 31 days"; "3 days ago". */
+    fun away(days: Int): String = when {
+        days == 0 -> "today"
+        days == 1 -> "tomorrow"
+        days > 1 -> "in $days days"
+        days == -1 -> "yesterday"
+        else -> "${-days} days ago"
+    }
+
+    /** "Every 3 months", "Never": how often "Still using it?" comes. */
+    fun asked(months: Int): String = if (months <= 0) "Never" else every(months, SubTerm.MONTH)
+
     /** "260,000 ₫ · monthly", without an amount "monthly". */
     fun plan(p: SubPlan, currency: String): String =
         listOfNotNull(p.amount?.let { AmountText.show(it, currency) }, period(p.every, p.unit)).joinToString(" · ")
@@ -42,6 +75,17 @@ object SubText {
 
     /** "January" for a month (yyyyMM). */
     internal fun monthName(month: Int): String = LocalDate(month / 100, month % 100, 1).month.name.lowercase().replaceFirstChar { it.uppercase() }
+
+    /** "since Dec", with the year when that is ten months ago or more. */
+    internal fun since(stamp: Int, today: LocalDate): String = Stamp.date(stamp)?.let { "${MONTHS[it.month.ordinal]}${year(it, today)}" }.orEmpty()
+
+    /** "Mon" within a week, else "22 Jan": the short form for a widget. */
+    internal fun short(stamp: Int, today: LocalDate): String = when (val days = daysTo(stamp, today) ?: return "") {
+        0 -> "Today"
+        1 -> "Tomorrow"
+        in 2..6 -> Stamp.date(stamp)?.let { DAYS[it.dayOfWeek.ordinal] }.orEmpty()
+        else -> if (days < 0) late(-days) else day(stamp, today)
+    }
 
     /** "Jan 2027" for a day or a month (yyyyMM). */
     fun month(stamp: Int): String = (if (stamp > 999_999) stamp / 100 else stamp).let { m -> "${MONTHS.getOrElse(m % 100 - 1) { "?" }} ${m / 100}" }

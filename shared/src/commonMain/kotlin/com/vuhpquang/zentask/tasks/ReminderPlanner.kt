@@ -14,8 +14,9 @@ import kotlin.time.Instant
 
 /**
  * A local notification to schedule. [id] is stable for the same item + trigger, so rescheduling replaces it
- * (every planned id starts with `zt.`). [kind] is [KIND_TASK], [KIND_HABIT], [KIND_COUNTDOWN] or [KIND_SUMMARY];
- * [taskId] is the task (task kind), [habitId] + [stamp] the habit and its day (habit kind), [countdownId] the countdown.
+ * (every planned id starts with `zt.`). [kind] is [KIND_TASK], [KIND_HABIT], [KIND_COUNTDOWN], [KIND_SUMMARY] or one of the
+ * three of subscriptions; [taskId] is the task (task kind), [habitId] + [stamp] the habit and its day (habit kind),
+ * [countdownId] the countdown, [subId] + [stamp] the subscription and the date it is about.
  */
 data class PlannedReminder(
     val id: String,
@@ -33,6 +34,10 @@ data class PlannedReminder(
     val loud: Boolean = false,
     /** The habit's script mode ([com.vuhpquang.zentask.habits.HabitScript]); empty = no script. */
     val script: String = "",
+    /** The subscription; empty when it is about several, a card or the month: a press then opens the page. */
+    val subId: String = "",
+    /** Subscriptions: which buttons it has, [com.vuhpquang.zentask.subs.SubReminders.PAID] and the others there. */
+    val buttons: List<String> = emptyList(),
 ) {
     companion object {
         const val KIND_TASK = "task"
@@ -41,6 +46,12 @@ data class PlannedReminder(
         const val KIND_SUMMARY = "summary"
         /** Quit and limit habits: how did the day ([stamp]) go? */
         const val KIND_ASK = "ask"
+        /** A subscription renews, is due or late, or a card expires. */
+        const val KIND_SUB = "sub"
+        /** A trial ends, or "Still using it?". */
+        const val KIND_SUB_ASK = "subAsk"
+        /** What the month brings; [body] has one line for each thing. */
+        const val KIND_SUB_SUMMARY = "subSummary"
         /** Android only: an AND + arrive window opens; not a notification by itself. */
         const val KIND_PLACE_WINDOW = "placeWindow"
     }

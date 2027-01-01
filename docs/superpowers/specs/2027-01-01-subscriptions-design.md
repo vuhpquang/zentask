@@ -1,7 +1,8 @@
 # Subscriptions: what renews, what it costs, what to cancel
 
 Date: 2027-01-01 · Status: approved by the owner the same day (last section), being built piece by piece ·
-Canvas: https://claude.ai/artifact/A9RShk3NejwPFfCKFLSbkx (direction **C**, with its detail boards; A and B are kept for comparison)
+Canvas: https://claude.ai/artifact/A9RShk3NejwPFfCKFLSbkx (direction **C**, round 2, approved by the owner; the older pages are kept for comparison).
+Where this text and the canvas differ the canvas wins; corrected to it on 2027-01-01
 
 ## Why
 
@@ -14,7 +15,7 @@ the tools.
    none that is out of date: what was paid, moved or cancelled on one device goes away on the others at their next sync.
 2. Every payment is on record without typing anything for the ones that pay themselves, and can be put right when it went otherwise.
 3. Adding one takes one line of text, with or without an amount.
-4. Money is the quiet part: an amount is optional everywhere, and what it adds up to in a month and a year is one small line.
+4. Money is the quiet part: an amount is optional everywhere, and what it adds up to in a month and a year is one small line at the foot of the page.
 
 ## Not goals
 
@@ -63,12 +64,12 @@ Names below are file and wire format: add, never rename. Deleting is the `delete
 
 One for all of Subs, a synced setting, picked before anything else.
 
-- **Until it is picked** the page shows nothing but that choice: the currency of the device's region first, then the usual ones, any other ISO code
-  behind "Other". Every other way in waits for it: the one-line entry, the widget ("Pick a currency", opens the page), and the MCP tools, which
+- **Until it is picked** the page shows nothing but that choice: five of them, the currency of the device's region first, and a search field that finds
+  every other one by its name, code or sign ("kr", "won"). Every other way in waits for it: the one-line entry, the widget ("Pick a currency", opens the page), and the MCP tools, which
   answer that it has to be picked in the app first. A device that has just signed in syncs before it asks.
 - A single subscription has no currency of its own.
-- **Changing it** (Settings) converts nothing: every amount keeps its number, and the confirmation says so with one of the owner's own amounts: "Amounts
-  keep their numbers, nothing is converted: 260,000 ₫ becomes 260,000 USD". Changing it back gives exactly what was there. 9.99 stays 9.99 even in a
+- **Changing it** (Settings) converts nothing: every amount keeps its number, and the question "Change to US dollar?" says so with one of the owner's own amounts:
+  "Amounts keep their numbers. 260,000 ₫ becomes $260,000." Nothing is asked while there is no amount. Changing it back gives exactly what was there. 9.99 stays 9.99 even in a
   currency without decimals; only what is typed new has to fit the currency.
 - Two devices that pick different ones while apart end up with the one picked last.
 
@@ -114,10 +115,12 @@ devices that both press Paid for one date meet in the same two records.
 
 ### Money
 
-- It comes last: the month and the year are one small line on the page, and no line at all while nothing has an amount.
+- It comes last: the month and the year are one small line at the foot of the page ("2.6M ₫ a month · 31.4M ₫ a year", nothing about what is left), and
+  no line at all while nothing has an amount.
+- An amount is written the way its currency is: "260,000 ₫", "$9.99", "129 kr", "1.250 KWD".
 - Per year = amount × dates in a year: 12/N months, 1/N years, 1461/(28N) for weeks, 1461/(4N) for days, as exact fractions. Per month = per
   year ÷ 12, so a yearly plan is spread over its months. Rounded once, at the end, to what the currency can show.
-- "Left this month" is separate: real dates and real amounts, nothing spread.
+- "Left this month" is only in the MCP answer: real dates and real amounts, nothing spread. No screen and no notification says it.
 - Trials count 0 until they end, cancelled ones 0, those without an amount are left out.
 - **Shared:** the totals count the owner's part. The charge itself shows whole ("260,000 ₫ · my part 65,000 ₫").
 
@@ -149,10 +152,13 @@ stay shared. Ids come from the thing and its date (`zt.b.<subId>.<due>.<lead>`),
 | Card expires | 30 days before the end of its month, "4 to move" | Open |
 | Month summary | on the 1st, 9:00 | Open |
 
-- **The month summary says first what renews this month and what needs an answer**, then the money: what is left to pay, last month's total and the one
-  before, and each price that rose last month ("Netflix 220,000 → 260,000 ₫"). A rise is a new term with a higher amount for the same period. Without
+- **The month summary says first what renews this month ("12 renew in February") and what needs an answer**, cards too, then each price that rose last month,
+  and ends with the totals of the last two months ("January 2.4M ₫ · December 2.1M ₫"); nothing about what is left to pay. The short form says
+  "Netflix went up", the long one (Android, opened) "220,000 → 260,000 ₫". A rise is a new term with a higher amount for the same period. Without
   amounts the money lines are not there. Its words are one function in the shared core, `SubSummary`, for both apps and MCP.
-- **Renewals of one day are one notification** ("3 renew tomorrow"); the amount stands behind it, when there is one.
+- **Renewals of one day are one notification** ("3 renew tomorrow"); the amount stands behind it, when there is one (the sum only when all of them have one).
+  Two that would ask "Still using it?" on one day ask together. By hand, each has its own on the day and after it: it carries the button.
+- "Daily until paid" off = only on the day itself. A trial nobody answered is not announced a second time as a renewal; once kept it is one like any other.
 - **Every device rings by default** (owner). Each device plans for itself, as for tasks and habits. Each has its own switch, "Notify on this
   device", on everywhere at first, kept on that device and never synced: off on the tablet leaves the phone and the Mac as they are.
 - **No stale ones.** Just before it shows one, a device syncs (5 s at most) and looks again: paid, cancelled or moved meanwhile = nothing
@@ -162,16 +168,15 @@ stay shared. Ids come from the thing and its date (`zt.b.<subId>.<due>.<lead>`),
 
 ### Settings → Subscriptions (both apps)
 
-Currency · Notify on this device (on, per device) · Renewals (off, on the day, 1, 2, 3, 7 days before; yearly apart) and time · Daily until paid · Trials · Still using
-it? · Cards · Month summary (off, day, time) · Show on Today · Show in Calendar.
+Notify on this device (on, per device) · Renewals (off, on the day, 1, 2, 3, 7 days before), Yearly renewals, Time, By hand (every day until paid, or only on the
+day), Free trials, Still using it?, Cards, Month summary (off, day, time) · Show on Today, Show in Calendar · Currency, the last row.
 
 ## Where it shows
 
 ### The page
 
 Direction C of the canvas: **Needs you** (late, failed, trial ending, still using it?, card expiring), **Next 7 days**, **Later**,
-**Cancelled** (folded: usable until, then ended, each with Renew). The month, the year and what is left this month are one small line (the phone
-leaves the year out), not the head of the page. The groups, the words and the amounts are one function in the shared core, `SubBoard`, so Mac and Android can't differ: a trial needs you from
+**Cancelled** (folded: usable until, then ended, each with Renew). The month and the year are one small line at the very foot, not the head of the page. The groups, the words and the amounts are one function in the shared core, `SubBoard`, so Mac and Android can't differ: a trial needs you from
 3 days before it ends (or from its own reminder, if that is earlier) until Keep, "Next 7 days" is today and the six after it as in the task
 lists, a card shows from 30 days before the end of its month while something running is paid with it. Who owes shows in the details of the one they share. Detail column on the Mac and from 840 dp on tablets, a page
 on the phone. Directions A and B change the order, not the data.
@@ -199,13 +204,14 @@ opens the details; Paid is in its menu. Read-only: dragging would change a price
 
 ### Widgets
 
-Mac `zentask.subs` S (the next one) and M (the next three); Android `SubscriptionsWidget` from 2 × 2, resizable. By-hand
+No amounts on any of them. Before a currency is picked they say "Pick a currency" and open the page. Mac `zentask.subs` S (the next one) and M (how many need you,
+and the next three, late ones first); Android `SubscriptionsWidget` from 2 × 2, resizable. By-hand
 ones have a ring: the press goes through `widget-inbox/` (new kind `subscription`, the state wanted plus the due day) on the Mac and
 `TodayWidget.answer` on Android. New optional fields in `widget.json`, no new `version`.
 
 ### Search, Pulse
 
-Search finds subscriptions by name. New ids in both apps: `subscriptions` (area), `subscription_detail`, `subscription_editor`,
+Search finds subscriptions by name (`SubCenter.find`), without accents, running ones first. New ids in both apps: `subscriptions` (area), `subscription_detail`, `subscription_editor`,
 `subscription_add` (one line), `subscription_cancel`. No names, no amounts.
 
 ## One line of text
@@ -229,7 +235,7 @@ Amounts: `k`, `nghìn`, `tr`, `triệu`, `1.499.000` and `1,499,000`, with or wi
 Missing: monthly, from today, no amount.
 
 **Another currency's sign** is never taken as a number in silence: the words leave the name, the amount stays empty and the result carries them
-(`foreign`), so the app can ask what it is in the picked currency. `$` is the picked one when that is any dollar, `¥` for JPY and CNY; `US$`, `S$`,
+(`foreign`), so the app can ask for it ("How much is $20 in ₫?", `foreignQuestion`; leaving it empty adds it without an amount). `$` is the picked one when that is any dollar, `¥` for JPY and CNY; `US$`, `S$`,
 `A$` mean what they say. In an amount field such a text is no amount.
 
 ## MCP

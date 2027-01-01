@@ -13,8 +13,11 @@ object Currencies {
 
     fun isCode(code: String): Boolean = code.length == 3 && code.all { it in 'A'..'Z' } && code != "XXX"
 
-    /** How it is written after an amount: "₫", else the code. */
-    fun sign(code: String): String = if (code == "VND") "₫" else code
+    /** How it is written with an amount: "₫", "$", "kr", else the code. */
+    fun sign(code: String): String = CurrencyNames.BEFORE[code] ?: CurrencyNames.AFTER[code] ?: code
+
+    /** [number] with the sign where that currency has it: "260,000 ₫", "$9.99". */
+    internal fun write(number: String, code: String): String = CurrencyNames.BEFORE[code]?.let { it + number } ?: "$number ${sign(code)}"
 
     fun decimals(code: String): Int = when (code) {
         in NO_DECIMALS -> 0
@@ -45,13 +48,13 @@ object Currencies {
     }
 
     /** Whether [sign] as typed can stand for [currency]. */
-    internal fun means(sign: String, currency: String): Boolean = sign == currency.lowercase() || currency in SIGNS[sign].orEmpty()
+    internal fun means(sign: String, currency: String): Boolean = sign == currency.lowercase() || sign == sign(currency).lowercase() || currency in SIGNS[sign].orEmpty()
 
     /**
      * An amount in lower case text: what stands before the number, the number, its size ("k", "tr2") and what stands after it.
      */
     internal fun pattern(currency: String): Regex {
-        val all = (SIGNS.keys + currency.lowercase()).sortedByDescending { it.length }
+        val all = (SIGNS.keys + currency.lowercase() + sign(currency).lowercase()).sortedByDescending { it.length }
         val before = all.filter { !it.last().isLetter() || it.uppercase() in COMMON || it == currency.lowercase() }.joinToString("|", transform = Regex::escape)
         val after = all.joinToString("|", transform = Regex::escape)
         return Regex("((?:$before) ?)?(\\d+(?:[.,]\\d+)*)( ?(?:k|nghìn|nghin|ngàn|ngan|triệu|trieu|tr)(?:\\d{1,3})?)?( ?(?:$after)(?!\\d))?")
@@ -79,8 +82,20 @@ object AmountText {
         return if (rest.isEmpty()) whole else "$whole." + rest.padEnd(Currencies.decimals(currency), '0')
     }
 
-    /** "260,000 ₫", "9.99 USD". */
-    fun show(amount: Long, currency: String): String = "${number(amount, currency)} ${Currencies.sign(currency)}"
+    /** "260,000 ₫", "$9.99", "1.250 KWD". */
+    fun show(amount: Long, currency: String): String = Currencies.write(number(amount, currency), currency)
+
+    /** The same in a few characters, for a total: "2.6M ₫", "$12.5M"; below a million as [show]. */
+    fun short(amount: Long, currency: String): String {
+        val whole = amount / ONE
+        val (size, mark) = if (whole >= BILLION) BILLION to "B" else if (whole >= MILLION) MILLION to "M" else return show(round(amount, currency), currency)
+        val tenths = (whole * 10 + size / 2) / size
+        val text = number(tenths / 10 * ONE, currency) + if (tenths % 10 == 0L || tenths >= 1_000) "" else ".${tenths % 10}"
+        return Currencies.write(text + mark, currency)
+    }
+
+    private const val MILLION = 1_000_000L
+    private const val BILLION = 1_000_000_000L
 
     /**
      * "260k", "1tr2", "1.499.000", "9,99", with or without the sign of [currency]. Null when it isn't an amount in [currency]:

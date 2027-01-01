@@ -1,13 +1,18 @@
 package com.vuhpquang.zentask.subs
 
+import com.vuhpquang.zentask.calendar.CalendarEntry
 import com.vuhpquang.zentask.habits.Stamp
 import com.vuhpquang.zentask.model.EntityTypes
 import com.vuhpquang.zentask.model.PayCard
 import com.vuhpquang.zentask.model.Preference
 import com.vuhpquang.zentask.model.Sub
 import com.vuhpquang.zentask.store.ZenStore
+import com.vuhpquang.zentask.tasks.PlannedReminder
+import com.vuhpquang.zentask.tasks.QuickAddParser
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -35,15 +40,23 @@ class SubCenter(
     /** The one everything is in; null = not picked yet, and then nothing else works. */
     fun currency(): String? = store.subCurrency()
 
-    /** To pick from: [region], the currency of the device's region, first. Any other ISO code works too. */
-    fun currencies(region: String?): List<String> = Currencies.choices(region)
+    /**
+     * To pick from. For a blank [text] the first five: [region], the currency of the device's region, then the usual ones, with
+     * the picked one among them. Else every currency with that in its name, code or sign ("kr", "won", "sgd").
+     */
+    fun currencies(text: String, region: String?): List<SubCurrency> = CurrencyNames.find(text, region, currency())
 
-    /** What to confirm before [setCurrency]: nothing is converted. Null = there is nothing to confirm. */
-    fun confirmCurrency(code: String): String? {
+    /** The name and sign of [code]. */
+    fun currencyOf(code: String): SubCurrency = CurrencyNames.of(code)
+
+    /** What to ask before [setCurrency]: nothing is converted. Null = there is nothing to ask. */
+    fun confirmCurrency(code: String): CurrencyChange? {
         val now = currency()?.takeIf { it != code } ?: return null
         val amount = store.list(EntityTypes.subTerm).firstNotNullOfOrNull { it.amount }
             ?: store.list(EntityTypes.subPayment).firstNotNullOfOrNull { it.amount } ?: store.list(EntityTypes.subPerson).firstNotNullOfOrNull { it.part } ?: return null
-        return "Amounts keep their numbers, nothing is converted: ${AmountText.show(amount, now)} becomes ${AmountText.show(amount, code)}"
+        return CurrencyChange(
+            "Change to ${CurrencyNames.of(code).name}?", "Amounts keep their numbers. ${AmountText.show(amount, now)} becomes ${AmountText.show(amount, code)}.",
+        )
     }
 
     /** The first pick, and a change in Settings. */
@@ -76,6 +89,33 @@ class SubCenter(
 
     /** The month summary as of today; null when there is nothing to say. */
     fun summary(): SubSummary? = SubSummary.of(data(), prefs(), day(), zone())
+
+    /** Those with [text] in their name, without accents: running ones first. For the search of each app. */
+    fun find(text: String): List<SubRow> {
+        val typed = QuickAddParser.fold(text.trim().lowercase()).ifEmpty { return emptyList() }
+        return board().all.filter { typed in QuickAddParser.fold(it.sub.name.lowercase()) }
+            .sortedWith(compareBy({ it.sub.cancelledOn != null }, { !QuickAddParser.fold(it.sub.name.lowercase()).startsWith(typed) }, { it.sub.name.lowercase() }))
+    }
+
+    // ---- Today, the calendar, widgets, notifications ----
+
+    /** The card "Renewals" on Today; empty when nothing is due, late or paid today, and when it is switched off. */
+    fun renewalsToday(): List<SubRow> = SubDays.today(data(), prefs(), day(), zone())
+
+    internal fun calendar(first: LocalDate, count: Int): List<CalendarEntry> = SubDays.calendar(data(), prefs(), first, count, day(), zone())
+
+    /** What a widget shows today and on each of the [days] days after it, with up to [rows] lines. */
+    fun widget(days: Int, rows: Int): List<SubWidget> {
+        val data = data()
+        val prefs = prefs()
+        return (0..days).map { SubDays.widget(data, prefs, day().plus(it, DateTimeUnit.DAY), zone(), rows) }
+    }
+
+    /** This device's notifications about subscriptions; the app asks for them through `plannedReminders`. */
+    fun reminders(): List<PlannedReminder> = SubReminders.plan(data(), prefs(), clock(), zone())
+
+    /** Which of the notifications on screen ([shown] are their ids) to take away: paid, moved, kept or cancelled since. */
+    fun outdated(shown: List<String>): List<String> = if (shown.none { it.startsWith(SubReminders.PREFIX) }) emptyList() else SubReminders.outdated(shown, data(), prefs(), day())
 
     /** One line of text as it is typed; [ignored] are the offsets of washed words that were dismissed. Null until a currency is picked. */
     fun read(text: String, ignored: Set<Int>): SubscriptionDraftText? = currency()?.let { SubscriptionParser.parse(text, day(), it, ignored) }

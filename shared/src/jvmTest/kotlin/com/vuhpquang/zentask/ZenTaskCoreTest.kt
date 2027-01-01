@@ -1,7 +1,14 @@
 package com.vuhpquang.zentask
 
+import com.vuhpquang.zentask.habits.Stamp
 import com.vuhpquang.zentask.model.EntityTypes
+import com.vuhpquang.zentask.subs.SubDraft
+import com.vuhpquang.zentask.subs.SubPlan
 import com.vuhpquang.zentask.ticktick.SAMPLE_CSV
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.plus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -58,5 +65,24 @@ class ZenTaskCoreTest {
         assertEquals("hide", core.smartListMode(com.vuhpquang.zentask.tasks.SmartList.TODAY))
         assertEquals("nonempty", core.smartListMode(com.vuhpquang.zentask.tasks.SmartList.TRASH))
         core.close()
+    }
+
+    /** Subscriptions reach Today, the calendar and the notifications; those only where this device wants them, and never as tasks. */
+    @Test
+    fun subscriptionsReachTodayTheCalendarAndNotifications() = kotlinx.coroutines.test.runTest {
+        val core = ZenTaskCore(dbPath = null)
+        core.subscriptions.setCurrency("VND")
+        val today = core.subscriptions.today()
+        val sub = core.subscriptions.actions.create(SubDraft("Netflix", SubPlan(), today))
+        val index = core.loadIndex()
+        val board = core.todayBoard(index)
+        assertEquals(listOf(sub.id), board.renewals.map { it.sub.id })
+        assertEquals(0, board.taskCount + board.eventCount + board.allDay.size + board.overdue.size)
+        val day = Stamp.date(today)!!.atStartOfDayIn(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+        assertEquals(listOf("${sub.id}@$today"), core.calendarDays(day, 1).single().allDay.map { it.id })
+        assertTrue(core.plannedReminders(index).none { it.kind.startsWith("sub") })
+        core.subscriptions.actions.moveNext(sub.id, core.subscriptions.schedule(sub.id)!!.plan!!, Stamp.of(Stamp.date(today)!!.plus(5, DateTimeUnit.DAY)))
+        assertTrue(core.plannedReminders(index, 60, subscriptions = true).any { it.subId == sub.id })
+        assertEquals(core.subscriptions.reminders().size, core.plannedReminders(index, 60, subscriptions = true).size)
     }
 }

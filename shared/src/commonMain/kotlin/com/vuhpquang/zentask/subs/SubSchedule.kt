@@ -101,6 +101,9 @@ class SubSchedule(val sub: Sub, terms: List<SubTerm>, payments: List<SubPayment>
     /** Every date up to today, oldest first. */
     fun past(): List<SubDue> = first()?.let { dates(it, today) }.orEmpty()
 
+    /** Somebody said what became of this date. */
+    internal fun recorded(due: Int): Boolean = (recorded[due]?.state ?: SubPayment.NONE) != SubPayment.NONE
+
     internal fun planAt(stamp: Int): SubPlan? = termOn(stamp)?.plan
 
     /** The first date on or after [stamp]. */

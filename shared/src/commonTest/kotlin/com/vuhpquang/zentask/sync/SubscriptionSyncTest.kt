@@ -146,7 +146,7 @@ class SubscriptionSyncTest {
         second.store.applyRemote(one.map { it.record }); first.store.applyRemote(two.map { it.record })
         for (d in listOf(first, second)) {
             assertEquals("USD", d.center.currency(), "the one picked last")
-            assertEquals("275,000 USD", d.row(s.id).amountText, "the number stays")
+            assertEquals("\$275,000", d.row(s.id).amountText, "the number stays")
             assertEquals(6, d.center.prefs().askEvery)
         }
     }

@@ -5,6 +5,7 @@ import com.vuhpquang.zentask.calendar.CalendarEntry
 import com.vuhpquang.zentask.habits.CountdownCard
 import com.vuhpquang.zentask.habits.HabitRow
 import com.vuhpquang.zentask.model.Task
+import com.vuhpquang.zentask.subs.SubRow
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -30,6 +31,7 @@ data class ScheduleItem(
 /**
  * The Today screen (spec 2026-12-19-ui-revamp §3): today's habits, the Schedule (events and timed tasks),
  * Any time (today's tasks without a time) and Overdue (open tasks dated before today), plus the header counts.
+ * [renewals] are subscriptions, not tasks: they are in no count, streak or goal.
  */
 data class TodayBoard(
     val habits: List<HabitRow>,
@@ -47,6 +49,8 @@ data class TodayBoard(
     val doneToday: List<Task> = emptyList(),
     /** The next countdowns (today or later), soonest first. */
     val countdowns: List<CountdownCard> = emptyList(),
+    /** The card "Renewals": due, renewing, late, failed or paid today; empty = no card. */
+    val renewals: List<SubRow> = emptyList(),
 ) {
     val eventCount: Int get() = allDay.count { it.kind == "event" } + schedule.count { !it.isTask }
     val taskCount: Int get() = schedule.count { it.isTask } + anyTime.size
@@ -61,7 +65,7 @@ data class TodayBoard(
          * they come from [index] and [habits] so calendar filters never hide a task from Today).
          */
         fun build(index: TaskIndex, day: CalendarDay?, habits: List<HabitRow>, now: Instant, zone: TimeZone, countdowns: List<CountdownCard> = emptyList(),
-                  prefs: TimelinePrefs = TimelinePrefs()): TodayBoard {
+                  prefs: TimelinePrefs = TimelinePrefs(), renewals: List<SubRow> = emptyList()): TodayBoard {
             val today = now.toLocalDateTime(zone).date
             val colours = index.projects.associate { it.id to it.color }
             val rows = index.rows(TaskFilter.Smart(SmartList.TODAY), now, zone)
@@ -85,7 +89,7 @@ data class TodayBoard(
                 t.isDone && t.trashedAt == null && t.completedAt?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(zone).date == today } == true
             }.sortedByDescending { it.completedAt }
             val soon = countdowns.filter { it.countdown.archivedAt == null && !it.countdown.deleted && it.daysLeft >= 0 }.sortedBy { it.daysLeft }.take(COUNTDOWNS)
-            return TodayBoard(todaysHabits, allDay, schedule, anyTime, overdue, suggestions, TaskSuggestions.lists(suggestions, index), doneToday, soon)
+            return TodayBoard(todaysHabits, allDay, schedule, anyTime, overdue, suggestions, TaskSuggestions.lists(suggestions, index), doneToday, soon, renewals)
         }
     }
 }

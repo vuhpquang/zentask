@@ -439,7 +439,7 @@ class SubscriptionActions(
     private fun text(text: String): String = text.trim().also { require(!CardName.holdsNumber(it)) { CardName.REFUSED } }
     private fun cardName(text: String): String = name(text).also { require(!CardName.isNumber(it)) { "Use a name, not a number" } }
     private fun tone(tone: String?): String? = tone?.takeIf { it in HabitIcons.TONES }
-    private fun icon(id: String?): String? = HabitIcons.byId(id)?.id
+    private fun icon(id: String?): String? = if (id == SubLook.LETTER) id else HabitIcons.byId(id)?.id
     private fun part(part: Long?): Long? = part?.also { require(it in 0..AmountText.MAX) { "That part is too large" } }
     private fun month(month: Int?): Int? = month?.also { require(Stamp.date(it * 100 + 1) != null) { "Give the month it expires as yyyyMM" } }
 
@@ -462,6 +462,6 @@ class SubscriptionActions(
         private val CANCEL = setOf("cancelledOn", "usableUntil")
 
         private fun termId(subId: String, from: Int) = "term_${subId}_$from"
-        private fun paymentId(subId: String, due: Int) = "pay_${subId}_$due"
+        internal fun paymentId(subId: String, due: Int) = "pay_${subId}_$due"
     }
 }

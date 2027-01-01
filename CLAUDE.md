@@ -72,7 +72,10 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
     (place, mac, power, after) fire live on a device, times are planned ahead.
   - `subs/` — Subscriptions (spec `2027-01-01-subscriptions-design.md`; no screen yet): `core.subscriptions` = `SubCenter` is the one door for
     the UIs and MCP: `board()` (`SubBoard`: the page's groups, words and amounts), `details`, `summary` (`SubSummary`, the month summary), `read` (one
-    line, `SubscriptionParser`), `amount` (an amount field), `actions` (`SubscriptionActions`; what it refuses is an `IllegalArgumentException` to show as it is).
+    line, `SubscriptionParser`), `amount` (an amount field), `actions` (`SubscriptionActions`; what it refuses is an `IllegalArgumentException` to show as it is),
+    `renewalsToday`, `widget(days, rows)` (no amounts), `find` (search), `outdated(shown)` (notifications to take away). All words come from here, so both apps and MCP say the same.
+    Notifications: `SubReminders`, in `core.plannedReminders(index, limit, subscriptions)`, kinds `sub`, `subAsk`, `subSummary` with their `buttons`; the last parameter is the
+    device's own switch. Calendar entries have kind `subscription` and a `SubDay`. `SubServices` = the table of known services (icon, tone, cancel page), `SubUsage` = Pulse ids.
     **One currency for everything**, the Preference `subscriptions.currency`: null = not picked, then the board is empty and nothing can be created.
     Amounts are thousandths (`Long`) without a currency, so changing it changes no record; null = no amount, which every part must work with.
     What pays itself is never stored; dates come from `subTerm`s alone (`SubSchedule`), counted from a term's first day.

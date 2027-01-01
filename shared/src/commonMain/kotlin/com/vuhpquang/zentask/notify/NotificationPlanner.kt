@@ -23,8 +23,8 @@ import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
 
 /**
- * Every local notification to schedule (spec §15): task reminders, habit reminders, countdowns and the
- * morning summary, soonest first, at most [limit] (macOS keeps 64 pending per app; snoozes need room).
+ * Every local notification to schedule (spec §15): task reminders, habit reminders, countdowns, the
+ * morning summary and subscriptions, soonest first, at most [limit] (macOS keeps 64 pending per app; snoozes need room).
  * Pure: the platforms store nothing but these, and re-plan whenever the data or the settings change.
  */
 object NotificationPlanner {
@@ -46,6 +46,8 @@ object NotificationPlanner {
         now: Instant,
         zone: TimeZone,
         limit: Int = 60,
+        /** From [com.vuhpquang.zentask.subs.SubReminders], where this device notifies about them. */
+        subscriptions: List<PlannedReminder> = emptyList(),
     ): List<PlannedReminder> {
         val today = now.toLocalDateTime(zone).date
         val from = now.toEpochMilliseconds()
@@ -54,6 +56,7 @@ object NotificationPlanner {
         if (prefs.habits) out += habits(habits, checkins, today, zone, from)
         if (prefs.countdowns) out += countdowns(countdowns, prefs, today, zone, from)
         if (prefs.summary) out += summaries(tasks, dayOf, prefs, today, zone, from)
+        out += subscriptions
         return out.sortedBy { it.fireAt }.take(limit)
     }
 

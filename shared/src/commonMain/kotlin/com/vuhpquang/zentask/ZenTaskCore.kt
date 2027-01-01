@@ -262,7 +262,7 @@ class ZenTaskCore(
     fun todayBoard(index: TaskIndex): com.vuhpquang.zentask.tasks.TodayBoard {
         val z = zone()
         val day = calendarDays(today().atStartOfDayIn(z).toEpochMilliseconds(), 1).firstOrNull()
-        return com.vuhpquang.zentask.tasks.TodayBoard.build(index, day, habitRows(), now(), z, countdownCards(), timelinePrefs())
+        return com.vuhpquang.zentask.tasks.TodayBoard.build(index, day, habitRows(), now(), z, countdownCards(), timelinePrefs(), subscriptions.renewalsToday())
     }
 
     /** What is known of tomorrow, for places that show it once today is empty. No habits; its "overdue" is what is still open today. */
@@ -475,6 +475,7 @@ class ZenTaskCore(
             options, store.list(EntityTypes.habit), store.list(EntityTypes.habitCheckin), store.list(EntityTypes.project),
             checklist = if (options.showChecklist) store.list(EntityTypes.checklistItem) else emptyList(),
             focus = if (options.showFocus) store.list(EntityTypes.focusRecord) else emptyList(),
+            subscriptions = subscriptions.calendar(first, count),
         )
     }
 
@@ -564,13 +565,15 @@ class ZenTaskCore(
 
     /**
      * Every local notification to schedule: task reminders, habit reminders, countdowns and the morning
-     * summary (per the notification settings), soonest first, at most [limit].
+     * summary (per the notification settings), soonest first, at most [limit]. [subscriptions]: whether this device notifies
+     * about those, its own setting.
      */
-    fun plannedReminders(index: TaskIndex, limit: Int = 60): List<PlannedReminder> {
+    fun plannedReminders(index: TaskIndex, limit: Int = 60, subscriptions: Boolean = false): List<PlannedReminder> {
         val z = zone()
         return NotificationPlanner.plan(
             notificationPrefs(), index.allTasks, { index.day(it, z) }, store.list(EntityTypes.habit),
             store.list(EntityTypes.habitCheckin), store.list(EntityTypes.countdown), now(), z, limit,
+            subscriptions = if (subscriptions) this.subscriptions.reminders() else emptyList(),
         )
     }
 

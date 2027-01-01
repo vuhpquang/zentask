@@ -11,13 +11,14 @@ class AmountsTest {
     @Test
     fun amountsReadAsPeopleWriteThem() {
         assertEquals("260,000 ₫", AmountText.show(260_000_000, "VND"))
-        assertEquals("20 USD", AmountText.show(20_000, "USD"))
-        assertEquals("9.99 USD", AmountText.show(9_990, "USD"))
-        assertEquals("9.90 USD", AmountText.show(9_900, "USD"))
-        assertEquals("1,200.05 EUR", AmountText.show(1_200_050, "EUR"))
-        assertEquals("1,250 JPY", AmountText.show(1_250_000, "JPY"))
+        assertEquals("\$20", AmountText.show(20_000, "USD"))
+        assertEquals("\$9.99", AmountText.show(9_990, "USD"))
+        assertEquals("\$9.90", AmountText.show(9_900, "USD"))
+        assertEquals("€1,200.05", AmountText.show(1_200_050, "EUR"))
+        assertEquals("¥1,250", AmountText.show(1_250_000, "JPY"))
         assertEquals("1.250 KWD", AmountText.show(1_250, "KWD"))
         assertEquals("0 ₫", AmountText.show(0, "VND"))
+        assertEquals("129 kr", AmountText.show(129_000, "SEK"))
     }
 
     @Test
@@ -25,7 +26,7 @@ class AmountsTest {
         for (amount in listOf(260_000_000L, 9_990L, 1_250L, AmountText.MAX)) for (code in listOf("VND", "USD", "KWD", "JPY")) {
             assertEquals(amount / 1000.0, AmountText.number(amount, code).replace(",", "").toDouble(), "$amount $code")
         }
-        assertEquals("260,000 USD", AmountText.show(260_000_000, "USD"))
+        assertEquals("\$260,000", AmountText.show(260_000_000, "USD"))
         assertEquals("9.99 ₫", AmountText.show(9_990, "VND"))
     }
 
@@ -59,6 +60,37 @@ class AmountsTest {
         for (code in listOf("SGD", "AUD", "USD")) assertEquals(15_000, AmountText.read("$15", code), code)
         for (code in listOf("JPY", "CNY")) assertEquals(1_500_000, AmountText.read("¥1500", code), code)
         assertEquals(100_000, AmountText.read("100 php", "PHP"))
+    }
+
+    /** Whatever an amount is shown as can be typed back into its field. */
+    @Test
+    fun everySignIsReadBack() {
+        for (code in CurrencyNames.BEFORE.keys + CurrencyNames.AFTER.keys + "KWD" + "CHF") assertEquals(1_234_000, AmountText.read(AmountText.show(1_234_000, code), code), code)
+    }
+
+    @Test
+    fun aTotalTakesAFewCharacters() {
+        fun vnd(whole: Long) = AmountText.short(whole * AmountText.ONE, "VND")
+        assertEquals(listOf("0 ₫", "130,000 ₫", "999,999 ₫", "1M ₫", "2.6M ₫", "31.4M ₫", "100M ₫", "4.4B ₫"), listOf(0L, 130_000, 999_999, 1_000_000, 2_560_000, 31_440_000, 99_960_000, 4_400_000_000).map(::vnd))
+        assertEquals("\$8.33", AmountText.short(8_333, "USD"))
+        assertEquals("\$1.2M", AmountText.short(1_200_000_000, "USD"))
+    }
+
+    @Test
+    fun currenciesAreFoundByNameCodeAndSign() {
+        fun codes(text: String, region: String? = "VND", picked: String? = null) = CurrencyNames.find(text, region, picked).map { it.code }
+        assertEquals(listOf("VND", "USD", "EUR", "GBP", "JPY"), codes(""))
+        assertEquals(listOf("SGD", "VND", "USD", "EUR", "GBP"), codes("", "SGD"))
+        assertEquals(listOf("VND", "USD", "EUR", "GBP", "CHF"), codes("  ", picked = "CHF"), "the picked one is always there")
+        assertEquals(listOf("DKK", "ISK", "NOK", "KRW", "SEK"), codes("kr"))
+        assertEquals(listOf("VND"), codes("dong"))
+        assertEquals(listOf("PLN"), codes("zloty"), "without its accents")
+        assertEquals(listOf("KPW", "KRW"), codes("won"))
+        assertEquals(listOf("CHF"), codes("swiss"))
+        assertTrue(codes("nothing like it").isEmpty())
+        assertEquals("Vietnamese dong ₫", CurrencyNames.of("VND").title)
+        assertEquals("Kuwaiti dinar", CurrencyNames.of("KWD").title)
+        for (c in CurrencyNames.find("a", null, null) + CurrencyNames.find("s", null, null)) assertTrue(Currencies.isCode(c.code) && c.name.length > 3, c.toString())
     }
 
     @Test

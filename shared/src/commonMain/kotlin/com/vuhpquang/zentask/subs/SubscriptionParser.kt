@@ -20,6 +20,8 @@ data class SubscriptionDraftText(
     val foreign: String?,
     /** "$20 isn't in ₫", to say it with. */
     val foreignText: String?,
+    /** "How much is $20 in ₫?": the title over an empty amount field. */
+    val foreignQuestion: String?,
     val every: Int,
     val unit: String,
     /** The first date, yyyyMMdd: today when none was given. */
@@ -119,7 +121,8 @@ object SubscriptionParser {
         val first = trial ?: from ?: today
         return SubscriptionDraftText(
             name = reader.rest(), amount = amount, amountText = amount?.let { AmountText.show(it, currency) },
-            foreign = foreign, foreignText = foreign?.let { "$it isn't in ${Currencies.sign(currency)}" }, every = every, unit = unit, from = Stamp.of(first),
+            foreign = foreign, foreignText = foreign?.let { "$it isn't in ${Currencies.sign(currency)}" },
+            foreignQuestion = foreign?.let { "How much is $it in ${Currencies.sign(currency)}?" }, every = every, unit = unit, from = Stamp.of(first),
             trialEnds = trial?.let(Stamp::of), pays = pays, tokens = reader.tokens.sortedBy { it.start }, cardNumber = CardName.holdsNumber(text), day = Steps.dayOfMonth(first, day),
         )
     }
