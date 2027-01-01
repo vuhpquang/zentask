@@ -7,7 +7,7 @@ import kotlinx.serialization.json.jsonObject
 
 /**
  * One kind of synced record. [name] is the persisted entity name (file format: never rename).
- * [clientWritable] is false for records only the server produces (calendar data).
+ * [clientWritable] is false for records only the server produces (calendar data, exchange rates).
  */
 class EntityType<T : Entity>(
     val name: String,
@@ -36,14 +36,21 @@ object EntityTypes {
     val place = EntityType("place", Place.serializer())
     val reward = EntityType("reward", Reward.serializer())
     val coinEntry = EntityType("coinEntry", CoinEntry.serializer())
+    val sub = EntityType("subscription", Sub.serializer())
+    val subTerm = EntityType("subTerm", SubTerm.serializer())
+    val subPayment = EntityType("subPayment", SubPayment.serializer())
+    val subPerson = EntityType("subPerson", SubPerson.serializer())
+    val payCard = EntityType("payCard", PayCard.serializer())
     val calendarAccount = EntityType("calendarAccount", CalendarAccount.serializer(), clientWritable = false)
     val calendarSource = EntityType("calendarSource", CalendarSource.serializer(), clientWritable = false)
     val calendarEvent = EntityType("calendarEvent", CalendarEvent.serializer(), clientWritable = false)
+    val exchangeRate = EntityType("exchangeRate", ExchangeRate.serializer(), clientWritable = false)
 
     val all: List<EntityType<*>> = listOf(
         projectGroup, project, column, task, checklistItem, tag, filter,
         habit, habitSection, habitCheckin, countdown, preference, focusRecord, taskTemplate, attachment, place, reward, coinEntry,
-        calendarAccount, calendarSource, calendarEvent,
+        sub, subTerm, subPayment, subPerson, payCard,
+        calendarAccount, calendarSource, calendarEvent, exchangeRate,
     )
 
     private val byName = all.associateBy { it.name }

@@ -46,7 +46,8 @@ class EntitiesTest {
             listOf(
                 "projectGroup", "project", "column", "task", "checklistItem", "tag", "filter",
                 "habit", "habitSection", "habitCheckin", "countdown", "preference", "focusRecord", "taskTemplate", "attachment", "place", "reward", "coinEntry",
-                "calendarAccount", "calendarSource", "calendarEvent",
+                "subscription", "subTerm", "subPayment", "subPerson", "payCard",
+                "calendarAccount", "calendarSource", "calendarEvent", "exchangeRate",
             ),
             EntityTypes.all.map { it.name },
         )
@@ -55,12 +56,33 @@ class EntitiesTest {
     }
 
     @Test
-    fun calendarTypesAreServerOwned() {
+    fun calendarsAndRatesAreServerOwned() {
         assertEquals(
-            setOf("calendarAccount", "calendarSource", "calendarEvent"),
+            setOf("calendarAccount", "calendarSource", "calendarEvent", "exchangeRate"),
             EntityTypes.all.filterNot { it.clientWritable }.map { it.name }.toSet(),
         )
     }
+
+    /** File and wire format: a name here is for ever. Add to the end, never rename or remove. */
+    @Test
+    fun subscriptionFieldNamesAreStable() {
+        val common = setOf("id", "createdAt", "updatedAt", "deleted", "ticktickId")
+        fun names(type: EntityType<*>) = (roundTripFields(type) - common).joinToString(" ")
+        assertEquals("name iconId tone note cancelUrl cardId trialEnds trialRemind cancelledOn usableUntil askEvery keptOn sortOrder", names(EntityTypes.sub))
+        assertEquals("subId from amount currency every unit day pays counts", names(EntityTypes.subTerm))
+        assertEquals("subId due state paidOn amount currency cardId", names(EntityTypes.subPayment))
+        assertEquals("subId name part paidUntil", names(EntityTypes.subPerson))
+        assertEquals("name tone expires archived", names(EntityTypes.payCard))
+        assertEquals("currency rate day source", names(EntityTypes.exchangeRate))
+        assertEquals(
+            "renewalDays renewalDaysYearly renewalMinutes dailyUntilPaid trials trialRemind askEvery cards summary summaryDay summaryMinutes today calendar rates",
+            ZenJson.encodeToJsonElement(com.vuhpquang.zentask.subs.SubPrefs.serializer(), com.vuhpquang.zentask.subs.SubPrefs()).let { it as kotlinx.serialization.json.JsonObject }.keys.joinToString(" "),
+        )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun roundTripFields(type: EntityType<*>): List<String> =
+        (type as EntityType<Entity>).let { it.toFields(it.fromFields(mapOf("id" to JsonPrimitive("x")))).keys.toList() }
 
     @Test
     fun draftTaskHasInboxAndUuid() {

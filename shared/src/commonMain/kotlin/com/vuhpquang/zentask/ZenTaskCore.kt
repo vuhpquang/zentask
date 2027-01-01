@@ -125,6 +125,8 @@ class ZenTaskCore(
     val habitActions: HabitActions = HabitActions(store)
     /** Boards, stacks, rewards, the review and reminder rules. */
     val habits: com.vuhpquang.zentask.habits.HabitCenter = com.vuhpquang.zentask.habits.HabitCenter(store)
+    /** The Subscriptions page, details, settings and everything that can be done to one. */
+    val subscriptions: com.vuhpquang.zentask.subs.SubCenter = com.vuhpquang.zentask.subs.SubCenter(store)
     val attachmentActions: com.vuhpquang.zentask.tasks.AttachmentActions = com.vuhpquang.zentask.tasks.AttachmentActions(store)
     val placeActions: com.vuhpquang.zentask.tasks.PlaceActions = com.vuhpquang.zentask.tasks.PlaceActions(store)
 

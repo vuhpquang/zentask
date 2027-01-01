@@ -149,6 +149,37 @@ class SyncEngineTest {
     }
 
     @Test
+    fun changesAnOlderServerRefusedGoOutOnceAtTheNextStart() = runTest {
+        var knows = false
+        store.put(EntityTypes.sub, com.vuhpquang.zentask.model.Sub(id = "s1", name = "Netflix"))
+        val server: suspend MockRequestHandleScope.(SyncRequest) -> HttpResponseData = { req ->
+            ok(SyncResponse("srv", 1, emptyList(), false, rejected = if (knows) emptyList() else req.changes.map { RejectedChange(it.entity, it.id, "bad_request") }))
+        }
+        val first = engine(server)
+        first.syncOnce()
+        assertEquals(listOf("s1"), store.parked().map { it.first.id })
+        repeat(3) { first.syncOnce() }
+        assertEquals(1, requests.count { it.changes.isNotEmpty() }, "not asked again and again while the app runs")
+        // The next start, the server is still the old one: asked once, kept.
+        requests.clear()
+        engine(server).also { it.syncOnce(); it.syncOnce() }
+        assertEquals(1, requests.count { it.changes.isNotEmpty() })
+        assertEquals(listOf("s1"), store.parked().map { it.first.id })
+        // The server was updated meanwhile; the first try of this start finds no network.
+        requests.clear()
+        knows = true
+        var offline = true
+        val updated = engine { if (offline) throw IOException("offline") else server(it) }
+        updated.syncOnce()
+        offline = false
+        assertIs<SyncStatus.Synced>(updated.syncOnce())
+        assertTrue(store.parked().isEmpty() && store.pending(10).isEmpty())
+        requests.clear()
+        engine(server).syncOnce()
+        assertTrue(requests.single().changes.isEmpty(), "sent once, not at every start")
+    }
+
+    @Test
     fun clockSkewRejectionRestampsAndRetries() = runTest {
         val future = Hlc(wall + 48 * 3_600_000L, 0, store.nodeId).encode()
         store.applyRemote(listOf(SyncRecord("task", "t1", mapOf("id" to kotlinx.serialization.json.JsonPrimitive("t1")), mapOf("id" to future))))

@@ -40,7 +40,7 @@ Names below are file and wire format: add, never rename. Deleting is the `delete
 | Entity | Id | Fields | Written by |
 |---|---|---|---|
 | `subscription` | random | `name`, `iconId`, `tone`, `note`, `cancelUrl`, `cardId`, `trialEnds`, `trialRemind`, `cancelledOn`, `usableUntil`, `askEvery`, `keptOn`, `sortOrder` | apps, MCP |
-| `subTerm` | `term_<subId>_<from>` or `term_<subId>_p<due>` | `subId`, `from`, `amount`, `currency`, `every`, `unit` (`day`, `week`, `month`, `year`), `day` (1 to 31), `pays` (`auto`, `hand`), `counts` (`due`, `paid`) | apps, MCP |
+| `subTerm` | `term_<subId>_<from>` or `term_<subId>_p<due>` | `subId`, `from`, `amount`, `currency`, `every`, `unit` (`day`, `week`, `month`, `year`, `none` = a pause), `day` (1 to 31), `pays` (`auto`, `hand`), `counts` (`due`, `paid`) | apps, MCP |
 | `subPayment` | `pay_<subId>_<due>` | `subId`, `due`, `state` (0 none, 1 paid, 2 failed, 3 skipped), `paidOn`, `amount`, `currency`, `cardId` | apps, MCP |
 | `subPerson` | random | `subId`, `name`, `part` (null = equal), `paidUntil` | apps, MCP |
 | `payCard` | random | `name`, `tone`, `expires` (`yyyyMM`, null for a wallet or a bank), `archived` | apps, MCP |
@@ -69,6 +69,7 @@ The n-th date is always counted from the term's first day, never from the date b
 | Yearly on 29 Feb | 28 Feb, and 29 Feb in leap years |
 | Every N weeks or days | first day + 7N or N days, n times |
 | A new price, plan or date | a new term from that day; the old term's dates stop the day before |
+| Next date moved later, renewed after a while | a pause (`unit` = `none`) from the old date until the new term, so the time in between has no dates |
 | Added today | the list starts at the next date given. Nothing is invented for the past |
 
 ### Paid, late, failed, corrected
@@ -84,7 +85,8 @@ The n-th date is always counted from the term's first day, never from the date b
 | Several dates missed | — | The oldest first, "3 late"; Paid all in the menu |
 
 Paying late by hand doesn't move the schedule (`counts` = `due`). For a service that starts again from the day it is paid (`paid`, a gym),
-Paid also writes the term `term_<subId>_p<due>` that starts one period after `paidOn`. Dates therefore always come from terms alone, and two
+Paid also writes the term `term_<subId>_p<due>` that starts one period after `paidOn`, or after the due day when it is paid early, so nobody
+loses the days they had left. While one is late the next date isn't known and none is shown. Dates therefore always come from terms alone, and two
 devices that both press Paid for one date meet in the same two records.
 
 ### Trial, cancelled, ended
@@ -183,7 +185,9 @@ while something is paid in another currency).
 
 Direction C of the canvas: **Needs you** (late, failed, trial ending, still using it?, card expiring), **Next 7 days**, **Later**,
 **Cancelled** (folded: usable until, then ended, each with Renew), with the month, the year and what is left this month in one line above (the
-phone leaves the year out). Who owes shows in the details of the one they share. Detail column on the Mac and from 840 dp on tablets, a page
+phone leaves the year out). The groups are one function in the shared core, `SubBoard`, so Mac and Android can't differ: a trial needs you from
+3 days before it ends (or from its own reminder, if that is earlier) until Keep, "Next 7 days" is today and the six after it as in the task
+lists, a card shows from 30 days before the end of its month while something running is paid with it. Who owes shows in the details of the one they share. Detail column on the Mac and from 840 dp on tablets, a page
 on the phone. Directions A and B change the order, not the data.
 
 **Paid is on every row, at the left**, in the list, on Today and in the details:
