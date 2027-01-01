@@ -50,7 +50,7 @@ step "Committing and tagging $TAG"
 git add "$VERSION_FILE"
 git commit -q -m "release(desktop): $TAG
 
-Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 git tag -a "$TAG" -m "ZenTask desktop $VERSION"
 
 if [[ "$PUBLISH" == "0" ]]; then
