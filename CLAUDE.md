@@ -183,8 +183,8 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   exists). `applicationId com.vuhpquang.zentask` (`.dev` for debug), minSdk 34 (SQLite with `json_extract`),
   compileSdk 37, versionCode from `VERSION`. `ZenTaskApplication` sets `AndroidPlatform.context`; `ZenApp` owns
   `ZenTaskCore` (DB `zentask.db`), the server token (SharedPreferences), `index`/`revision` StateFlows and sync.
-  UI: `MainActivity` (bottom tabs `Area` Today/Calendar/Habits/Rewards/Lists; `Tool` Countdown/Focus/Matrix as tiles in Lists, opened as
-  pages `tool:<name>`), `ui/TodayScreen.kt` (shared `TodayBoard`; prefs `zentask` `today.showHabits`; `ProgressStrip` → `ui/ProgressScreen.kt`), `ui/TasksScreen.kt` (Lists
+  UI: `MainActivity` (bottom tabs `Area` Today/Calendar/Habits/Subs/Lists; `Tool` Rewards/Countdown/Focus/Matrix as tiles in Lists, opened as
+  pages `tool:<name>`; `opening()` turns a stored "Rewards" tab into the tool, tested in `OpeningTest`), `ui/TodayScreen.kt` (shared `TodayBoard`; prefs `zentask` `today.showHabits`; `ProgressStrip` → `ui/ProgressScreen.kt`), `ui/TasksScreen.kt` (Lists
   home = `ListsHome`: tools, smart lists, lists, tags; a list with back; quick add; detail with icon rows), `ui/OtherScreens.kt`
   (Settings = rows with values → pages; habits: "Habits on Android" below), `ui/Components.kt` (captions, cards, rings), `ui/Theme.kt`
   (`ZenColors`, `Zen` = the chosen palette's colours via `LocalPalette`, `colorScheme(palette)`, `blockTone`; Settings → Look picks
@@ -204,8 +204,8 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   validation, queue file `files/pulse-queue.json` ≤ 1000, ≤ 500 a day, batches of 100, 2xx/4xx/backoff 1 min → 6 h) +
   `Telemetry.kt` (source `zentask-android`, prefs `zentask.pulse`: random `installId`, `lastVersion`, `enabled`; one
   background thread; `app_launched`/`app_updated` when a process's first activity opens; sends 10 s later, hourly and when
-  the app goes to the background). `feature_opened` ids: areas `today`/`calendar`/`habits`/`rewards`/`lists`, pages `settings`,
-  `search`, `stats`, `progress`, `places`, `task_detail`, `habit_wait`, `habit_review`, `reminder_rule`, `summary`, `task_menu` (right click, pen button), `pen_note` (the page to write on), tools `countdown`/`focus`/`matrix`, `quick_add` (card in the app),
+  the app goes to the background). `feature_opened` ids: areas `today`/`calendar`/`habits`/`subscriptions`/`lists`, pages `settings`,
+  `search`, `stats`, `progress`, `places`, `task_detail`, `habit_wait`, `habit_review`, `reminder_rule`, `summary`, `task_menu` (right click, pen button), `pen_note` (the page to write on), tools `rewards`/`countdown`/`focus`/`matrix`, `SubUsage`'s for the subscription pages, `quick_add` (card in the app),
   `quick_add_card` (home-screen card) — ids are dashboard keys, add, never rename. `update_failed` reasons from `AppUpdater`:
   `check_failed`, `download_failed`, `signature_mismatch`, `no_storage`, `install_failed`. Switch: Settings → About & updates
   → Privacy. Debug builds log payloads (logcat `ZenTaskPulse`); `DebugPulseReceiver --es delivery send|log|off`.
@@ -428,6 +428,15 @@ boards: https://claude.ai/artifact/KNzRkBtBFZHsg1E44F8xu8 (direction A).
   `HabitNotices.kt`: check in, "Clean today?" (Clean / I slipped), limit amounts, next in the stack, loud. A phone never runs
   a script: it shows the Mac icon, and "Done" for any check-in, since runs don't sync.
   Debug: the seed has one habit of every kind (`DebugHabits.kt`); `… DebugSeedReceiver --es notify all` posts one of each notification.
+- Subscriptions on Android (canvas A9RShk3NejwPFfCKFLSbkx, page "Hướng C, vòng 2"; every rule, date and amount comes from `core.subscriptions`): `ui/SubsScreen.kt` (the tab; a pane
+  beside it from 840 dp), `ui/SubPages.kt` (`SubPage`: page ids `sub:<…>`, also what notifications, the widget, Search and Calendar open),
+  `ui/SubDetail.kt`, `ui/SubAdd.kt` over the pure `SubAddDraft` (the line and the tiles; prefs `zentask.subadd`), `ui/SubEditor.kt` (also the
+  cards), `ui/SubDialogs.kt` (`SubAsk`: one id per question, kept over a restart; `SubCancelHost` = cancelling, over any page),
+  `ui/SubOps.kt` (what a press does, with its Undo), `ui/SubCurrencyScreen.kt`, `ui/SubSettings.kt`, `ui/SubDays.kt` (Today's card, the
+  Calendar list's rows). `SubNotices.kt`: notifications and their buttons, this phone's switch `ZenApp.subNotify` (prefs `zentask` `subs.notify`, on by default),
+  `outdated` after each sync. `SubWidgets.kt`: `SubscriptionsWidget`, no amounts.
+  Debug (.dev, refused while signed in): `… DebugSeedReceiver --es subs seed` (one of every kind, `DebugSubs.kt`), `--es subs 200` (a long list),
+  `--es notify subs` (one of each notification); `DebugWidgetActivity --es show subs:<w>x<h>`.
 - Calendar (P9c, `ui/CalendarScreens.kt`): Day / 3 days / Week time grid (all-day row, now line, opens at the hour in
   Settings → Calendar, tap an empty slot = the add card at that time), Month grid (tap a day = Day view), List (2 weeks),
   long-press a task = handles to change its time, swipe left/right to page, pinch to zoom the hours (prefs `zentask.calendar` / `hourHeight`, 28–160 dp; two-finger

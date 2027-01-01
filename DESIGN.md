@@ -28,7 +28,7 @@ things the owner uses every day — calendar, adding/editing a task, reminders, 
   drag in) or Gallery (level rings, heatmaps), the selected habit's details on the right in all three (owner), and Review (week or month). Rewards = quests, Habit Store, badges. Subs = Needs you, Next 7 days, Later,
   Cancelled | the selected one's details. Lists = the old
   three-pane task manager (sidebar | list | detail).
-- **Android**: five bottom tabs Today, Calendar, Habits, Rewards, Lists; Countdown, Focus, Matrix are tiles at the top of
+- **Android**: five bottom tabs Today, Calendar, Habits, Subs, Lists; Rewards, Countdown, Focus, Matrix are tiles at the top of
   Lists; one icon-only "+" FAB. Habits has the Mac's three views as stacked cards; a habit, its editor, Arrange, Remind me,
   Wait, Review and Badges are full pages, the icon picker and New reward are sheets.
 - **Android, a window 600 dp wide or more** (tablets, split screen, DeX; canvas XBWk2WuujkLzvBKWHhGkGZ, approved 2026-12-30 with
@@ -211,7 +211,7 @@ Calendar hour 52 pt (28–160, pinch/zoom). Comfortable, not dense — the owner
 | 1000–1279 | + the list of lists (232) in Lists, + the left column (264) in Calendar |
 | ≥ 1280 | Today has three columns: tasks, timeline, task or progress |
 
-Detail column: Today 340–400, Lists 340–460, Habits 320–380. Pages of text (Settings, Search, Statistics, Review…) stop at 720;
+Detail column: Today and Subs 340–400, Lists 340–460, Habits 320–380. Pages of text (Settings, Search, Statistics, Review…) stop at 720;
 sheets at 640, dialogs at 560 (Material's own). A page, its scroll and typed text survive rotating, splitting and resizing.
 
 ## 7. Depth, materials, glass
