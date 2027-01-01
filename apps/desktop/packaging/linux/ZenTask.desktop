@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=APPLICATION_NAME
+GenericName=Task manager
+Comment=Your tasks, habits and calendar, calm and in one place.
+Exec=APPLICATION_LAUNCHER
+Icon=APPLICATION_ICON
+Terminal=false
+Type=Application
+Categories=DEPLOY_BUNDLE_CATEGORY
+StartupWMClass=com-vuhpquang-zentask-desktop-MainKt

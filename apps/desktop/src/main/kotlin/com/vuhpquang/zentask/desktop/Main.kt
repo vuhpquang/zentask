@@ -65,6 +65,7 @@ import com.vuhpquang.zentask.sync.SyncStatus
 import com.vuhpquang.zentask.tasks.SmartList
 import com.vuhpquang.zentask.tasks.TaskFilter
 import com.vuhpquang.zentask.update.AvailableUpdate
+import com.vuhpquang.zentask.update.AppUpdates.Platform
 import com.vuhpquang.zentask.desktop.ui.Area
 import com.vuhpquang.zentask.desktop.ui.CardBox
 import com.vuhpquang.zentask.desktop.ui.CardCaption
@@ -82,10 +83,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
+import java.awt.EventQueue
 import java.awt.GraphicsEnvironment
 import java.io.File
 import java.net.InetAddress
 import java.util.prefs.Preferences
+import kotlin.system.exitProcess
 
 fun main() {
     if (Snapshot.dir != null && Preview.enabled) {
@@ -99,6 +102,7 @@ fun main() {
         return
     }
     desktopApp()
+    endProcess()
 }
 
 /** Signing in with a phone and the devices, with made-up content. */
@@ -160,7 +164,7 @@ private fun todayData(state: DesktopState): TodayData {
     return TodayData(index, state.core.todayBoard(index), state.core.progress(index))
 }
 
-private fun desktopApp() = application {
+private fun desktopApp() = application(exitProcessOnExit = false) {
     val state = remember { DesktopState.open() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { state.updater.start(scope) }
@@ -185,6 +189,21 @@ private fun desktopApp() = application {
             })
         }
     }
+}
+
+/**
+ * Ends ZenTask, on Linux only when AWT is done with its windows (its event thread ends about a second after the last one).
+ * The window manager still changes a closed window's properties; AWT then gets an X error and tells Java about it while it holds the
+ * display's lock. Ending at that moment froze it there, and libGLX's own clean-up waited for the lock for good: on Ubuntu 24.04
+ * one ZenTask in six stayed behind without a window.
+ */
+private fun endProcess(): Nothing {
+    if (desktopPlatform(System.getProperty("os.name")) == Platform.LINUX) {
+        var events: Thread? = null
+        EventQueue.invokeAndWait { events = Thread.currentThread() }
+        events?.join(3_000)
+    }
+    exitProcess(0)
 }
 
 /** The app or the sign-in card, and over either of them what belongs to ZenTask itself: About, What's New, an update. */
