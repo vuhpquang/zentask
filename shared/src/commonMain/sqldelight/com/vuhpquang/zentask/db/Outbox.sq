@@ -4,7 +4,8 @@ CREATE TABLE pending_change (
     entity TEXT NOT NULL,
     id TEXT NOT NULL,
     seq INTEGER NOT NULL,
-    -- Non-null = the server refused this change for that reason; kept (never dropped) until edited again.
+    -- Non-null = not sent for now. 'first' = a first pick, held back until the server has told what it has (ZenStore.putFirst).
+    -- Anything else = the server refused this change for that reason; kept (never dropped) until edited again.
     parked TEXT,
     PRIMARY KEY (entity, id)
 );
@@ -14,7 +15,8 @@ INSERT OR REPLACE INTO pending_change(entity, id, seq, parked) VALUES (?, ?, ?, 
 
 markAll:
 INSERT OR REPLACE INTO pending_change(entity, id, seq, parked)
-SELECT entity, id, ?, NULL FROM record WHERE entity IN ?;
+SELECT entity, id, :seq, NULL FROM record WHERE entity IN :entities
+  AND NOT EXISTS (SELECT 1 FROM pending_change p WHERE p.entity = record.entity AND p.id = record.id AND p.parked = :except);
 
 pending:
 SELECT p.entity, p.id, p.seq, r.fields, r.clocks
@@ -29,10 +31,25 @@ UPDATE pending_change SET parked = ? WHERE entity = ? AND id = ? AND seq <= ?;
 unpark:
 UPDATE pending_change SET parked = NULL WHERE parked = ?;
 
+unparkOne:
+UPDATE pending_change SET parked = NULL WHERE entity = ? AND id = ?;
+
+parkedFor:
+SELECT p.entity, p.id, p.seq, r.fields, r.clocks
+FROM pending_change p JOIN record r ON r.entity = p.entity AND r.id = p.id
+WHERE p.parked = ?
+ORDER BY p.seq, p.entity, p.id;
+
+reasonOf:
+SELECT parked FROM pending_change WHERE entity = ? AND id = ?;
+
+drop:
+DELETE FROM pending_change WHERE entity = ? AND id = ?;
+
 parked:
 SELECT p.entity, p.id, p.parked, r.fields, r.clocks
 FROM pending_change p JOIN record r ON r.entity = p.entity AND r.id = p.id
-WHERE p.parked IS NOT NULL
+WHERE p.parked IS NOT NULL AND p.parked != :except
 ORDER BY p.seq;
 
 clear:

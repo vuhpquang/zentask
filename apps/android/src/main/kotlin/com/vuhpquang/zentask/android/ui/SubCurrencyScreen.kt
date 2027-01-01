@@ -77,7 +77,7 @@ internal fun CurrencyFirst(app: ZenApp) {
                 CurrencyPick(app, picked, searching, { searching = it }) { picked = it; searching = false }
             }
             if (!searching) Button(
-                onClick = { picked?.let { code -> SubOps.refused { app.core.subscriptions.setCurrency(code) } } }, enabled = picked != null,
+                onClick = { picked?.let { code -> SubOps.refused { app.core.subscriptions.pickCurrency(code) } } }, enabled = picked != null,
                 modifier = Modifier.navigationBarsPadding().fillMaxWidth().heightIn(min = 52.dp),
             ) { Text("Start", style = HabitText.name, color = Zen.onAccent) }
             Spacer(Modifier.size(20.dp))

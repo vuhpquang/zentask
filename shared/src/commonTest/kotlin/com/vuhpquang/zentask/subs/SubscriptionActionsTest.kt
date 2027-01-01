@@ -464,7 +464,7 @@ class SubscriptionActionsTest {
         d.goTo(20270120)
         d.actions.paid(s.id, 20270114, null, 255_000_000, null)
         d.actions.addPerson(s.id, "Lan", 50_000_000)
-        d.store.markSynced(d.store.pending(100))
+        d.store.markSynced(d.store.pending(100) + d.store.firsts())
         assertEquals(CurrencyChange("Change to US dollar?", "Amounts keep their numbers. 260,000 ₫ becomes \$260,000."), d.center.confirmCurrency("USD"))
         assertNull(d.center.confirmCurrency("VND"))
         val before = d.center.details(s.id)!!

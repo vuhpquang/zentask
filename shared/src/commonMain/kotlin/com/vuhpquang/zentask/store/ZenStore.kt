@@ -111,6 +111,31 @@ class ZenStore(
         if (changed) localChanges.tryEmit(Unit)
     }
 
+    /**
+     * Saves a [value] that was picked because none is known here, and that must not replace one from another device which hasn't arrived yet. It counts
+     * here at once, but is only sent once a sync has told all the server has ([firsts]); one that comes from there takes its place ([applyRemote]).
+     * Its clock is the oldest there is, so it also loses against one that reaches the server just before it. Picking again meanwhile replaces the pick.
+     *
+     * False, with nothing saved, when a record is there that isn't such a pick: then it is known, and changing it is an [update].
+     */
+    fun <T : Entity> putFirst(type: EntityType<T>, value: T): Boolean = lock.withLock {
+        require(type.clientWritable) { "${type.name} is server-owned" }
+        val done = db.transactionWithResult {
+            val existing = rawRecord(type.name, value.id)
+            if (existing != null && !isFirst(type.name, value.id)) return@transactionWithResult false
+            val now = JsonPrimitive(wall())
+            val fields = type.toFields(value) + mapOf(CREATED_AT to (existing?.fields?.get(CREATED_AT) ?: now), UPDATED_AT to now)
+            val clock = Hlc(0, (existing?.maxClock()?.counter ?: -1) + 1, nodeId).encode()
+            write(SyncRecord(type.name, value.id, fields, fields.mapValues { clock }))
+            val seq = nextSeq()
+            db.outboxQueries.mark(type.name, value.id, seq)
+            db.outboxQueries.park(FIRST, type.name, value.id, seq)
+            true
+        }
+        if (done) localChanges.tryEmit(Unit)
+        done
+    }
+
     /** Applies [transform] to the current value atomically; null when the record is missing or undecodable. */
     fun <T : Entity> update(type: EntityType<T>, id: String, force: Set<String> = emptySet(), transform: (T) -> T): T? = lock.withLock {
         val current = get(type, id) ?: return@withLock null
@@ -186,13 +211,26 @@ class ZenStore(
         db.transaction { items.forEach { db.outboxQueries.clear(it.record.entity, it.record.id, it.seq) } }
     }
 
-    /** Merges server records into the local database. Never touches the outbox. */
+    /** What [putFirst] holds back: to be sent in a sync that has pulled everything and found none there. */
+    fun firsts(): List<Outgoing> = lock.withLock {
+        db.outboxQueries.parkedFor(FIRST).executeAsList().map {
+            Outgoing(SyncRecord(it.entity, it.id, parseFields(it.fields), parseClocks(it.clocks)), it.seq)
+        }
+    }
+
+    private fun isFirst(entity: String, id: String): Boolean = db.outboxQueries.reasonOf(entity, id).executeAsOneOrNull()?.parked == FIRST
+
+    /** Merges server records into the local database. Doesn't touch the outbox, but for a first pick ([putFirst]) that turns out not to be the first. */
     fun applyRemote(records: List<SyncRecord>): Unit = lock.withLock {
         db.transaction {
             for (remote in records) {
                 val existing = rawRecord(remote.entity, remote.id)
-                val merged = if (existing == null) merge(remote, remote) else merge(existing, remote)
+                val first = existing != null && isFirst(remote.entity, remote.id)
+                // This device's own pick, whose answer got lost: what was picked here since then is the newer one.
+                val own = first && remote.maxClock()?.let { it.millis == 0L && it.node == nodeId } == true
+                val merged = if (existing == null || first && !own) merge(remote, remote) else merge(existing, remote)
                 if (merged != existing) write(merged)
+                if (own) db.outboxQueries.unparkOne(remote.entity, remote.id) else if (first) db.outboxQueries.drop(remote.entity, remote.id)
                 remote.maxClock()?.let(hlc::observe)
             }
             saveClock()
@@ -201,7 +239,7 @@ class ZenStore(
 
     /** Queues every client-writable record for upload. */
     fun markAllPending() {
-        lock.withLock { db.transaction { db.outboxQueries.markAll(nextSeq(), WRITABLE) } }
+        lock.withLock { db.transaction { db.outboxQueries.markAll(nextSeq(), WRITABLE, FIRST) } }
     }
 
     /**
@@ -211,7 +249,7 @@ class ZenStore(
     fun resetForNewServer(newServerId: String) {
         lock.withLock {
             db.transaction {
-                db.outboxQueries.markAll(nextSeq(), WRITABLE)
+                db.outboxQueries.markAll(nextSeq(), WRITABLE, FIRST)
                 setMeta(KEY_CHECKPOINT, "0")
                 setMeta(KEY_SERVER_ID, newServerId)
             }
@@ -230,7 +268,7 @@ class ZenStore(
 
     /** Refused changes with the server's reason. */
     fun parked(): List<Pair<SyncRecord, String>> = lock.withLock {
-        db.outboxQueries.parked().executeAsList().map {
+        db.outboxQueries.parked(FIRST).executeAsList().map {
             SyncRecord(it.entity, it.id, parseFields(it.fields), parseClocks(it.clocks)) to it.parked.orEmpty()
         }
     }
@@ -321,6 +359,8 @@ class ZenStore(
     private fun Record.toSyncRecord() = SyncRecord(entity, id, parseFields(fields), parseClocks(clocks))
 
     private companion object {
+        /** The outbox's word for what [putFirst] holds back. Stored: never rename. */
+        const val FIRST = "first"
         const val KEY_NODE = "nodeId"
         const val KEY_HLC = "hlc"
         const val KEY_CHECKPOINT = "checkpoint"

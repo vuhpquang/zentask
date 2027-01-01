@@ -62,11 +62,26 @@ class SubCenter(
         )
     }
 
-    /** The first pick, and a change in Settings. */
+    /**
+     * The answer to the first question. Nobody may have heard yet that another device has one: that one stays, whether it is here already or comes with
+     * a later sync ([ZenStore.putFirst]).
+     */
+    @Throws(Exception::class)
+    fun pickCurrency(code: String) {
+        val pick = currencyRow(code)
+        store.inTransaction { if (!store.putFirst(EntityTypes.preference, pick) && currency() == null) save(SubPrefs.CURRENCY, code) }
+    }
+
+    /** A change in Settings. As long as the server wasn't heard it is still a first pick. */
     @Throws(Exception::class)
     fun setCurrency(code: String) {
+        val pick = currencyRow(code)
+        store.inTransaction { if (!store.putFirst(EntityTypes.preference, pick)) save(SubPrefs.CURRENCY, code) }
+    }
+
+    private fun currencyRow(code: String): Preference {
         require(Currencies.isCode(code)) { "A currency is three letters, like VND or USD" }
-        save(SubPrefs.CURRENCY, code)
+        return Preference(id = SubPrefs.CURRENCY, key = SubPrefs.CURRENCY, value = code)
     }
 
     /** What is typed in an amount field. Null when it isn't an amount in the picked currency; [was] untouched stays as it is. */

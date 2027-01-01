@@ -2,21 +2,26 @@ package com.vuhpquang.zentask.server
 
 import kotlinx.datetime.toInstant
 import com.vuhpquang.zentask.model.EntityTypes
+import com.vuhpquang.zentask.model.Preference
 import com.vuhpquang.zentask.model.Priority
 import com.vuhpquang.zentask.model.Task
 import com.vuhpquang.zentask.store.ZenStore
 import com.vuhpquang.zentask.store.createSqlDriver
+import com.vuhpquang.zentask.subs.SubCenter
+import com.vuhpquang.zentask.subs.SubPrefs
 import com.vuhpquang.zentask.sync.SyncApi
 import com.vuhpquang.zentask.sync.SyncEngine
 import com.vuhpquang.zentask.sync.SyncStatus
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import kotlinx.datetime.TimeZone
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 /** Two client databases syncing through a real (in-process) server: the P1 "done" criterion. */
 class SyncEndToEndTest {
@@ -218,5 +223,87 @@ class SyncEndToEndTest {
         a.store.update(EntityTypes.task, "t1") { it.copy(placeRemindedOn = 20261219) }
         a.sync(); b.sync()
         assertTrue(com.vuhpquang.zentask.tasks.ReminderPlanner.upcoming(listOfNotNull(b.task("t1")), now, zone).isEmpty())
+    }
+
+    // ---- The one currency of Subscriptions ----
+
+    private fun subs(d: Device) = SubCenter(d.store, clock = { Instant.fromEpochMilliseconds(wall) }, zone = { TimeZone.UTC })
+
+    /** The Mac has one picked and synced; the phone is new, the server slow: it asks, and something else is picked there. */
+    private suspend fun ApplicationTestBuilder.pickedApart(): Pair<Device, Device> {
+        val mac = device("Mac")
+        val phone = device("Phone")
+        subs(mac).pickCurrency("VND")
+        mac.sync()
+        wall += 60_000
+        subs(phone).pickCurrency("USD")
+        assertEquals("USD", subs(phone).currency(), "it works at once")
+        return mac to phone
+    }
+
+    @Test
+    fun aCurrencyPickedBeforeTheServerAnsweredDoesNotReplaceTheOneThere() = testApplication {
+        server()
+        val (mac, phone) = pickedApart()
+        phone.sync(); mac.sync(); phone.sync()
+        for (d in listOf(mac, phone)) assertEquals("VND", subs(d).currency())
+        assertTrue(phone.store.pending(10).isEmpty() && phone.store.firsts().isEmpty())
+        // Known now: a change in Settings counts, on both.
+        wall += 60_000
+        subs(phone).setCurrency("EUR")
+        phone.sync(); mac.sync()
+        for (d in listOf(mac, phone)) assertEquals("EUR", subs(d).currency())
+    }
+
+    @Test
+    fun changedInSettingsBeforeTheServerAnsweredItIsStillAFirstPick() = testApplication {
+        server()
+        val (mac, phone) = pickedApart()
+        subs(phone).setCurrency("EUR")
+        assertEquals("EUR", subs(phone).currency())
+        phone.sync(); mac.sync()
+        for (d in listOf(mac, phone)) assertEquals("VND", subs(d).currency())
+    }
+
+    @Test
+    fun whereNoneIsTheFirstPickReachesEveryDevice() = testApplication {
+        server()
+        val mac = device("Mac")
+        val phone = device("Phone")
+        subs(phone).pickCurrency("USD")
+        phone.sync(); mac.sync()
+        for (d in listOf(mac, phone)) assertEquals("USD", subs(d).currency())
+        assertTrue(phone.store.pending(10).isEmpty() && phone.store.firsts().isEmpty())
+        // The question was still open on the Mac when it came: the answer there changes nothing.
+        wall += 60_000
+        subs(mac).pickCurrency("VND")
+        mac.sync(); phone.sync()
+        for (d in listOf(mac, phone)) assertEquals("USD", subs(d).currency())
+    }
+
+    @Test
+    fun theOneFromAnAppBeforeThisRuleStaysToo() = testApplication {
+        server()
+        val mac = device("Mac")
+        val phone = device("Phone")
+        // How 1.1.0 wrote it.
+        mac.store.put(EntityTypes.preference, Preference(id = SubPrefs.CURRENCY, key = SubPrefs.CURRENCY, value = "VND"))
+        mac.sync()
+        wall += 60_000
+        subs(phone).pickCurrency("USD")
+        phone.sync(); mac.sync()
+        for (d in listOf(mac, phone)) assertEquals("VND", subs(d).currency())
+    }
+
+    @Test
+    fun bothPickedWithoutAnAnswerTheOneThatGetsThereFirstStays() = testApplication {
+        server()
+        val mac = device("Mac")
+        val phone = device("Phone")
+        subs(mac).pickCurrency("VND")
+        wall += 60_000
+        subs(phone).pickCurrency("USD")
+        phone.sync(); mac.sync(); phone.sync()
+        for (d in listOf(mac, phone)) assertEquals("USD", subs(d).currency())
     }
 }

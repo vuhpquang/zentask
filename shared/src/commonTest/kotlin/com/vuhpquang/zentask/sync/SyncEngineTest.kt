@@ -1,6 +1,7 @@
 package com.vuhpquang.zentask.sync
 
 import com.vuhpquang.zentask.model.EntityTypes
+import com.vuhpquang.zentask.model.Preference
 import com.vuhpquang.zentask.model.Task
 import com.vuhpquang.zentask.model.ZenJson
 import com.vuhpquang.zentask.store.ZenStore
@@ -17,8 +18,11 @@ import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.io.IOException
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -192,6 +196,99 @@ class SyncEngineTest {
         assertEquals(2, requests.size)
         assertTrue(store.pending(10).isEmpty())
         assertTrue(store.parked().isEmpty())
+    }
+
+    // ---- First picks (ZenStore.putFirst) ----
+
+    private fun pick(value: String) = store.putFirst(EntityTypes.preference, Preference(id = "p", key = "p", value = value))
+    private fun picked() = store.get(EntityTypes.preference, "p")?.value
+    private fun JsonElement?.text() = (this as JsonPrimitive).content
+
+    /** A server with one record at most, merging as the real one does. */
+    private inner class OneRecord(var there: SyncRecord? = null) {
+        var version = if (there == null) 0L else 1L
+        fun put(r: SyncRecord) { val m = there?.let { merge(it, r) } ?: r; if (m != there) { there = m; version++ } }
+        fun answer(req: SyncRequest): SyncResponse {
+            req.changes.forEach(::put)
+            return SyncResponse("srv", version, listOfNotNull(there.takeIf { version > req.checkpoint }), false)
+        }
+    }
+
+    private fun fromPhone(value: String, clock: Hlc) =
+        SyncRecord("preference", "p", mapOf("id" to JsonPrimitive("p"), "key" to JsonPrimitive("p"), "value" to JsonPrimitive(value)), listOf("id", "key", "value").associateWith { clock.encode() })
+
+    @Test
+    fun aFirstPickGoesOutOnlyAfterEverythingWasPulled() = runTest {
+        assertTrue(pick("USD"))
+        val pages = mutableListOf(true, false, false)
+        var at = 0L
+        engine { ok(SyncResponse("srv", ++at, emptyList(), hasMore = pages.removeAt(0))) }.syncOnce()
+        assertEquals(listOf(0, 0, 1), requests.map { it.changes.size }, "two pages heard, then sent")
+        assertTrue(store.firsts().isEmpty() && store.parked().isEmpty())
+        assertEquals("USD", picked())
+        // Known now: no first pick any more, and an edit is an ordinary one.
+        assertFalse(pick("EUR"))
+        store.update(EntityTypes.preference, "p") { it.copy(value = "EUR") }
+        assertEquals("EUR", store.pending(10).single().record.fields["value"].text())
+    }
+
+    @Test
+    fun aFirstPickWaitsAgainWhenSendingItFailed() = runTest {
+        pick("USD")
+        var down = true
+        val server = OneRecord()
+        val engine = engine { req -> if (down && req.changes.isNotEmpty()) throw IOException("gone") else ok(server.answer(req)) }
+        assertIs<SyncStatus.Failed>(engine.syncOnce())
+        assertEquals(1, store.firsts().size)
+        // Before the next try the phone picked one.
+        server.put(fromPhone("VND", Hlc(0, 0, "0")))
+        down = false
+        assertIs<SyncStatus.Synced>(engine.syncOnce())
+        assertEquals("VND", picked())
+        assertEquals("VND", server.there!!.fields["value"].text())
+    }
+
+    @Test
+    fun oneThatGetsThereJustBeforeTheFirstPickStays() = runTest {
+        pick("USD")
+        val server = OneRecord()
+        engine { req ->
+            // Between the two requests, from an app that stamps it with its time.
+            if (req.changes.isNotEmpty()) server.put(fromPhone("VND", Hlc(1, 0, "phone")))
+            ok(server.answer(req))
+        }.syncOnce()
+        assertEquals("VND", picked())
+        assertEquals("VND", server.there!!.fields["value"].text())
+    }
+
+    @Test
+    fun pickedAgainAfterAnAnswerGotLostTheNewPickCounts() = runTest {
+        pick("USD")
+        val server = OneRecord()
+        var lost = false
+        val engine = engine { req ->
+            val answer = server.answer(req)
+            if (req.changes.isNotEmpty() && !lost) { lost = true; throw IOException("the answer got lost") }
+            ok(answer)
+        }
+        assertIs<SyncStatus.Failed>(engine.syncOnce())
+        assertEquals("USD", server.there!!.fields["value"].text())
+        assertTrue(pick("EUR"))
+        assertIs<SyncStatus.Synced>(engine.syncOnce())
+        assertEquals("EUR", picked())
+        assertEquals("EUR", server.there!!.fields["value"].text())
+        assertTrue(store.firsts().isEmpty() && store.pending(10).isEmpty())
+    }
+
+    @Test
+    fun anotherServerIsHeardAgainBeforeAFirstPickGoesThere() = runTest {
+        store.serverId = "old"
+        store.checkpoint = 50
+        pick("USD")
+        val server = OneRecord(fromPhone("VND", Hlc(0, 0, "0")))
+        engine { ok(server.answer(it)) }.syncOnce()
+        assertEquals("VND", picked())
+        assertTrue(requests.all { it.changes.isEmpty() })
     }
 
     @Test

@@ -226,7 +226,7 @@ private struct SubCurrencyStart: View {
                 }
             }
             SubSearchField(text: $search)
-            Button { if let code { subs.setCurrency(code) } } label: { Text("Start").frame(maxWidth: .infinity) }
+            Button { if let code { subs.pickCurrency(code) } } label: { Text("Start").frame(maxWidth: .infinity) }
                 .buttonStyle(SubWideButtonStyle(role: .primary, height: Theme.Subs.wideButton))
                 .keyboardShortcut(.defaultAction)
                 .disabled(code == nil)

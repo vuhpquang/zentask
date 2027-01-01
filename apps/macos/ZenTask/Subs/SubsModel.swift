@@ -326,6 +326,8 @@ final class SubsModel {
     func set(_ prefs: SubPrefs) {
         self.prefs = prefs
         center.setPrefs(prefs: prefs)
+    /// The answer to the first question; one that is already there, or still on its way here, stays.
+    func pickCurrency(_ code: String) { run { try center.pickCurrency(code: code) } }
     }
 }
 

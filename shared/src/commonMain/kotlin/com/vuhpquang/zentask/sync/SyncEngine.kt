@@ -59,14 +59,17 @@ class SyncEngine(
     }
 
     private suspend fun drain() {
+        /** All the server has was pulled in this sync, so a first pick that is still held back can go: there is no other. */
+        var heard = false
         repeat(MAX_ROUNDS) {
-            val outgoing = store.pending(pushBatch)
+            val outgoing = store.pending(pushBatch) + if (heard) store.firsts() else emptyList()
             val response = api.sync(SyncRequest(store.checkpoint, outgoing.map { it.record }))
             val known = store.serverId
             if (known != null && response.serverId != known) {
                 // The server's database was replaced (restore/recreate): it may lack records this client
                 // already synced. Re-upload everything and pull from the start.
                 store.resetForNewServer(response.serverId)
+                heard = false
                 return@repeat
             }
             val refused = response.rejected.associateBy { it.entity to it.id }
@@ -82,6 +85,10 @@ class SyncEngine(
             store.checkpoint = response.checkpoint
             store.serverId = response.serverId
             if (!response.hasMore && store.pending(1).isEmpty()) {
+                if (!heard && store.firsts().isNotEmpty()) {
+                    heard = true
+                    return@repeat
+                }
                 try {
                     deviceNews(response.deviceNews)
                 } catch (_: SyncException) {

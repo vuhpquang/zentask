@@ -134,21 +134,25 @@ class SubscriptionSyncTest {
     private fun com.vuhpquang.zentask.subs.SubSchedule.stamps4() = dates(day(20270101), day(20270420)).count { it.state == DueState.PAID }
 
     @Test
-    fun twoCurrenciesPickedWhileApartEndUpAsOne() {
+    fun aCurrencyPickedWhileApartGivesWayToTheOneThere() {
         val first = Desk(20270101, currency = null); val second = Desk(20270101, currency = null)
-        first.center.setCurrency("VND")
-        val s = first.add("Internet", 275_000, 20270112)
+        first.center.pickCurrency("VND")
+        assertEquals("VND", first.store.firsts().single().record.fields["value"]?.let { (it as JsonPrimitive).content })
+        assertTrue(first.store.pending(10).isEmpty(), "held back until the server was heard")
         second.now += 60_000
-        second.center.setCurrency("USD")
-        // Another setting saved where nobody knows of the pick yet must not take it away.
+        second.center.pickCurrency("USD")
+        val s = second.add("Internet", 275_000, 20270112)
+        // Another setting saved where nobody knows of the other pick yet must not take it away.
         second.center.setPrefs(SubPrefs(askEvery = 6))
-        val (one, two) = first.store.pending(100) to second.store.pending(100)
-        second.store.applyRemote(one.map { it.record }); first.store.applyRemote(two.map { it.record })
-        for (d in listOf(first, second)) {
-            assertEquals("USD", d.center.currency(), "the one picked last")
-            assertEquals("\$275,000", d.row(s.id).amountText, "the number stays")
-            assertEquals(6, d.center.prefs().askEvery)
-        }
+        second.store.applyRemote(first.store.firsts().map { it.record })
+        assertEquals("VND", second.center.currency())
+        assertEquals("275,000 ₫", second.row(s.id).amountText, "the number stays")
+        assertEquals(6, second.center.prefs().askEvery)
+        assertTrue(second.store.firsts().isEmpty() && second.store.pending(10).none { it.record.id == SubPrefs.CURRENCY }, "nothing of it is ever sent")
+        // From here on it is known, and a change is a change.
+        second.center.setCurrency("USD")
+        first.store.applyRemote(second.store.pending(10).map { it.record })
+        assertEquals("USD", first.center.currency())
     }
 
     @Test

@@ -68,6 +68,16 @@ final class SubsModelTests: XCTestCase {
         XCTAssertFalse(subs.yes(try row("Canva Pro")), "a cancelled one has nothing to say yes to")
     }
 
+    func testTheFirstCurrencyLeavesOneThatIsThere() async throws {
+        subs.pickCurrency("USD")
+        XCTAssertEqual(samples.center.currency(), "USD", "not synced yet: still the first pick")
+        samples.core.store.markSynced(items: samples.core.store.firsts())
+        subs.pickCurrency("EUR")
+        XCTAssertEqual(samples.center.currency(), "USD", "it is known by now")
+        subs.setCurrency("EUR")
+        XCTAssertEqual(samples.center.currency(), "EUR")
+    }
+
     func testCorrectingAPayment() async throws {
         let card = try XCTUnwrap(subs.cards.first { $0.name == "Bank account" })
         XCTAssertNil(subs.correct(id("Netflix"), 20261214, paidOn: 20261215, amount: 230_000_000, cardId: card.id))
