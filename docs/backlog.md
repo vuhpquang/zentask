@@ -20,9 +20,10 @@ three directions (`project-feature`, large).
 1. A notification when a renewal comes, and one every month with the summary.
 2. **Free trials**: a reminder before the end. Its day and time can be changed for each trial; the default is 9:00 on the day before, and the
    default itself can be changed in Settings.
-3. **Totals** per month and per year, yearly plans spread over the months, other currencies shown in VND as well.
+3. **Totals** per month and per year, yearly plans spread over the months. Changed the same day: no exchange rate; one currency for everything, picked
+   before the first use; an amount is optional; the totals are one small line, money comes second.
 4. **Renewals on Today and in the Calendar.**
-5. **"Paid" on every subscription**, not only on those paid by hand. Pressing it records the payment (day and amount) and moves the next date on.
+5. **"Paid" on every subscription**, not only on those paid by hand. Pressing it records the payment (the day, and the amount if there is one) and moves the next date on.
    One that pays itself is marked paid on its day and can be corrected (the charge failed, another amount); one paid by hand stays
    overdue until pressed.
 6. **Cancelled but still usable** until a date, with the link to the service's own cancel page.
