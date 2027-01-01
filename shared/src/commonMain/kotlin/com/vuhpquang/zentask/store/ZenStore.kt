@@ -223,6 +223,11 @@ class ZenStore(
         lock.withLock { db.outboxQueries.park(reason, item.record.entity, item.record.id, item.seq) }
     }
 
+    /** Queues the changes parked for [reason] again. */
+    fun unpark(reason: String) {
+        lock.withLock { db.outboxQueries.unpark(reason) }
+    }
+
     /** Refused changes with the server's reason. */
     fun parked(): List<Pair<SyncRecord, String>> = lock.withLock {
         db.outboxQueries.parked().executeAsList().map {

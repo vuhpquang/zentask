@@ -19,6 +19,9 @@ sealed interface SyncStatus {
 /**
  * Pushes the outbox and pulls server changes until both are drained. A failure leaves the outbox and
  * the checkpoint exactly as they were; only what the server accepted is cleared. Runs one at a time.
+ *
+ * Changes a server refused because it didn't know them (an app newer than its server) are sent once more by the
+ * first sync of each engine, that is once per start of the app.
  */
 class SyncEngine(
     private val store: ZenStore,
@@ -32,9 +35,15 @@ class SyncEngine(
     private val state = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
     val status: StateFlow<SyncStatus> = state.asStateFlow()
 
+    private var askedAgain = false
+
     suspend fun syncOnce(): SyncStatus = mutex.withLock {
         state.value = SyncStatus.Syncing
         val result = try {
+            if (!askedAgain) {
+                store.unpark(UNKNOWN)
+                askedAgain = true
+            }
             drain()
             SyncStatus.Synced(wall())
         } catch (e: CancellationException) {
@@ -86,5 +95,7 @@ class SyncEngine(
 
     private companion object {
         const val MAX_ROUNDS = 10_000
+        /** What a server answers for an entity it doesn't know. */
+        const val UNKNOWN = "bad_request"
     }
 }
