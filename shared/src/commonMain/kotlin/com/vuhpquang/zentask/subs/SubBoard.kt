@@ -228,7 +228,15 @@ class SubBoard private constructor(
 }
 
 /** A price and the month it came in. */
-data class SubPrice(/** "260,000 ₫". */ val text: String, /** "Mar 2024". */ val since: String, /** yyyyMMdd. */ val from: Int)
+data class SubPrice(
+    /** "260,000 ₫". */
+    val text: String,
+    /** "Mar 2024"; "from 16 Jan" for one that is still ahead. */
+    val since: String,
+    /** yyyyMMdd. */
+    val from: Int,
+    val ahead: Boolean,
+)
 
 /** One date in the details: what became of it. */
 data class SubPaymentRow(
@@ -355,7 +363,10 @@ class SubDetails private constructor(
                 plan = s.plan?.let { SubText.plan(it, currency) }.orEmpty(),
                 next = next, nextDays = next?.let { SubText.daysTo(it, today) },
                 monthText = if (simple) null else SubTotals(data, currency, today).monthOf(sub, s)?.let { AmountText.show(it, currency) },
-                prices = prices.map { SubPrice(AmountText.show(it.amount!!, currency), SubText.month(it.from), it.from) },
+                prices = prices.map { p ->
+                    val ahead = p.from > Stamp.of(today)
+                    SubPrice(AmountText.show(p.amount!!, currency), if (ahead) "from ${SubText.day(p.from, today)}" else SubText.month(p.from), p.from, ahead)
+                },
                 payments = (past + s.ahead()).sortedByDescending { it.due }.map { payment(it, currency, today) },
                 people = people.sortedBy { com.vuhpquang.zentask.tasks.QuickAddParser.fold(it.name.lowercase()) }.map { person(it, people, past, parts[it.id], currency, today, zone) },
                 card = sub.cardId?.let { c -> data.cards.firstOrNull { it.id == c && !it.deleted } },

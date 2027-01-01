@@ -49,6 +49,93 @@ class SubscriptionActionsTest {
         assertEquals(listOf<String?>("Office 365", "https://example.com/cancel"), d.store.get(EntityTypes.sub, s.id)!!.let { listOf(it.name, it.cancelUrl) })
     }
 
+    /** The editor: what it shows, and one Save for name, price, plan and date. */
+    @Test
+    fun theEditorSavesAllOfItOrNothing() {
+        val s = d.add("Gym", null, 20270120, pays = SubTerm.HAND)
+        val f = d.actions.fields(s.id)!!
+        assertEquals(listOf<Any?>(null, 20270120, false), listOf(f.plan.amount, f.next, f.trial))
+        d.actions.save(f, f)
+        assertEquals(1, d.store.list(EntityTypes.subTerm).size, "nothing changed, nothing written")
+        d.actions.save(f, f.copy(sub = f.sub.copy(name = "Gym, District 3"), plan = f.plan.copy(amount = 450_000_000, every = 4, unit = SubTerm.WEEK), next = 20270122))
+        assertEquals(listOf("Gym, District 3", "Fri 22 Jan", "450,000 ₫"), d.row(s.id).let { listOf(it.sub.name, it.line, it.amountText) })
+        assertEquals(listOf(20270122, 20270219), d.schedule(s.id).stamps(20270101, 20270228))
+        // Only the period, from the next date on.
+        val g = d.actions.fields(s.id)!!
+        d.actions.save(g, g.copy(plan = g.plan.copy(every = 1, unit = SubTerm.MONTH)))
+        assertEquals(listOf(20270122, 20270222), d.schedule(s.id).stamps(20270101, 20270228))
+        // A date that can't be takes the new name back too.
+        val h = d.actions.fields(s.id)!!
+        assertFailsWith<IllegalArgumentException> { d.actions.save(h, h.copy(sub = h.sub.copy(name = "Pool"), next = 20261231)) }
+        assertEquals("Gym, District 3", d.row(s.id).sub.name)
+        // A trial: its end moves, and the plan after it changes with it.
+        val t = d.actions.create(SubDraft("Notion", SubPlan(260_000_000), 20270116, trialEnds = 20270116))
+        val n = d.actions.fields(t.id)!!
+        assertTrue(n.trial)
+        d.actions.save(n, n.copy(plan = n.plan.copy(every = 1, unit = SubTerm.YEAR), next = 20270118))
+        assertEquals(listOf<Any?>("Free until Mon 18 Jan", 20270118, SubTerm.YEAR), listOf(d.row(t.id).line, d.row(t.id).sub.trialEnds, d.row(t.id).plan?.unit))
+        assertEquals(listOf(20270118, 20280118), d.schedule(t.id).stamps(20270101, 20281231))
+        // A cancelled one keeps its dates out of it.
+        d.actions.cancel(s.id, null)
+        val c = d.actions.fields(s.id)!!
+        assertNull(c.next)
+        d.actions.save(c, c.copy(sub = c.sub.copy(note = "locker 12")))
+        assertEquals("locker 12", d.row(s.id).sub.note)
+    }
+
+    @Test
+    fun sharedFromTheStart() {
+        val s = d.actions.create(SubDraft("Netflix", SubPlan(260_000_000), 20270114, people = listOf("Minh", " Lan ", "Hùng")))
+        assertEquals(listOf("Hùng", "Lan", "Minh"), d.center.details(s.id)!!.people.map { it.person.name })
+        assertEquals("65,000 ₫", d.row(s.id).partText)
+        assertFailsWith<IllegalArgumentException> { d.actions.create(SubDraft("Spotify", SubPlan(), 20270114, people = listOf(" "))) }
+        assertEquals(1, d.store.list(EntityTypes.sub).size)
+    }
+
+    @Test
+    fun notPaidOnACheck() {
+        val hand = d.add("Internet", 275_000, 20270112, pays = SubTerm.HAND)
+        val auto = d.add("Netflix", 260_000, 20270112)
+        d.goTo(20270112)
+        d.actions.paid(hand.id, 20270112)
+        d.actions.notPaid(hand.id, 20270112)
+        assertEquals(DueState.DUE, d.schedule(hand.id).on(20270112)!!.state, "open again")
+        val before = d.actions.notPaid(auto.id, 20270112)
+        assertEquals(DueState.SKIPPED, d.schedule(auto.id).on(20270112)!!.state, "nothing was taken")
+        d.actions.restore(auto.id, 20270112, before)
+        assertEquals("Paid today", d.row(auto.id).line)
+        // Paid ahead of its day and taken back: it comes on its day as ever.
+        d.actions.paid(auto.id, 20270212)
+        d.actions.notPaid(auto.id, 20270212)
+        assertEquals(DueState.COMING, d.schedule(auto.id).on(20270212)!!.state)
+    }
+
+    @Test
+    fun undoOfKeepCancelAndMovingACard() {
+        val visa = d.actions.addCard("Visa gold", null, 202701)
+        val bank = d.actions.addCard("Bank account", null, null)
+        val a = d.add("Duolingo", 89_000, 20270117)
+        val b = d.add("Figma", 390_000, 20270113)
+        d.actions.payWith(listOf(a.id, b.id), visa.id)
+        assertEquals(setOf(a.id, b.id), d.actions.moveCard(visa.id, bank.id).toSet())
+        assertEquals("Bank account", d.center.details(a.id)!!.card?.name)
+        d.actions.payWith(listOf(a.id), visa.id)
+        assertEquals(listOf("Visa gold", "Bank account"), listOf(a, b).map { d.center.details(it.id)!!.card?.name })
+        val kept = d.actions.keep(a.id)
+        assertNull(kept)
+        d.actions.restoreKept(a.id, kept)
+        assertNull(d.row(a.id).sub.keptOn)
+        d.actions.cancel(a.id, 20270125)
+        d.actions.restoreCancelled(a.id)
+        assertEquals("Sun 17 Jan", d.row(a.id).line)
+        // A trial stays one.
+        val t = d.actions.create(SubDraft("Notion", SubPlan(260_000_000), 20270116, trialEnds = 20270116))
+        d.actions.cancel(t.id, null)
+        d.actions.restoreCancelled(t.id)
+        assertEquals("Free until Sat 16 Jan", d.row(t.id).line)
+        assertEquals(listOf("260,000 ₫", "from 16 Jan"), d.center.details(t.id)!!.prices.single().let { listOf(it.text, it.since) })
+    }
+
     @Test
     fun paidByHandMovesOnAndCanBeTakenBack() {
         val s = d.add("Internet", 275_000, 20270112, pays = SubTerm.HAND)
@@ -437,7 +524,7 @@ class SubscriptionActionsTest {
         assertEquals(listOf<String?>("260,000 ₫", "260,000 ₫"), paid(), "where there was none it fills what went by")
         assertEquals(1, d.store.list(EntityTypes.subTerm).size)
         d.actions.setPrice(s.id, 300_000_000, null)
-        assertEquals(listOf("260,000 ₫" to "Jan 2027", "300,000 ₫" to "Mar 2027"), d.center.details(s.id)!!.prices.map { it.text to it.since }, "a new price starts at the next date")
+        assertEquals(listOf("260,000 ₫" to "Jan 2027", "300,000 ₫" to "from 14 Mar"), d.center.details(s.id)!!.prices.map { it.text to it.since }, "a new price starts at the next date")
         d.actions.setPrice(s.id, 280_000_000, 20270214)
         assertEquals(listOf<String?>("280,000 ₫", "260,000 ₫"), paid())
         d.actions.setPrice(s.id, null, null)

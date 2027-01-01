@@ -46,6 +46,9 @@ class SubCenter(
      */
     fun currencies(text: String, region: String?): List<SubCurrency> = CurrencyNames.find(text, region, currency())
 
+    /** A day (yyyyMMdd) in the words of the page: "Thu 14 Jan". */
+    fun dayText(day: Int): String = SubText.weekday(day, day())
+
     /** The name and sign of [code]. */
     fun currencyOf(code: String): SubCurrency = CurrencyNames.of(code)
 

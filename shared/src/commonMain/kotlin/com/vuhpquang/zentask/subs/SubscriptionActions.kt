@@ -33,6 +33,19 @@ data class SubDraft(
     val tone: String? = null,
     val note: String = "",
     val cancelUrl: String? = null,
+    /** The others who share it, by name, in equal parts. */
+    val people: List<String> = emptyList(),
+)
+
+/** What the editor shows and gives back to [SubscriptionActions.save]. */
+data class SubFields(
+    val sub: Sub,
+    /** From the next date on. */
+    val plan: SubPlan,
+    /** yyyyMMdd; null while none is known, and for a cancelled one. */
+    val next: Int?,
+    /** [next] is the day it stops being free. */
+    val trial: Boolean,
 )
 
 /**
@@ -61,6 +74,7 @@ class SubscriptionActions(
         val first = draft.trialEnds ?: draft.from
         ahead(first)
         val plan = checked(draft.plan, first, null)
+        val people = draft.people.map { name(it) }
         val sub = Sub(
             id = Uuid.random().toString(), createdAt = wall(), name = name, iconId = icon(draft.iconId), tone = tone(draft.tone), note = text(draft.note),
             cancelUrl = link(draft.cancelUrl), cardId = draft.cardId, trialEnds = draft.trialEnds,
@@ -69,8 +83,31 @@ class SubscriptionActions(
         store.inTransaction {
             store.put(EntityTypes.sub, sub)
             term(termId(sub.id, first), sub.id, first, plan)
+            for (p in people) addPerson(sub.id, p, null)
         }
         return store.get(EntityTypes.sub, sub.id) ?: sub
+    }
+
+    /** What can be edited of [id] now. Null when it isn't there or its dates haven't arrived yet. */
+    fun fields(id: String): SubFields? {
+        val s = store.get(EntityTypes.sub, id)?.takeIf { !it.deleted }?.let { schedule(id) } ?: return null
+        return SubFields(s.sub, s.plan ?: return null, if (s.sub.cancelledOn != null) null else s.next()?.due, s.trial)
+    }
+
+    /** The editor's Save: all of it or nothing. A new price, plan or date counts from the next date on; what was before stays. */
+    @Throws(Exception::class)
+    fun save(original: SubFields, edited: SubFields) {
+        val id = original.sub.id
+        store.inTransaction {
+            update(original.sub, edited.sub)
+            if (original.sub.cancelledOn != null) return@inTransaction
+            if (edited.plan.amount != original.plan.amount) setPrice(id, edited.plan.amount, null)
+            val plan = edited.plan.copy(amount = original.plan.amount)
+            val to = edited.next?.takeIf { it != original.next }
+            if (to != null && original.trial) moveTrial(id, to)
+            if (to != null && !original.trial) moveNext(id, edited.plan, to)
+            else if (plan != original.plan) changePlan(id, edited.plan, to ?: original.next ?: throw IllegalArgumentException("Say when it was paid first: the next date isn't known"))
+        }
     }
 
     /** Saves an edit made from [original]: name, icon, tone, note, cancel page, card, its own reminder and question, order. */
@@ -179,6 +216,13 @@ class SubscriptionActions(
     @Throws(Exception::class)
     fun skip(id: String, due: Int): SubPayment? = state(id, due, SubPayment.SKIPPED)
 
+    /**
+     * "Not paid", on a check: by hand, or paid ahead of its day, it is open again; for one that pays itself on its day nothing
+     * was taken. Returns what was recorded before.
+     */
+    @Throws(Exception::class)
+    fun notPaid(id: String, due: Int): SubPayment? = if (date(schedule(id), due).plan.byHand || due > now()) clear(id, due) else skip(id, due)
+
     /** Takes back what was recorded: by hand it is open again, one that pays itself counts as paid on its day. */
     @Throws(Exception::class)
     fun clear(id: String, due: Int): SubPayment? = payment(id, due)?.also { if (it.state != SubPayment.NONE) state(id, due, SubPayment.NONE) }
@@ -282,12 +326,18 @@ class SubscriptionActions(
         }
     }
 
-    /** The answer to "Still using it?" and to a trial about to end. */
+    /** The answer to "Still using it?" and to a trial about to end. Returns when that was answered before, for [restoreKept]. */
     @Throws(Exception::class)
-    fun keep(id: String) {
-        live(id)
+    fun keep(id: String): Int? {
+        val before = live(id).keptOn
         val now = now()
         store.update(EntityTypes.sub, id) { it.copy(keptOn = now) }
+        return before
+    }
+
+    /** Undo of [keep]: the question is open again. */
+    fun restoreKept(id: String, before: Int?) {
+        if (store.get(EntityTypes.sub, id)?.deleted == false) store.update(EntityTypes.sub, id) { it.copy(keptOn = before) }
     }
 
     /** "I cancelled it": no more dates. Usable until [until], or else until what would have been the next date. */
@@ -298,6 +348,11 @@ class SubscriptionActions(
         val now = now()
         val end = until ?: s.sub.usableUntil?.takeIf { s.sub.cancelledOn != null } ?: s.next()?.due ?: now
         store.update(EntityTypes.sub, id, CANCEL) { it.copy(cancelledOn = it.cancelledOn ?: now, usableUntil = end) }
+    }
+
+    /** Undo of [cancel]: it runs on as if nothing had been said. */
+    fun restoreCancelled(id: String) {
+        if (store.get(EntityTypes.sub, id)?.deleted == false) store.update(EntityTypes.sub, id, CANCEL) { it.copy(cancelledOn = null, usableUntil = null) }
     }
 
     @Throws(Exception::class)
@@ -372,13 +427,16 @@ class SubscriptionActions(
         if (store.get(EntityTypes.payCard, original.id)?.deleted == false) store.put(EntityTypes.payCard, clean, base = original)
     }
 
-    /** Everything running on [from] is paid with [to] from now on. */
+    /** Everything running on [from] is paid with [to] from now on. Returns the ids of what moved, for [payWith] (Undo). */
     @Throws(Exception::class)
-    fun moveCard(from: String, to: String) {
+    fun moveCard(from: String, to: String): List<String> {
         require(store.get(EntityTypes.payCard, to)?.deleted == false) { "No such card" }
-        store.inTransaction {
-            for (s in store.list(EntityTypes.sub)) if (s.cardId == from && s.cancelledOn == null) store.update(EntityTypes.sub, s.id) { it.copy(cardId = to) }
-        }
+        return store.list(EntityTypes.sub).filter { it.cardId == from && it.cancelledOn == null }.map { it.id }.also { payWith(it, to) }
+    }
+
+    /** [ids] are paid with [cardId] from now on; null = nothing said. */
+    fun payWith(ids: List<String>, cardId: String?) {
+        store.inTransaction { for (id in ids) if (store.get(EntityTypes.sub, id)?.deleted == false) store.update(EntityTypes.sub, id) { it.copy(cardId = cardId) } }
     }
 
     fun deleteCard(id: String) {
