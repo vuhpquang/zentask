@@ -40,13 +40,17 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   - `model/` — one `@Serializable` data class per entity (spec §6) + `EntityTypes` registry. Property and
     entity names are a file/wire format: add, never rename. Enum-like values are Int/String constants.
   - `sync/` — `Hlc`, `SyncRecord` + per-field LWW `merge`, protocol DTOs, `SyncApi` (Ktor client),
-    `SyncEngine` (push outbox / pull pages), `SyncScheduler` (debounce 2 s, every 5 min, on request).
+    `SyncEngine` (push outbox / pull pages), `SyncScheduler` (debounce 2 s, every 5 min, on request; `requestOnReturn` = the app came to the
+    front: not while a sync runs, not within 15 s of the last one, and the 5-minute tick keeps that gap too).
   - `store/` — `ZenStore`: SQLDelight DB (`src/commonMain/sqldelight/`) with ONE generic `record` table
     (fields + clocks as JSON), the `pending_change` outbox and `sync_meta`. Every local write = record +
     outbox in one transaction. Typed models ↔ field maps via kotlinx.serialization (`toFields`/`fromFields`).
     Edits go through `update(type, id) { … }` (or `put(value, base = original)`) so a stale copy can't
     revert newer remote fields; plain `put` is for creating/importing. Changes the server refuses are
     *parked* in the outbox (kept, not resent until edited again; `bad_request` ones once more at each start, for a server that was older than the app); `clock_skew` ones are re-stamped.
+    `putFirst` is for a value picked because none is known here (the currency of Subscriptions): it counts at once, but waits in the outbox
+    (`parked = 'first'`) until a sync has pulled everything. One that comes from the server takes its place; with none there it goes out in the
+    same sync, with the oldest clock there is.
   - `ticktick/` — one-way TickTick import (spec §10): `TickTickApi` (web API v2, cookie `t`, read-only,
     optional sources flagged) → `TickTickSnapshot` → `TickTickMapper` (deterministic ids `tt_<id>`, Inbox →
     `inbox`) → `TickTickSync` (per-record baseline in `ticktick_baseline`; gone → Trash/archive, never
@@ -77,6 +81,8 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
     Notifications: `SubReminders`, in `core.plannedReminders(index, limit, subscriptions)`, kinds `sub`, `subAsk`, `subSummary` with their `buttons`; the last parameter is the
     device's own switch. Calendar entries have kind `subscription` and a `SubDay`. `SubServices` = the table of known services (icon, tone, cancel page), `SubUsage` = Pulse ids.
     **One currency for everything**, the Preference `subscriptions.currency`: null = not picked, then the board is empty and nothing can be created.
+    `pickCurrency` = the first question, never replaces one that is there or still on its way (`ZenStore.putFirst`); `setCurrency` = a change in Settings.
+    Undo of an action = what it returned, handed to its `restore…` (`renew` → `restoreRenewed`); those write back only what the action changed.
     Amounts are thousandths (`Long`) without a currency, so changing it changes no record; null = no amount, which every part must work with.
     What pays itself is never stored; dates come from `subTerm`s alone (`SubSchedule`), counted from a term's first day.
   - `calendar/` — `CalendarQueries` (Day/Week/Month content: visible events + dated tasks + countdowns + habits,
@@ -182,7 +188,8 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
 - `apps/android/` — Jetpack Compose app (module `:android`, included only when `ANDROID_HOME` or `local.properties`
   exists). `applicationId com.vuhpquang.zentask` (`.dev` for debug), minSdk 34 (SQLite with `json_extract`),
   compileSdk 37, versionCode from `VERSION`. `ZenTaskApplication` sets `AndroidPlatform.context`; `ZenApp` owns
-  `ZenTaskCore` (DB `zentask.db`), the server token (SharedPreferences), `index`/`revision` StateFlows and sync.
+  `ZenTaskCore` (DB `zentask.db`), the server token (SharedPreferences), `index`/`revision` StateFlows and sync
+  (also each time the app comes to the front, whichever activity that is: `FrontWatch` → `ZenApp.cameToFront`, which waits up to 10 s for a network and is silent without one).
   UI: `MainActivity` (bottom tabs `Area` Today/Calendar/Habits/Subs/Lists; `Tool` Rewards/Countdown/Focus/Matrix as tiles in Lists, opened as
   pages `tool:<name>`; `opening()` turns a stored "Rewards" tab into the tool, tested in `OpeningTest`), `ui/TodayScreen.kt` (shared `TodayBoard`; prefs `zentask` `today.showHabits`; `ProgressStrip` → `ui/ProgressScreen.kt`), `ui/TasksScreen.kt` (Lists
   home = `ListsHome`: tools, smart lists, lists, tags; a list with back; quick add; detail with icon rows), `ui/OtherScreens.kt`
