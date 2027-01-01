@@ -191,6 +191,10 @@ A handful of fixed sizes remain (see gaps). Android: Material 3 type scale.
     at its end shows only where writing works.
   - Page to write on (`NoteActivity`, `AddLook.Page`): 40 sp on ruled lines 56 dp apart, tiles at the bottom. Over the lock
     screen it shows no list, tag or task.
+- About and What's New (Windows, Linux; `ui/About.kt`): the Mac's page (app-shell's `AboutView`), part by part and in its order, as a dialog: from Settings
+  and from the foot of the sign-in page, since the app has no menus. 420 wide, icon 112, 28 high buttons with a radius of 7, text set like the Mac's
+  (no extra letter spacing, lines at 1.3). One accent button at most: "Install Update", "Done".
+- App icon (Windows, Linux): the Mac's drawing without its margin, from `make-icon.swift`; the same picture in the window, the program, the menu and About.
 - Android launcher shortcuts (long-press menu, "+ list" home icons): white glyph on the brand blue → violet tile, never
   the app icon again (the launcher adds its own ZenTask badge, bottom right); a list adds a dot in its colour, top left.
 
@@ -319,6 +323,10 @@ Tablet: `emulator -avd Tab_S10FE -read-only -no-window -port 5554` (2304 × 1440
 1280 / 1536 dp wide; `settings put system user_rotation 1` = portrait; `wm size 1140x1440` = half, `1000x1440` = a third;
 `am start --windowingMode 5` + `am task resize <id> l t r b` = a free window (`enable_freeform_support 1`). A pen or a mouse: `uinput`.
 
+Windows and Linux: `./gradlew :desktop:createDistributable`, then `ZENTASK_DESKTOP_PREVIEW=1 ZENTASK_DESKTOP_SNAPSHOT=<dir>
+apps/desktop/build/compose/binaries/main/app/ZenTask.app/Contents/MacOS/ZenTask` (Today, About, What's New, signing in; light and dark). Real windows on both
+systems: the pictures of the "Desktop build" workflow (`pictures-*`).
+
 ## 12. Known gaps
 
 - Mac Settings sidebar: in offscreen snapshots the shell's sidebar renders narrower than `settingsSidebar` (210), so
@@ -332,3 +340,4 @@ Tablet: `emulator -avd Tab_S10FE -read-only -no-window -port 5554` (2304 × 1440
 - Theme colours are shared (`ThemePalettes`); list colours offered (`Palette.colors`) and Android `ZenColors` fixed colours
   (habit day map, flame) are still defined per platform; keep them in step by hand.
 - Old place conditions open as a rule on the Mac.
+- Windows and Linux: outside About the text has Material's own letter spacing, wider than the Mac's; Settings is one column of cards, not panes.

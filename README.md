@@ -15,6 +15,8 @@ shows tasks next to Google Calendar events, habits and countdowns.
   add from the desktop.
 - **Wear OS** (Galaxy Watch): Today, voice Add task, tile, complication and reminders; its own releases (`wear-vX.Y.Z`,
   [install guide](docs/wear-install-guide.md)).
+- **Windows** and **Linux** (Compose Desktop, `.msi` and `.deb`): Today with its habits, progress, sign-in and updates so far; its own releases
+  (`desktop-vX.Y.Z`).
 - **Own server** (Ktor + SQLite) for sync across devices. Sign in with the password, or scan a code with a phone that already is; every device
   is listed and can be signed out.
 - **TickTick import**: one-way sync of tasks, lists, tags, habits and countdowns.
@@ -41,3 +43,5 @@ About & updates.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+© 2026–2027 [Ha Phung Quang Vu](https://vuhpquang.com)

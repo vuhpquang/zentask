@@ -27,7 +27,7 @@ scripts/release-wear.sh X.Y.Z notes.md          # the Wear OS app (own version, 
 DRY_RUN=1 scripts/release.sh X.Y.Z              # build + verify only
 # Once published, the release scripts delete their build/ZenTask-* files and the build caches (not with PUBLISH=0).
 scripts/deploy.sh                               # server → vps1 (allowed without asking once tests pass); copy the data first (docs/setup-guide.md 2.4)
-swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appiconset docs/brand/zentask-logo.png apps/macos/ZenTask/ZenTask.icon
+swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appiconset docs/brand/zentask-logo.png apps/macos/ZenTask/ZenTask.icon apps/desktop
 ```
 
 ## Layout
@@ -651,11 +651,25 @@ boards: https://claude.ai/artifact/KNzRkBtBFZHsg1E44F8xu8 (direction A).
 ### Windows and Linux app (apps/desktop, its own version line)
 
 - `scripts/release-desktop.sh X.Y.Z notes.md`: tests, commit + tag `desktop-vX.Y.Z`, GitHub release (never Latest), then
-  the "Desktop build (Windows, Linux)" workflow builds `ZenTask-X.Y.Z-windows.msi` and `-linux.deb` and attaches them with
-  `SHA256SUMS`. The script then waits for the run and calls `scripts/sign-desktop-release.sh <tag> <run-id>`.
+  the "Desktop build (Windows, Linux)" workflow builds `ZenTask-X.Y.Z-windows.msi` and `-linux.deb`, tries both (next point) and attaches
+  them with `SHA256SUMS`. The script then waits for the run and calls `scripts/sign-desktop-release.sh <tag> <run-id>`.
+- **The installers are tried on every run** (`scripts/desktop/try-windows.ps1` on Windows, `try-linux.sh` in clean Ubuntu 24.04 and 22.04 containers),
+  and a release only gets its files when they pass: the release before with data of its own, the update as the app does it, name, version, publisher,
+  copyright, icon, menu entry, the windows really drawn, the program gone after closing, the tasks still there, removing it. The server's name leads to the runner itself, nobody signs in.
+  The older installers run there only after their signature was checked, and `attach` takes only files with the checksums noted right after the build.
+  Pictures: the run's `pictures-*` artifacts. Try a change from a branch: raise `apps/desktop/VERSION` there, then
+  `gh workflow run desktop-build.yml --ref <branch>`.
+- The installed app runs on a Java cut down to `modules(…)` in `build.gradle.kts`; `./gradlew :desktop:run` has a whole one, so only an installed copy
+  shows that one is missing (0.1.0 to 1.0.0 never started: no `java.sql`). After a new dependency: `:desktop:suggestRuntimeModules`.
+- The .deb is built on the oldest Ubuntu still in use, because it asks for the library names it finds there. Its menu entry and licence file:
+  `apps/desktop/packaging/linux`; the window's class in the entry is the main class with dashes.
+- `main` ends through `endProcess()` (`Main.kt`), never with Compose's own exit: on Linux that one, right after the window is gone, left every sixth
+  ZenTask behind without a window (libGLX waits for the X display's lock). To try it: open and close the installed app 40 times in an Ubuntu 24.04 container.
 - The checksums are signed on the Mac with the Ed25519 release key (`~/.config/zentask-desktop-signing/release.pem`,
   never committed, never printed, never in CI). The app checks that signature against `DESKTOP_PUBLIC_KEY_B64`
   (`Updater.kt`) before it trusts any checksum. Losing the key means shipping a new public key in a release.
-- Installers are not code-signed yet (Windows SmartScreen warns). Linux installs run `pkexec` on a copy the root step checks.
+- Installers are not code-signed yet (Windows SmartScreen warns; what it takes: `docs/backlog.md`). Linux installs run `pkexec` on a copy the root step
+  checks (`resources/install-update.sh`).
+- About, What's New (`ui/About.kt`; once by itself after an update, `whatsNew.lastSeen`) and the author's texts (`ZenTaskApp.kt`) follow app-shell by hand.
 - Dev runs: `ZENTASK_DESKTOP_PREVIEW=1` (throwaway data, no sign-in) and `ZENTASK_DESKTOP_SNAPSHOT=<dir>` (offscreen PNGs,
-  light and dark). `ZENTASK_DESKTOP_DATA_DIR` moves the database. Never run the desktop app against the owner's real data.
+  light and dark). `ZENTASK_DESKTOP_DATA_DIR` moves the database, `ZENTASK_DESKTOP_OPEN=about` (preview only) starts with About open. Never run the desktop app against the owner's real data.
