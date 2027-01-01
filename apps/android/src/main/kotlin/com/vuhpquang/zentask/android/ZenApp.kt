@@ -2,6 +2,7 @@ package com.vuhpquang.zentask.android
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.net.ConnectivityManager
 import android.os.Build
 import android.util.Log
 import com.vuhpquang.zentask.ZenTaskCore
@@ -24,6 +25,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -359,6 +361,27 @@ class ZenApp(private val context: Context) {
 
     fun syncNow() = core.requestSync()
 
+    private var returning: Job? = null
+
+    /**
+     * The app is in front again ([FrontWatch]): hears what other devices did meanwhile. Right after waking up there may be no network yet, so it waits
+     * a little for one. Without one nothing is asked and nothing is said.
+     */
+    fun cameToFront() {
+        returning?.cancel()
+        if (!signedIn.value) return
+        returning = scope.launch {
+            repeat(NETWORK_TRIES) {
+                if (online()) { core.syncOnReturn(); return@launch }
+                delay(1_000)
+            }
+        }
+    }
+
+    fun leftFront() { returning?.cancel() }
+
+    private fun online(): Boolean = context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
+
     /** Hears what other devices did, for at most [limitMs]; offline it goes on with what is known here. */
     suspend fun freshen(limitMs: Long) {
         if (!signedIn.value) return
@@ -423,6 +446,8 @@ class ZenApp(private val context: Context) {
         private const val TOKEN = "server.token"
         /** How long "Signed in" stays. */
         private const val TICK_MS = 1_200L
+        /** Seconds a network is waited for after coming back to the front. */
+        private const val NETWORK_TRIES = 10
         const val DEBUG_SERVER = "debug.server"
     }
 

@@ -16,6 +16,7 @@ class ZenTaskApplication : Application() {
         DeviceNotices.createChannel(this)
         SubNotices.createChannel(this)
         zen = ZenApp(this).also { it.start() }
+        registerActivityLifecycleCallbacks(FrontWatch(zen::cameToFront, zen::leftFront))
         night = nightOf(resources.configuration)
     }
 

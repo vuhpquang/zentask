@@ -660,6 +660,9 @@ class ZenTaskCore(
 
     fun requestSync() = scheduler.requestNow()
 
+    /** The app came to the front: hears what other devices did, unless a sync runs or was there a moment ago ([SyncScheduler.requestOnReturn]). */
+    fun syncOnReturn() = scheduler.requestOnReturn()
+
     // ---- TickTick ----
 
     /** Downloads everything from TickTick with the session [cookie] (throws TickTickException). */
