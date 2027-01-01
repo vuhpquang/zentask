@@ -10,6 +10,8 @@ are; what opens it from Habits keeps working. Its place among the main pages goe
 
 ## Subscriptions, a new main page (asked 2027-01-01)
 
+Spec and canvas are ready, waiting for the owner's pick: `docs/superpowers/specs/2027-01-01-subscriptions-design.md`.
+
 One place for everything that is paid again and again. New data, a new screen and notifications: brainstorm and spec first, then the canvas with
 three directions (`project-feature`, large).
 
