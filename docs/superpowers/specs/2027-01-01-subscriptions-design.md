@@ -289,8 +289,8 @@ Each piece is tested alone, and can go out alone. One release after the last, as
 
 | | Piece | Done when |
 |---|---|---|
-| 1 | **Shared core**: models, currency and amounts, `SubSchedule`, `SubBoard`, `SubTotals`, `SubSummary`, `SubscriptionActions`, `SubscriptionParser` | tests below, no screen |
-| 2 | **Server**: entities, MCP tools, parked changes sent again. Deploy | deploy checks above |
+| 1 | **Shared core**: models, currency and amounts, `SubSchedule`, `SubBoard`, `SubTotals`, `SubSummary`, `SubscriptionActions`, `SubscriptionParser` | tests below, no screen. **Done 2027-01-01** |
+| 2 | **Server**: entities, MCP tools, parked changes sent again. Deploy | deploy checks above. **Live 2027-01-01** (server 1.0.0) |
 | 3 | **Mac**: Rewards moves, the currency choice, the page, details, one-line entry, Paid and correct | snapshots against the canvas, light and dark |
 | 4 | **Android**: the same on phone and tablet | emulators at 360 dp, 412 dp, 1280 dp, font 1.3 |
 | 5 | **Today, Calendar, notifications, month summary, Settings** on both | two devices: both ring, Paid on one takes the other's away at its next sync, the switch silences only its own device |
