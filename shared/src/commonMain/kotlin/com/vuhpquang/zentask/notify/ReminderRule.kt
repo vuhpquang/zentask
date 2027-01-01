@@ -397,7 +397,9 @@ object RulePlanner {
 
     /**
      * A task's planned times in [from]..[until]. Lines about its start count from it; plain times fire on its day, or
-     * with "still not done" every day from then on. A task without a day reminds every day until it is done.
+     * with "still not done" every day from then on. A task without a day reminds every day until it is done. One with a
+     * "start reminding" day ([Task.remindFrom]) reminds every day from that day on; lines about its start then give the
+     * time of day, the earliest one.
      */
     fun taskFires(t: Task, rule: ReminderRule, zone: TimeZone, from: Long, until: Long, live: Boolean = false): List<Pair<String, Long>> {
         if (t.deleted || t.trashedAt != null || !t.isOpen || from > until) return emptyList()
@@ -405,6 +407,8 @@ object RulePlanner {
         val anchorDay = anchor?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(zone).date }
         val firstDay = Instant.fromEpochMilliseconds(from).toLocalDateTime(zone).date
         val lastDay = Instant.fromEpochMilliseconds(until).toLocalDateTime(zone).date
+        val startDay = anchorDay?.let { ReminderPlanner.startDay(t.remindFrom, t.repeatRule, it) }
+        val aboutStart = mutableListOf<Long>()
         val out = LinkedHashMap<Long, String>()
         for (i in rule.cards.indices) {
             if (rule.event(i) != null || rule.isPlannable(i) == live) continue
@@ -413,13 +417,25 @@ object RulePlanner {
                 val base = startFire(t, c, zone) ?: continue
                 val nags = if (rule.then == ReminderRule.NAG) ReminderRule.NAG_TIMES else 0
                 for (n in 0..nags) out.getOrPut(base + n * ReminderRule.NAG_MINUTES * 60_000L) { "zt.r.${t.id}.${base / 60_000L}.$n" }
+                aboutStart += base
                 continue
             }
-            val stays = anchorDay == null || c.any { it.k == RuleKind.UNDONE }
-            var d = maxOf(firstDay, anchorDay ?: firstDay)
+            val stays = anchorDay == null || startDay != null || c.any { it.k == RuleKind.UNDONE }
+            var d = maxOf(firstDay, startDay ?: anchorDay ?: firstDay)
             val end = if (stays) lastDay else anchorDay!!
             while (d <= minOf(end, lastDay)) {
                 for (f in rule.minutes(i, d)) out.getOrPut(at(d, f.minute, zone)) { "zt.r.${t.id}.${Stamp.of(d)}.${f.minute}" }
+                d = d.plus(1, DateTimeUnit.DAY)
+            }
+        }
+        if (startDay != null && aboutStart.isNotEmpty()) {
+            fun day(ms: Long) = Instant.fromEpochMilliseconds(ms).toLocalDateTime(zone).date
+            val onDay = aboutStart.filter { day(it) == anchorDay }
+            val time = Instant.fromEpochMilliseconds(onDay.minOrNull() ?: aboutStart.min()).toLocalDateTime(zone).time
+            val minute = time.hour * 60 + time.minute
+            var d = maxOf(firstDay, startDay)
+            while (d <= lastDay) {
+                if (d != anchorDay || onDay.isEmpty()) out.getOrPut(at(d, minute, zone)) { "zt.r.${t.id}.${Stamp.of(d)}.$minute" }
                 d = d.plus(1, DateTimeUnit.DAY)
             }
         }

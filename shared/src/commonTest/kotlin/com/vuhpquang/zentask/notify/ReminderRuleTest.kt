@@ -124,6 +124,30 @@ class ReminderRuleTest {
         assertEquals(listOf("30 09:00"), ReminderPlanner.upcoming(listOf(allDay), at(0), z).map { clock(it.fireAt) })
     }
 
+    /** "Start reminding" (Task.remindFrom) once the reminder is a rule, which is what both apps write. */
+    @Test
+    fun aRuleStartsRemindingEarlierToo() {
+        val nine = Task(id = "rent", title = "Pay rent", startDate = (at(9 * 60) + 2.days).toEpochMilliseconds(), isAllDay = false,
+            repeatRule = "RRULE:FREQ=MONTHLY;BYMONTHDAY=30", remindFrom = 29, remindWhen = rule(listOf(l("before", "0"))).encode())
+        fun fires(t: Task, n: Int) = ReminderPlanner.upcoming(listOf(t), at(0), z).take(n).map { clock(it.fireAt) }
+        assertEquals(listOf("29 09:00", "30 09:00", "31 09:00"), fires(nine, 3), "every day from the 29th until it is done")
+        assertEquals(listOf("29 20:00", "30 20:00", "31 20:00"), fires(nine.copy(remindWhen = rule(listOf(l("time", "20:00"))).encode()), 3))
+        assertEquals(listOf("29 08:30", "30 08:30", "30 09:00", "31 08:30"), fires(nine.copy(remindWhen = rule(listOf(l("before", "0")), listOf(l("before", "30"))).encode()), 4),
+            "once a day, at the earliest of its times")
+        val ids = ReminderPlanner.upcoming(listOf(nine), at(0), z).map { it.id }
+        assertEquals(ids.distinct(), ids)
+        assertEquals(listOf("30 09:00"), fires(nine.copy(remindFrom = null), 3))
+        assertEquals(listOf("30 09:00"), fires(nine.copy(repeatRule = null), 3), "only a weekly or monthly task has a cycle to start in")
+    }
+
+    @Test
+    fun aRuleAboutAPlaceStartsEarlierToo() {
+        val t = Task(id = "rent", startDate = (at(0) + 2.days).toEpochMilliseconds(), repeatRule = "RRULE:FREQ=WEEKLY;BYDAY=WE", remindFrom = 2,
+            remindWhen = rule(listOf(l("place", "arrive", "home"))).encode())
+        fun due(day: Int) = LocationPlanner.due(listOf(t), "home", Place.ARRIVE, (at(12 * 60) + day.days).toEpochMilliseconds(), z).size
+        assertEquals(listOf(0, 1, 1), (0..2).map(::due), "from Tuesday on, for a task of Wednesday")
+    }
+
     @Test
     fun oldRemindersReadAsRulesAndBack() {
         val h = Habit(id = "h", reminders = listOf("08:00", "20:00"), placeId = "home", placeTrigger = Place.ARRIVE)

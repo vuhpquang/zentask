@@ -145,7 +145,7 @@ object LocationPlanner {
         val dayStart = today.atStartOfDayIn(zone).toEpochMilliseconds()
         val context = RuleContext(today, minute, if (trigger == Place.ARRIVE) setOf(placeId) else emptySet())
         val byRule = tasks.filter { t ->
-            open(t) && t.placeRemindedOn != stamp && (anchorDay(t, zone)?.let { today >= it } ?: true) &&
+            open(t) && t.placeRemindedOn != stamp && remindsToday(t, today, zone) &&
                 ReminderRule.parse(t.remindWhen)?.onPlace(placeId, trigger, context) == true
         }
         return byRule + waitingHere.filter { t ->
@@ -166,11 +166,10 @@ object LocationPlanner {
     private fun anchorDay(t: Task, zone: TimeZone): LocalDate? =
         (t.startDate ?: t.dueDate)?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(zone).date }
 
-    /** An AND task reminds from its day (or its start-reminding day) on while open; an undated one every day. */
+    /** An AND task, or one with a rule, reminds from its day (or its start-reminding day) on while open; an undated one every day. */
     private fun remindsToday(t: Task, today: LocalDate, zone: TimeZone): Boolean {
         val day = anchorDay(t, zone) ?: return true
-        val first = ReminderPlanner.startDay(t.remindFrom, t.repeatRule, day) ?: day
-        return today >= first
+        return today >= ReminderPlanner.firstDay(t, day)
     }
 
     /** Window start when [Task.placeFrom] is unset: the time of its earliest reminder on its day, else midnight. */

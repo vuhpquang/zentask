@@ -143,6 +143,9 @@ object ReminderPlanner {
         }
     }
 
+    /** The day [t], due on [due], starts to remind: its "start reminding" day if it has one, else its own. */
+    fun firstDay(t: Task, due: LocalDate): LocalDate = startDay(t.remindFrom, t.repeatRule, due) ?: due
+
     /**
      * All-day reminders at 09:00 (TickTick's default and every preset) or "on time" fire at [allDayMinutes]
      * (Settings → Notifications) on the same day; other explicit times (17:50) stay as set.

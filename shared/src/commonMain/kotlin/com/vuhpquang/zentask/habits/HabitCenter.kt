@@ -15,6 +15,7 @@ import com.vuhpquang.zentask.notify.RuleKind
 import com.vuhpquang.zentask.notify.RulePlanner
 import com.vuhpquang.zentask.store.ZenStore
 import com.vuhpquang.zentask.tasks.PlannedReminder
+import com.vuhpquang.zentask.tasks.ReminderPlanner
 import com.vuhpquang.zentask.tasks.isOpen
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -347,9 +348,9 @@ class HabitCenter(
         return fromHabits + fromTasks
     }
 
-    /** A task with a day reminds by events from that day on; one without, any day. */
+    /** A task with a day reminds by events from that day (or its start-reminding day) on; one without, any day. */
     private fun begun(t: Task, day: LocalDate, z: TimeZone): Boolean =
-        (t.startDate ?: t.dueDate)?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(z).date <= day } ?: true
+        (t.startDate ?: t.dueDate)?.let { ReminderPlanner.firstDay(t, Instant.fromEpochMilliseconds(it).toLocalDateTime(z).date) <= day } ?: true
 
     private companion object {
         const val SINCE = "rewards.since"
