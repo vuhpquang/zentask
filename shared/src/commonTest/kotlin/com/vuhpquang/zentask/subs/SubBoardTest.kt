@@ -294,6 +294,17 @@ class SubBoardTest {
         val picked = board(one(sub("g", "Gym").copy(iconId = SubLook.LETTER, tone = "gold"), term(20270120, sub = "g"))).all.single()
         assertEquals(listOf<String?>(null, "gold", "G"), listOf(picked.iconId, picked.tone, picked.letter))
         assertEquals("https://a.example/x", SubServices.cancelUrl(sub("n", "Netflix").copy(cancelUrl = "https://a.example/x")))
+        // The host on screen is always the one that opens: whatever can be read in two ways is no link, also in a synced record.
+        listOf(
+            "https://netflix.com@evil.example/cancel", "https://netflix.com:pass@evil.example", "https://evil.example\\@netflix.com/", "https://evil.example\\.netflix.com",
+            "https://netflix.com\u0000.evil.example", "https://netflix.com/a\nb", "https://netflix.com /x", "https://", "https:///netflix.com", "https://localhost",
+            "https://netflix.com:port/x", "https://.netflix.com", "https://-a.com", "http://netflix.com", "javascript:alert(1)", "https://n\u0435tflix.com",
+        ).forEach {
+            assertEquals(null, SubServices.cancelUrl(sub("n", "Netflix").copy(cancelUrl = it)), it)
+            assertEquals("", SubServices.host(it), it)
+        }
+        assertEquals("netflix.com", SubServices.host("https://www.Netflix.com:443/cancelplan?a=b@c#d"))
+        assertEquals("a.example", SubServices.host("HTTPS://a.example?next=https://b.example/"))
         for (s in SubServices.START) {
             assertEquals(s.name, of(s.name))
             assertTrue(s.iconId == null || com.vuhpquang.zentask.habits.HabitIcons.byId(s.iconId) != null, s.name)

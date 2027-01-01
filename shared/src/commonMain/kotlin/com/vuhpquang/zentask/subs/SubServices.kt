@@ -69,9 +69,19 @@ object SubServices {
         return ALL.flatMap { s -> s.words.filter { " $it " in text }.map { it.length to s } }.maxByOrNull { it.first }?.second
     }
 
-    /** Where [sub] is cancelled: its own link, else the one known here. Https only. */
-    fun cancelUrl(sub: Sub): String? = (sub.cancelUrl ?: of(sub.name)?.cancelUrl)?.takeIf { it.startsWith("https://") }
+    /** Where [sub] is cancelled: its own link, else the one known here. A record from another device or the server is checked here too. */
+    fun cancelUrl(sub: Sub): String? = if (sub.cancelUrl != null) link(sub.cancelUrl) else of(sub.name)?.cancelUrl
 
-    /** "netflix.com". */
-    fun host(url: String): String = url.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#').removePrefix("www.")
+    /**
+     * [url] when it is a plain https link whose host can be read in only one way: no name or password before the host ("https://netflix.com@other.site"),
+     * no backslash (a browser reads it as a slash), no spaces or control characters. Null otherwise, so the host on screen is always the one that opens.
+     */
+    fun link(url: String): String? = url.takeIf { it.length <= MAX_LINK && LINK.matches(it) }
+
+    /** "netflix.com"; empty for what isn't a [link]. */
+    fun host(url: String): String = link(url)?.let { LINK.matchEntire(it)!!.groupValues[1].lowercase().removePrefix("www.") }.orEmpty()
+
+    private const val MAX_LINK = 2000
+    private const val LABEL = "[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    private val LINK = Regex("""[Hh][Tt][Tt][Pp][Ss]://($LABEL(?:\.$LABEL)+)(?::[0-9]{1,5})?(?:[/?#][^\s\\\u0000-\u001f\u007f-\u009f]*)?""")
 }

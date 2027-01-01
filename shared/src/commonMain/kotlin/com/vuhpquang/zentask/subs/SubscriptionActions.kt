@@ -447,7 +447,7 @@ class SubscriptionActions(
         ?: throw IllegalArgumentException("A reminder is \"<days before>@HH:mm\"")
 
     private fun link(url: String?): String? = url?.let(::text)?.takeIf { it.isNotEmpty() }?.also {
-        require(it.length <= 2000 && it.startsWith("https://", ignoreCase = true) && it.length > 8 && it.none { c -> c.isWhitespace() }) { "The cancel page is a link that starts with https://" }
+        require(SubServices.link(it) != null) { "The cancel page is a link like https://netflix.com/cancelplan" }
     }
 
     companion object {
