@@ -22,9 +22,40 @@ class SubCenter(
     private fun today(): LocalDate = clock().toLocalDateTime(zone()).date
 
     private fun data() = SubData(
-        store.list(EntityTypes.sub), store.list(EntityTypes.subTerm), store.list(EntityTypes.subPayment),
-        store.list(EntityTypes.subPerson), store.list(EntityTypes.payCard), store.list(EntityTypes.exchangeRate),
+        currency(), store.list(EntityTypes.sub), store.list(EntityTypes.subTerm), store.list(EntityTypes.subPayment),
+        store.list(EntityTypes.subPerson), store.list(EntityTypes.payCard),
     )
+
+    // ---- The currency ----
+
+    /** The one everything is in; null = not picked yet, and then nothing else works. */
+    fun currency(): String? = store.subCurrency()
+
+    /** To pick from: [region], the currency of the device's region, first. Any other ISO code works too. */
+    fun currencies(region: String?): List<String> = Currencies.choices(region)
+
+    /** What to confirm before [setCurrency]: nothing is converted. Null = there is nothing to confirm. */
+    fun confirmCurrency(code: String): String? {
+        val now = currency()?.takeIf { it != code } ?: return null
+        val amount = store.list(EntityTypes.subTerm).firstNotNullOfOrNull { it.amount }
+            ?: store.list(EntityTypes.subPayment).firstNotNullOfOrNull { it.amount } ?: store.list(EntityTypes.subPerson).firstNotNullOfOrNull { it.part } ?: return null
+        return "Amounts keep their numbers, nothing is converted: ${AmountText.show(amount, now)} becomes ${AmountText.show(amount, code)}"
+    }
+
+    /** The first pick, and a change in Settings. */
+    @Throws(Exception::class)
+    fun setCurrency(code: String) {
+        require(Currencies.isCode(code)) { "A currency is three letters, like VND or USD" }
+        save(SubPrefs.CURRENCY, code)
+    }
+
+    /** What is typed in an amount field. Null when it isn't an amount in the picked currency; [was] untouched stays as it is. */
+    fun amount(text: String, was: Long?): Long? {
+        val currency = currency() ?: return null
+        return if (was != null && text.trim() == AmountText.number(was, currency)) was else AmountText.read(text, currency)
+    }
+
+    // ---- The page ----
 
     /** The whole page: Needs you, Next 7 days, Later, Cancelled, and the totals. */
     fun board(): SubBoard = SubBoard.build(data(), prefs(), today(), zone())
@@ -39,15 +70,22 @@ class SubCenter(
     /** Cards, wallets and banks to choose from. */
     fun cards(): List<PayCard> = store.list(EntityTypes.payCard).filter { !it.archived }.sortedBy { it.name.lowercase() }
 
-    /** One line of text as it is typed; [ignored] are the offsets of washed words that were dismissed. */
-    fun read(text: String, ignored: Set<Int>): SubscriptionDraftText = SubscriptionParser.parse(text, today(), ignored)
+    /** The month summary as of today; null when there is nothing to say. */
+    fun summary(): SubSummary? = SubSummary.of(data(), prefs(), today(), zone())
+
+    /** One line of text as it is typed; [ignored] are the offsets of washed words that were dismissed. Null until a currency is picked. */
+    fun read(text: String, ignored: Set<Int>): SubscriptionDraftText? = currency()?.let { SubscriptionParser.parse(text, today(), it, ignored) }
+
+    // ---- Settings ----
 
     fun prefs(): SubPrefs = store.get(EntityTypes.preference, SubPrefs.KEY)?.takeIf { !it.deleted }?.let { SubPrefs.parse(it.value) } ?: SubPrefs()
 
-    fun setPrefs(prefs: SubPrefs) {
-        val old = store.get(EntityTypes.preference, SubPrefs.KEY)
-        val value = prefs.encode(old?.value)
-        if (old == null) store.put(EntityTypes.preference, Preference(id = SubPrefs.KEY, key = SubPrefs.KEY, value = value))
-        else store.update(EntityTypes.preference, SubPrefs.KEY) { it.copy(value = value, deleted = false) }
+    fun setPrefs(prefs: SubPrefs) = save(SubPrefs.KEY, prefs.encode(store.get(EntityTypes.preference, SubPrefs.KEY)?.value))
+
+    private fun save(key: String, value: String) {
+        if (store.get(EntityTypes.preference, key) == null) store.put(EntityTypes.preference, Preference(id = key, key = key, value = value))
+        else store.update(EntityTypes.preference, key) { it.copy(value = value, deleted = false) }
     }
 }
+
+internal fun ZenStore.subCurrency(): String? = get(EntityTypes.preference, SubPrefs.CURRENCY)?.takeIf { !it.deleted }?.value?.takeIf(Currencies::isCode)

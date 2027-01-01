@@ -53,8 +53,10 @@ class SubscriptionActions(
 
     // ---- The subscription ----
 
+    /** The one thing that waits for a currency: with none picked there is nothing to do the rest to. */
     @Throws(Exception::class)
     fun create(draft: SubDraft): Sub {
+        require(store.subCurrency() != null) { NO_CURRENCY }
         val name = name(draft.name)
         val first = draft.trialEnds ?: draft.from
         ahead(first)
@@ -99,29 +101,42 @@ class SubscriptionActions(
 
     /** Paid as planned. Returns what was recorded before, for [restore] (Undo). */
     @Throws(Exception::class)
-    fun paid(id: String, due: Int): SubPayment? = paid(id, due, null, null, null, null)
+    fun paid(id: String, due: Int): SubPayment? = paid(id, due, null, null, null)
 
     /**
-     * Paid, or a payment put right. What is null stays as it was recorded; recorded for the first time it is the plan's price
-     * and today, or the date itself for one that pays itself. Returns what was recorded before.
+     * Paid, with what is known about it. What is null stays as it was recorded; recorded for the first time it is the plan's
+     * price (if it has one) and today, or the date itself for one that pays itself. Returns what was recorded before.
      */
     @Throws(Exception::class)
-    fun paid(id: String, due: Int, paidOn: Int?, amount: Long?, currency: String?, cardId: String?): SubPayment? {
+    fun paid(id: String, due: Int, paidOn: Int?, amount: Long?, cardId: String?): SubPayment? {
         val s = schedule(id)
         val date = date(s, due)
         val before = payment(id, due)
         val was = before?.takeIf { it.state == SubPayment.PAID }
         val auto = !date.plan.byHand
         val on = paidOn ?: was?.paidOn ?: if (auto && due <= now() && before?.state != SubPayment.FAILED) due else now()
+        pay(s, date, was, on, amount ?: was?.amount ?: date.plan.amount, cardId ?: was?.cardId)
+        return before
+    }
+
+    /** A payment put right: paid on [paidOn], exactly as given. [amount] null = as planned, [cardId] null = the usual one. Returns what was recorded before. */
+    @Throws(Exception::class)
+    fun correct(id: String, due: Int, paidOn: Int, amount: Long?, cardId: String?): SubPayment? {
+        val s = schedule(id)
+        val before = payment(id, due)
+        pay(s, date(s, due), before?.takeIf { it.state == SubPayment.PAID }, paidOn, amount, cardId)
+        return before
+    }
+
+    private fun pay(s: SubSchedule, date: SubDue, was: SubPayment?, on: Int, amount: Long?, cardId: String?) {
         require(Stamp.date(on) != null) { "That isn't a date" }
         require(on <= now()) { "The day it was paid can't be in the future" }
-        val cost = Money(amount ?: was?.amount ?: date.plan.amount, currency ?: was?.currency ?: date.plan.currency)
-        price(cost)
+        price(amount)
+        val id = s.sub.id
         store.inTransaction {
-            record(SubPayment(id = paymentId(id, due), subId = id, due = due, state = SubPayment.PAID, paidOn = on, amount = cost.amount, currency = cost.currency, cardId = cardId ?: was?.cardId))
+            record(SubPayment(id = paymentId(id, date.due), subId = id, due = date.due, state = SubPayment.PAID, paidOn = on, amount = amount, cardId = cardId))
             if (date.plan.byHand && date.plan.counts == SubTerm.PAID) startAgain(s, date, was, on)
         }
-        return before
     }
 
     /**
@@ -168,11 +183,11 @@ class SubscriptionActions(
     @Throws(Exception::class)
     fun clear(id: String, due: Int): SubPayment? = payment(id, due)?.also { if (it.state != SubPayment.NONE) state(id, due, SubPayment.NONE) }
 
-    /** Undo: back to what [paid], [failed], [skip] or [clear] returned. */
+    /** Undo: back to what [paid], [correct], [failed], [skip] or [clear] returned. */
     @Throws(Exception::class)
     fun restore(id: String, due: Int, before: SubPayment?) {
         if (before == null || before.state == SubPayment.NONE) { clear(id, due); return }
-        if (before.state == SubPayment.PAID) { paid(id, due, before.paidOn, before.amount, before.currency, before.cardId); return }
+        if (before.state == SubPayment.PAID) { correct(id, due, before.paidOn ?: due, before.amount, before.cardId); return }
         state(id, due, before.state)
     }
 
@@ -186,10 +201,29 @@ class SubscriptionActions(
     /** One press is one clock on everything it says, so a merge can't pair one device's state with another's amount. */
     private fun record(p: SubPayment) {
         val old = store.get(EntityTypes.subPayment, p.id)
-        store.put(EntityTypes.subPayment, if (old == null) p.copy(createdAt = wall()) else old.copy(subId = p.subId, due = p.due, state = p.state, paidOn = p.paidOn, amount = p.amount, currency = p.currency, cardId = p.cardId, deleted = false), force = PAYMENT)
+        store.put(EntityTypes.subPayment, if (old == null) p.copy(createdAt = wall()) else old.copy(subId = p.subId, due = p.due, state = p.state, paidOn = p.paidOn, amount = p.amount, cardId = p.cardId, deleted = false), force = PAYMENT)
     }
 
     // ---- Price, plan, date ----
+
+    /**
+     * Only the price, null = none; the dates stay. It starts at the first date from [from] on, or at the next one. Where there
+     * was none so far and no [from] is given, it is filled in for the dates that went by as well.
+     */
+    @Throws(Exception::class)
+    fun setPrice(id: String, amount: Long?, from: Int?) {
+        val s = schedule(id)
+        val plan = s.plan ?: throw IllegalArgumentException(NO_DATES)
+        require(s.sub.cancelledOn == null) { "It is cancelled: renew it first" }
+        require(from == null || Stamp.date(from) != null) { "That isn't a date" }
+        if (from != null || plan.amount != null) {
+            val first = (if (from == null) s.next()?.due ?: s.open().lastOrNull()?.due else s.firstFrom(from)) ?: from ?: now()
+            changePlan(id, (s.planAt(first) ?: plan).copy(amount = amount), first)
+        } else if (amount != null) {
+            price(amount)
+            store.inTransaction { for (t in s.terms) if (t.priced && t.amount == null) term(t.id, id, t.from, t.plan.copy(amount = amount)) }
+        }
+    }
 
     /** A new price or period from [from] on. What was before stays as it was. */
     @Throws(Exception::class)
@@ -231,7 +265,7 @@ class SubscriptionActions(
         schedule(id).next()?.due?.takeIf { it < to }?.let { pause(id, it) }
     }
 
-    private fun pause(id: String, from: Int) = term(termId(id, from), id, from, SubPlan(amount = 0, unit = SubTerm.NONE))
+    private fun pause(id: String, from: Int) = term(termId(id, from), id, from, SubPlan(unit = SubTerm.NONE))
 
     // ---- Trial, keep, cancel, renew ----
 
@@ -241,7 +275,7 @@ class SubscriptionActions(
         val s = schedule(id)
         require(s.trial) { "It isn't free any more" }
         ahead(to)
-        val plan = checked(s.plan ?: throw IllegalArgumentException("It has no price yet"), to, null)
+        val plan = checked(s.plan ?: throw IllegalArgumentException(NO_DATES), to, null)
         store.inTransaction {
             move(id, plan, to)
             store.update(EntityTypes.sub, id) { it.copy(trialEnds = to) }
@@ -280,7 +314,7 @@ class SubscriptionActions(
         require(end != null) { "It isn't cancelled" }
         ahead(from)
         val last = s.terms.lastOrNull { it.priced && it.from <= now() } ?: s.terms.firstOrNull { it.priced }
-        val clean = checked(plan ?: last?.plan ?: throw IllegalArgumentException("It has no price yet"), from, last?.day)
+        val clean = checked(plan ?: last?.plan ?: throw IllegalArgumentException(NO_DATES), from, last?.day)
         val now = now()
         store.inTransaction {
             for (t in s.terms) if (t.from > end && t.from != from) store.delete(EntityTypes.subTerm, t.id)
@@ -368,7 +402,7 @@ class SubscriptionActions(
     private fun payment(id: String, due: Int): SubPayment? = store.get(EntityTypes.subPayment, paymentId(id, due))?.takeIf { !it.deleted }
 
     private fun date(s: SubSchedule, due: Int): SubDue =
-        s.on(due) ?: s.planAt(due)?.takeIf { payment(s.sub.id, due) != null }?.let { SubDue(due, DueState.COMING, it.price, it) }
+        s.on(due) ?: s.planAt(due)?.takeIf { payment(s.sub.id, due) != null }?.let { SubDue(due, DueState.COMING, it.amount, it) }
             ?: throw IllegalArgumentException("${s.sub.name} has no payment on ${Stamp.date(due)?.let { SubText.day(due, today()) } ?: due}")
 
     // ---- Writing and checking ----
@@ -377,13 +411,13 @@ class SubscriptionActions(
         val old = store.get(EntityTypes.subTerm, id) ?: SubTerm(id = id, createdAt = wall())
         store.put(
             EntityTypes.subTerm,
-            old.copy(subId = subId, from = from, amount = plan.amount, currency = plan.currency, every = plan.every, unit = plan.unit, day = plan.day, pays = plan.pays, counts = plan.counts, deleted = false),
+            old.copy(subId = subId, from = from, amount = plan.amount, every = plan.every, unit = plan.unit, day = plan.day, pays = plan.pays, counts = plan.counts, deleted = false),
             force = TERM,
         )
     }
 
     private fun checked(plan: SubPlan, from: Int, dayBefore: Int?): SubPlan {
-        price(plan.price)
+        price(plan.amount)
         require(plan.every in 1..999 && plan.unit in UNITS) { "How often? Every 1 to 999 days, weeks, months or years" }
         require(plan.pays == SubTerm.AUTO || plan.pays == SubTerm.HAND) { "It pays itself (auto) or is paid by hand (hand)" }
         val first = Stamp.date(from) ?: throw IllegalArgumentException("That isn't a date")
@@ -391,10 +425,9 @@ class SubscriptionActions(
         return plan.copy(day = Steps.dayOfMonth(first, wanted), counts = if (plan.byHand && plan.counts == SubTerm.PAID) SubTerm.PAID else SubTerm.DUE)
     }
 
-    private fun price(m: Money) {
-        require(Currencies.isCode(m.currency)) { "A currency is three letters, like VND or USD" }
-        require(m.amount > 0) { "It needs a price" }
-        require(m.amount <= Currencies.MAX) { "That price is too large" }
+    private fun price(amount: Long?) {
+        require(amount == null || amount > 0) { "A price is more than 0, or left empty" }
+        require(amount == null || amount <= AmountText.MAX) { "That price is too large" }
     }
 
     private fun ahead(day: Int) {
@@ -407,7 +440,7 @@ class SubscriptionActions(
     private fun cardName(text: String): String = name(text).also { require(!CardName.isNumber(it)) { "Use a name, not a number" } }
     private fun tone(tone: String?): String? = tone?.takeIf { it in HabitIcons.TONES }
     private fun icon(id: String?): String? = HabitIcons.byId(id)?.id
-    private fun part(part: Long?): Long? = part?.also { require(it in 0..Currencies.MAX) { "That part is too large" } }
+    private fun part(part: Long?): Long? = part?.also { require(it in 0..AmountText.MAX) { "That part is too large" } }
     private fun month(month: Int?): Int? = month?.also { require(Stamp.date(it * 100 + 1) != null) { "Give the month it expires as yyyyMM" } }
 
     private fun reminder(text: String): String = NotificationPlanner.parseCountdownReminder(text)?.let { (d, m) -> NotificationPlanner.countdownReminder(d, m) }
@@ -417,15 +450,18 @@ class SubscriptionActions(
         require(it.length <= 2000 && it.startsWith("https://", ignoreCase = true) && it.length > 8 && it.none { c -> c.isWhitespace() }) { "The cancel page is a link that starts with https://" }
     }
 
-    private companion object {
-        const val MAX_LATE = 1000
-        val SPACES = Regex("""\s+""")
+    companion object {
+        /** Why nothing can be added yet. */
+        const val NO_CURRENCY = "Pick a currency first, on the Subscriptions page"
+        private const val NO_DATES = "It has no dates yet"
+        private const val MAX_LATE = 1000
+        private val SPACES = Regex("""\s+""")
         // Written together, so a merge keeps one device's whole answer.
-        val PAYMENT = setOf("state", "paidOn", "amount", "currency", "cardId", "deleted")
-        val TERM = setOf("from", "amount", "currency", "every", "unit", "day", "pays", "counts", "deleted")
-        val CANCEL = setOf("cancelledOn", "usableUntil")
+        private val PAYMENT = setOf("state", "paidOn", "amount", "cardId", "deleted")
+        private val TERM = setOf("from", "amount", "every", "unit", "day", "pays", "counts", "deleted")
+        private val CANCEL = setOf("cancelledOn", "usableUntil")
 
-        fun termId(subId: String, from: Int) = "term_${subId}_$from"
-        fun paymentId(subId: String, due: Int) = "pay_${subId}_$due"
+        private fun termId(subId: String, from: Int) = "term_${subId}_$from"
+        private fun paymentId(subId: String, due: Int) = "pay_${subId}_$due"
     }
 }

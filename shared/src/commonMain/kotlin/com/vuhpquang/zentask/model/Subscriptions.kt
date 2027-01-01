@@ -3,7 +3,8 @@ package com.vuhpquang.zentask.model
 import kotlinx.serialization.Serializable
 
 // Subscriptions. Names are file and wire format: add fields at the end, never rename or remove one.
-// Money is a whole number of the currency's smallest unit plus its ISO code (260000 VND, 2000 USD = 20 USD).
+// Amounts are thousandths (260,000 = 260000000, 9.99 = 9990) and say no currency: there is one for all of them, the
+// Preference `subscriptions.currency`, and picking another changes no record. Null = no amount, never 0.
 // Days are yyyyMMdd without a zone, months yyyyMM.
 
 /** A service that renews. What it costs and when is in its [SubTerm]s. */
@@ -52,8 +53,7 @@ data class SubTerm(
     override val ticktickId: String? = null,
     val subId: String = "",
     val from: Int = 0,
-    val amount: Long = 0,
-    val currency: String = "VND",
+    val amount: Long? = null,
     val every: Int = 1,
     /** [DAY], [WEEK], [MONTH], [YEAR], or [NONE] for a pause. A word this app doesn't know has no dates. */
     val unit: String = MONTH,
@@ -90,9 +90,8 @@ data class SubPayment(
     /** [NONE] (taken back), [PAID], [FAILED] or [SKIPPED]. */
     val state: Int = NONE,
     val paidOn: Int? = null,
-    /** What was really taken, maybe in another currency; null = the term's price. */
+    /** What was really taken; null = the term's price, if it has one. */
     val amount: Long? = null,
-    val currency: String? = null,
     val cardId: String? = null,
 ) : Entity {
     companion object {
@@ -113,7 +112,7 @@ data class SubPerson(
     override val ticktickId: String? = null,
     val subId: String = "",
     val name: String = "",
-    /** Their part in the price's currency; null = an equal share of what the fixed parts leave. */
+    /** Their part; null = an equal share of what the fixed parts leave. */
     val part: Long? = null,
     /** The last date they have paid for. */
     val paidUntil: Int? = null,
@@ -133,24 +132,3 @@ data class PayCard(
     val expires: Int? = null,
     val archived: Boolean = false,
 ) : Entity
-
-/** Server-owned: ₫ for one unit of [currency] in one month, updated while the month runs. */
-@Serializable
-data class ExchangeRate(
-    override val id: String,
-    override val createdAt: Long = 0,
-    override val updatedAt: Long = 0,
-    override val deleted: Boolean = false,
-    override val ticktickId: String? = null,
-    val currency: String = "",
-    /** Decimal text ("26001.25"), so nothing is lost on the way. */
-    val rate: String = "",
-    /** yyyyMMdd on the server's calendar. */
-    val day: Int = 0,
-    val source: String = "",
-) : Entity {
-    companion object {
-        /** [month] is yyyyMM. */
-        fun id(currency: String, month: Int): String = "rate_${currency}_$month"
-    }
-}

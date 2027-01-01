@@ -1,22 +1,25 @@
 package com.vuhpquang.zentask.subs
 
 import com.vuhpquang.zentask.habits.Stamp
-import com.vuhpquang.zentask.model.ExchangeRate
 import com.vuhpquang.zentask.model.PayCard
 import com.vuhpquang.zentask.model.Sub
 import com.vuhpquang.zentask.model.SubPayment
 import com.vuhpquang.zentask.model.SubPerson
 import com.vuhpquang.zentask.model.SubTerm
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
 
 /** Everything the page is made of, as it is in the store. */
 class SubData(
+    /** The one all amounts are in; null = not picked yet. */
+    val currency: String?,
     val subs: List<Sub>,
     terms: List<SubTerm>,
-    payments: List<SubPayment>,
-    people: List<SubPerson>,
-    val cards: List<PayCard>,
-    val rates: List<ExchangeRate>,
+    payments: List<SubPayment> = emptyList(),
+    people: List<SubPerson> = emptyList(),
+    val cards: List<PayCard> = emptyList(),
 ) {
     private val terms = terms.groupBy { it.subId }
     private val payments = payments.groupBy { it.subId }
@@ -24,130 +27,147 @@ class SubData(
 
     fun schedule(sub: Sub, today: LocalDate): SubSchedule = SubSchedule(sub, terms[sub.id].orEmpty(), payments[sub.id].orEmpty(), today)
     fun people(sub: Sub): List<SubPerson> = people[sub.id].orEmpty()
-
-    /** Currencies other than VND in use: when empty, no rate shows anywhere. */
-    val currencies: List<String> by lazy { SubRates.needed(subs, this.terms.values.flatten(), this.payments.values.flatten()).sorted() }
 }
 
-/** A sum in đồng, and next to it what couldn't be converted because there is no rate. */
-data class SubSum(
-    /** Whole đồng, exact even when [text] is rounded. */
-    val amount: Long,
-    /** Something in it was converted: shown with "≈" and in thousands. */
-    val approx: Boolean,
-    val missing: List<Money> = emptyList(),
-) {
-    /** "≈ 2,657,000 ₫", "1,380,891 ₫ + 49.08 USD". */
-    val text: String
-        get() {
-            val home = (if (approx) "≈ " else "") + Money(if (approx) rounded(amount) else amount, Currencies.HOME).text
-            return if (missing.isEmpty()) home else (listOfNotNull(home.takeIf { amount > 0 }) + missing.map { it.text }).joinToString(" + ")
-        }
-
-    internal operator fun plus(other: SubSum): SubSum = SubSum(
-        amount + other.amount, approx || other.approx,
-        (missing + other.missing).groupBy { it.currency }.map { (c, list) -> Money(list.sumOf { it.amount }, c) }.sortedBy { it.currency },
-    )
-
-    internal operator fun div(by: Long): SubSum = SubSum(mulDiv(amount, 1, by), approx, missing.map { it.copy(amount = mulDiv(it.amount, 1, by)) })
-
-    companion object {
-        val ZERO = SubSum(0, false)
-        internal fun rounded(amount: Long): Long = if (amount < 1000) amount else (amount + 500) / 1000 * 1000
-    }
-}
-
-/** What is still to come in a month. */
-data class SubToPay(val count: Int, val total: SubSum)
-
-/** A price that went up. */
-data class SubRise(val sub: Sub, val from: Money, val to: Money) {
-    /** "220,000 → 260,000 ₫". */
-    val text: String get() = "${from.number} → ${to.text}"
-}
-
-/** The owner's part of everything, in đồng. */
-class SubTotals(private val data: SubData, prefs: SubPrefs, private val today: LocalDate) {
-    private val rates = SubRates(data.rates, prefs.rates)
-    private val live = data.subs.filter { !it.deleted }.map { it to data.schedule(it, today) }
+/** The owner's part of everything that has an amount, in thousandths, rounded to what the currency can show. */
+class SubTotals internal constructor(private val data: SubData, private val currency: String, private val today: LocalDate) {
+    internal val live = data.subs.filter { !it.deleted }.map { it to data.schedule(it, today) }
     private val running = live.filter { (sub, _) -> sub.cancelledOn == null }
-
-    /** Something is paid in another currency: only then a rate shows anywhere, in Settings too. */
-    val foreign: Boolean get() = data.currencies.isNotEmpty()
+    private val yearly = running.sumOf { (sub, s) -> yearOf(sub, s) ?: 0 }
 
     /** Spread over the year, trials and cancelled ones 0. */
-    val year: SubSum = running.fold(SubSum.ZERO) { sum, (sub, s) -> sum + yearOf(sub, s) }
-    val month: SubSum = year / 12
+    val year: Long = AmountText.round(yearly, currency)
+    val month: Long = AmountText.round(div(yearly, 12), currency)
 
     /** Still to pay until the month ends: real dates and amounts, late and failed ones too. */
-    val left: SubSum = running.filter { !it.second.trial }.fold(SubSum.ZERO) { sum, (sub, s) ->
-        (s.open() + s.dates(today, monthEnd(today)).filter { it.state == DueState.COMING || it.state == DueState.DUE })
-            .distinctBy { it.due }.fold(sum) { acc, d -> acc + own(sub, d) }
-    }
+    val left: Long = running.filter { !it.second.trial }.sumOf { (sub, s) ->
+        (s.open() + s.dates(today, monthEnd(today)).filter { it.state == DueState.COMING || it.state == DueState.DUE }).distinctBy { it.due }.sumOf { own(sub, it) ?: 0 }
+    }.let { AmountText.round(it, currency) }
 
-    /** What one subscription costs the owner in a month, spread. */
-    internal fun monthOf(sub: Sub, s: SubSchedule): SubSum = yearOf(sub, s) / 12
+    /** How many running ones have no amount and are left out. */
+    val withoutAmount: Int = running.count { (_, s) -> s.plan?.amount == null }
 
-    private fun yearOf(sub: Sub, s: SubSchedule): SubSum {
-        val plan = s.plan?.takeIf { !s.trial && sub.cancelledOn == null } ?: return SubSum.ZERO
-        val own = Money(SubShare.of(plan.amount, data.people(sub)).own, plan.currency)
+    /** "2,657,000 ₫ a month · 31,885,000 ₫ a year · 2,062,000 ₫ left in January"; null while it would say nothing. */
+    val line: String? = line(withYear = true)
+    /** The same without the year, for a phone. */
+    val shortLine: String? = line(withYear = false)
+
+    private fun line(withYear: Boolean): String? = if (year == 0L) null else listOfNotNull(
+        "${show(month)} a month", "${show(year)} a year".takeIf { withYear },
+        if (left > 0) "${show(left)} left in ${SubText.monthName(Stamp.of(today) / 100)}" else null,
+    ).joinToString(" · ")
+
+    internal fun show(amount: Long): String = AmountText.show(amount, currency)
+
+    /** What one costs the owner in a month, spread; null without an amount and while it costs nothing. */
+    internal fun monthOf(sub: Sub, s: SubSchedule): Long? = yearOf(sub, s)?.let { AmountText.round(div(it, 12), currency) }
+
+    private fun yearOf(sub: Sub, s: SubSchedule): Long? {
+        val plan = s.plan?.takeIf { !s.trial && sub.cancelledOn == null } ?: return null
+        val own = SubShare.of(plan.amount, data.people(sub), currency).own ?: return null
         val every = plan.every.coerceIn(1, 9999).toLong()
-        // Dates in a year as an exact fraction; a year is 1461/4 days.
-        val (times, by) = when (plan.unit) {
-            SubTerm.DAY -> 1461L to 4 * every
-            SubTerm.WEEK -> 1461L to 28 * every
-            SubTerm.MONTH -> 12L to every
-            else -> 1L to every
+        // Dates in a year as an exact fraction; a year is 1461/4 days. The largest amount times 1461 is far inside a Long.
+        return when (plan.unit) {
+            SubTerm.DAY -> div(own * 1461, 4 * every)
+            SubTerm.WEEK -> div(own * 1461, 28 * every)
+            SubTerm.MONTH -> div(own * 12, every)
+            else -> div(own, every)
         }
-        val home = rates.home(own, times, by) ?: return SubSum(0, false, listOf(own.copy(amount = mulDiv(own.amount, times, by))))
-        return SubSum(home, own.currency != Currencies.HOME)
     }
 
-    /** The owner's part of one date, at the rate of the month it was paid in. */
-    internal fun own(sub: Sub, d: SubDue): SubSum {
-        val share = SubShare.of(d.plan.amount, data.people(sub))
-        val own = Money(share.ownOf(d.price.amount, d.plan.amount), d.price.currency)
-        val home = rates.home(own, d.paidOn?.let { it / 100 }) ?: return SubSum(0, false, listOf(own))
-        return SubSum(home, own.currency != Currencies.HOME)
-    }
+    /** The owner's part of one date; null without an amount. */
+    internal fun own(sub: Sub, d: SubDue): Long? = SubShare.of(d.amount, data.people(sub), currency).own
 
     /** What was paid in [month] (yyyyMM). */
-    fun spent(month: Int): SubSum {
-        val (from, to) = month(month) ?: return SubSum.ZERO
-        return live.fold(SubSum.ZERO) { sum, (sub, s) -> s.paidIn(from, to).fold(sum) { acc, d -> acc + own(sub, d) } }
+    internal fun paidIn(month: Int): Long {
+        val (from, to) = days(month)
+        return AmountText.round(live.sumOf { (sub, s) -> s.paidBetween(from, to).sumOf { own(sub, it) ?: 0 } }, currency)
     }
 
-    /** Dates still ahead in [month] (yyyyMM). A trial counts nothing until it ends. */
-    fun toPay(month: Int): SubToPay {
-        val (from, to) = month(month) ?: return SubToPay(0, SubSum.ZERO)
-        val dates = running.filter { !it.second.trial }.flatMap { (sub, s) ->
-            s.dates(from, to).filter { it.state == DueState.COMING || it.state == DueState.DUE }.map { sub to it }
-        }
-        return SubToPay(dates.size, dates.fold(SubSum.ZERO) { sum, (sub, d) -> sum + own(sub, d) })
-    }
+    /** Dates still ahead this month. A trial has none until it ends. */
+    internal fun ahead(): List<Pair<Sub, SubDue>> = running.filter { !it.second.trial }.flatMap { (sub, s) ->
+        s.dates(today, monthEnd(today)).filter { it.state == DueState.COMING || it.state == DueState.DUE }.map { sub to it }
+    }.sortedWith(compareBy({ it.second.due }, { it.first.name.lowercase() }))
 
-    /** Prices that went up in [month] (yyyyMM): the same currency and period, so an exchange rate is never one. */
-    fun rises(month: Int): List<SubRise> = running.mapNotNull { (sub, s) ->
-        val priced = s.terms.filter { it.priced }
+    /** Prices that went up in [month] (yyyyMM), for the same period. */
+    internal fun rises(month: Int): List<SubRise> = running.mapNotNull { (sub, s) ->
+        val priced = s.terms.filter { it.priced && it.amount != null }
         val after = priced.lastOrNull { it.from / 100 == month } ?: return@mapNotNull null
         val before = priced.lastOrNull { it.from / 100 < month } ?: return@mapNotNull null
-        SubRise(sub, before.plan.price, after.plan.price).takeIf {
-            after.amount > before.amount && after.currency == before.currency && after.unit == before.unit && after.every == before.every
-        }
+        if (after.amount!! <= before.amount!! || after.unit != before.unit || after.every != before.every) return@mapNotNull null
+        SubRise(sub, "${AmountText.number(before.amount, currency)} → ${show(after.amount)}")
     }.sortedBy { it.sub.name.lowercase() }
 
-    /** What a price is worth in đồng ("≈ 520,000 ₫"); null when it is in đồng already or there is no rate. */
-    internal fun home(price: Money): String? =
-        if (price.currency == Currencies.HOME) null else rates.home(price)?.let { SubSum(it, true).text }
-
     private companion object {
+        /** Half up; nothing here is negative. */
+        fun div(a: Long, b: Long): Long = (a + b / 2) / b
+
         fun monthEnd(d: LocalDate): LocalDate = LocalDate(d.year, d.month, Steps.monthLength(d.year, d.month.ordinal + 1))
-        fun month(month: Int): Pair<LocalDate, LocalDate>? = Stamp.date(month * 100 + 1)?.let { it to monthEnd(it) }
+        fun days(month: Int): Pair<LocalDate, LocalDate> = LocalDate(month / 100, month % 100, 1).let { it to monthEnd(it) }
 
         /** Paid between two days, whenever it was due. */
-        fun SubSchedule.paidIn(from: LocalDate, to: LocalDate): List<SubDue> {
+        fun SubSchedule.paidBetween(from: LocalDate, to: LocalDate): List<SubDue> {
             val days = Stamp.of(from)..Stamp.of(to)
             return (dates(from, to) + recordedPaid().filter { it.due !in days }).filter { it.state == DueState.PAID && it.paidOn in days }
+        }
+    }
+}
+
+/** A price that went up. */
+data class SubRise(val sub: Sub, /** "220,000 → 260,000 ₫". */ val text: String)
+
+/** A date still ahead. */
+data class SubAhead(val sub: Sub, /** yyyyMMdd. */ val due: Int, /** "Tue 2 Feb". */ val day: String, /** The whole charge; null = no amount. */ val amountText: String?)
+
+/**
+ * The month summary, for its notification and for MCP: what renews and what needs an answer, and after that the money. What
+ * it says on [LocalDate] `today` can be asked ahead of time, as far as it is known.
+ */
+class SubSummary private constructor(
+    /** Until the month ends, soonest first. */
+    val renews: List<SubAhead>,
+    val needs: List<SubRow>,
+    /** Last month's. */
+    val rises: List<SubRise>,
+    /** "February: 9 renew, 2 need you". */
+    val title: String,
+    /** What needs an answer, what renews next, the money, one line per price that went up; what there is nothing of is left out. */
+    val lines: List<String>,
+) {
+    companion object {
+        private const val NAMES = 3
+
+        /** Null until a currency is picked, and when there is nothing to say. */
+        fun of(data: SubData, prefs: SubPrefs, today: LocalDate, zone: TimeZone): SubSummary? {
+            val board = SubBoard.build(data, prefs, today, zone)
+            val totals = board.totals ?: return null
+            val ahead = totals.ahead()
+            val last = LocalDate(today.year, today.month, 1).minus(1, DateTimeUnit.MONTH)
+            val before = last.minus(1, DateTimeUnit.MONTH)
+            val paid = listOf(last, before).map { d -> (Stamp.of(d) / 100).let { it to totals.paidIn(it) } }
+            val rises = totals.rises(paid.first().first)
+            if (board.needs.isEmpty() && ahead.isEmpty() && paid.all { it.second == 0L }) return null
+            val renews = ahead.map { (sub, d) -> SubAhead(sub, d.due, SubText.weekday(d.due, today), d.amount?.let(totals::show)) }
+            val money = listOfNotNull(if (totals.left > 0) "${totals.show(totals.left)} to pay" else null) +
+                paid.filter { it.second > 0 }.map { (month, sum) -> "${SubText.monthName(month)} ${totals.show(sum)}" }
+            return SubSummary(
+                renews = renews, needs = board.needs, rises = rises,
+                title = SubText.monthName(Stamp.of(today) / 100) + ": " + listOfNotNull(
+                    when (renews.size) { 0 -> "nothing renews"; 1 -> "1 renews"; else -> "${renews.size} renew" },
+                    when (board.needs.size) { 0 -> null; 1 -> "1 needs you"; else -> "${board.needs.size} need you" },
+                ).joinToString(", "),
+                lines = listOfNotNull(
+                    names(board.needs.map { it.sub.name })?.let { "Needs you: $it" },
+                    names(renews.map { "${it.sub.name} ${SubText.day(it.due, today)}" })?.let { "Next: $it" },
+                    money.joinToString(" · ").ifEmpty { null },
+                ) + rises.map { "${it.sub.name} ${it.text}" },
+            )
+        }
+
+        private fun names(all: List<String>): String? = when {
+            all.isEmpty() -> null
+            all.size <= NAMES + 1 -> all.joinToString(", ")
+            else -> all.take(NAMES).joinToString(", ") + " and ${all.size - NAMES} more"
         }
     }
 }

@@ -12,9 +12,14 @@ import kotlinx.datetime.plus
 /** What one line says. [tokens] are the recognised parts, for the field to wash and the tiles to show. */
 data class SubscriptionDraftText(
     val name: String,
-    /** Smallest units of [currency]; null = no price yet, never a guess. */
+    /** Thousandths; null = no amount, never a guess. */
     val amount: Long?,
-    val currency: String,
+    /** "260,000 ₫". */
+    val amountText: String?,
+    /** An amount in another currency, as typed ("$20"): not taken, so ask what it is in the picked one. */
+    val foreign: String?,
+    /** "$20 isn't in ₫", to say it with. */
+    val foreignText: String?,
     val every: Int,
     val unit: String,
     /** The first date, yyyyMMdd: today when none was given. */
@@ -27,23 +32,22 @@ data class SubscriptionDraftText(
     val cardNumber: Boolean,
     private val day: Int,
 ) {
-    enum class Kind { AMOUNT, REPEAT, DATE, TRIAL, PAYS }
+    enum class Kind { AMOUNT, FOREIGN, REPEAT, DATE, TRIAL, PAYS }
 
     /** [start] until [end] (exclusive) in the original text. */
     data class Token(val start: Int, val end: Int, val kind: Kind, val label: String)
 
-    /** Null without a price. */
-    val plan: SubPlan? get() = amount?.let { SubPlan(it, currency, every, unit, day, pays) }
+    val plan: SubPlan get() = SubPlan(amount, every, unit, day, pays)
 
-    /** Ready for [SubscriptionActions.create], or null while the name or the price is missing. */
-    fun draft(): SubDraft? = plan?.takeIf { name.isNotEmpty() && !cardNumber }?.let { SubDraft(name, it, from, trialEnds) }
+    /** Ready for [SubscriptionActions.create], with an amount or without. Null while the name is missing. */
+    fun draft(): SubDraft? = if (name.isEmpty() || cardNumber) null else SubDraft(name, plan, from, trialEnds)
 }
 
 /**
- * One line of English or Vietnamese → a subscription: "Netflix 260k ngày 14 hằng tháng", "Claude $20 monthly on the 3rd",
+ * One line of English or Vietnamese → a subscription: "Netflix 260k ngày 14 hằng tháng", "Claude monthly on the 3rd",
  * "Spotify free until 20/1 then 59k". Days come before months (20/1 is 20 January). What isn't recognised is the name; of
- * several amounts, periods or dates the last one counts. Without a period it is monthly, without a date it starts today. Words whose start
- * is in `ignored` (washed words that were dismissed) stay in the name.
+ * several amounts, periods or dates the last one counts. Without a period it is monthly, without a date it starts today, and
+ * an amount isn't needed. Words whose start is in `ignored` (washed words that were dismissed) stay in the name.
  */
 object SubscriptionParser {
     private typealias Kind = SubscriptionDraftText.Kind
@@ -70,16 +74,12 @@ object SubscriptionParser {
     private val EVERY = Regex("(?:of )?(?:every|each|per|a|1|one|mot|moi|hang|theo) (day|week|month|quarter|year|ngay|tuan|thang|quy|nam)|(?:daily|weekly|monthly|quarterly|yearly|annually|annual)")
     private val SLASH = Regex("/ ?(day|week|wk|month|mo|quarter|year|yr|ngay|tuan|thang|quy|nam)")
     private val WHEN = Regex("(?:(?:starting|starts|bat dau|from|next|on|tu|vao) )*(?:the )?($DATE)")
-    private val PRICE = Regex("([$€£¥] ?)?(\\d+(?:[.,]\\d+)*)( ?(?:k|nghin|ngan|trieu|tr)(?:\\d{1,3})?)?( ?(?:₫|đong|dong|đo la|đo|đ|vnd|usd|dollars?|eur|euros?|gbp|jpy|[$€£¥](?!\\d)))?")
 
     /** One recognised part: where, and what it says. */
     private class Hit(val start: Int, val end: Int, val groups: List<String>)
 
-    fun parse(text: String, today: LocalDate, ignored: Set<Int> = emptySet()): SubscriptionDraftText {
-        // Letter by letter, so an offset here is the same in the text. "đ" stays: alone after a number it means đồng.
-        val low = buildString(text.length) { text.forEach { append(it.lowercaseChar()) } }
-        val plain = QuickAddParser.fold(low)
-        val reader = Reader(text, low, plain, ignored)
+    fun parse(text: String, today: LocalDate, currency: String, ignored: Set<Int> = emptySet()): SubscriptionDraftText {
+        val reader = Reader(text, ignored)
 
         var every = 1
         var unit = SubTerm.MONTH
@@ -105,35 +105,36 @@ object SubscriptionParser {
         }
 
         var amount: Long? = null
-        var currency = Currencies.HOME
-        fun price(bare: Boolean) = reader.take(Kind.AMOUNT, PRICE, last = true) { h ->
-            val (_, sign, number, size, after) = h.groups
-            val code = currencyOf(sign.trim().ifEmpty { after.trim() })
-            if (bare != (code == null && size.isBlank())) return@take false
-            // Without a unit only something that can't be part of a name: "Office 365" and "Office 2021" stay names.
-            if (bare && number.none { it == '.' || it == ',' } && number.length < 5) return@take false
-            val read = AmountText.read(number + size.trim(), code ?: Currencies.HOME) ?: return@take false
-            amount = read
-            currency = code ?: Currencies.HOME
-            true
-        }
-        if (!price(bare = false)) price(bare = true)
+        var foreign: String? = null
+        val price = Currencies.pattern(currency)
+        fun bare(h: Hit) = h.groups[1].isBlank() && h.groups[3].isBlank() && h.groups[4].isBlank()
+        fun other(h: Hit) = listOf(h.groups[1], h.groups[4]).any { it.isNotBlank() && !Currencies.means(it.trim(), currency) }
+        fun take(h: Hit): Boolean = text.substring(h.start, h.end) !in SCREENS && AmountText.read(h.groups[2], h.groups[3].trim(), currency)?.also { amount = it } != null
+        // One with a size or the picked currency's sign first; then one in another, which is said and not taken; then a number that stands alone,
+        // if it can't be part of a name: "Office 365" and "Office 2021" stay names.
+        reader.take(Kind.AMOUNT, price, last = true) { !bare(it) && !other(it) && take(it) } ||
+            reader.take(Kind.FOREIGN, price, last = true) { h -> other(h).also { if (it) foreign = text.substring(h.start, h.end) } } ||
+            reader.take(Kind.AMOUNT, price, last = true) { h -> bare(h) && (h.groups[2].any { !it.isDigit() } || h.groups[2].length >= 5) && take(h) }
 
         val first = trial ?: from ?: today
         return SubscriptionDraftText(
-            name = reader.rest(), amount = amount, currency = currency, every = every, unit = unit, from = Stamp.of(first), trialEnds = trial?.let(Stamp::of),
-            pays = pays, tokens = reader.tokens.sortedBy { it.start }, cardNumber = CardName.holdsNumber(text), day = Steps.dayOfMonth(first, day),
+            name = reader.rest(), amount = amount, amountText = amount?.let { AmountText.show(it, currency) }, 
+            foreign = foreign, foreignText = foreign?.let { "$it isn't in ${Currencies.sign(currency)}" }, every = every, unit = unit, from = Stamp.of(first),
+            trialEnds = trial?.let(Stamp::of), pays = pays, tokens = reader.tokens.sortedBy { it.start }, cardNumber = CardName.holdsNumber(text), day = Steps.dayOfMonth(first, day),
         )
     }
 
-    private class Reader(private val text: String, private val low: String, private val plain: String, private val ignored: Set<Int>) {
+    private class Reader(private val text: String, private val ignored: Set<Int>) {
+        // Letter by letter, so that an offset here is the same in the text.
+        private val low = buildString(text.length) { text.forEach { append(it.lowercaseChar()) } }
+        private val plain = QuickAddParser.fold(low)
         val tokens = mutableListOf<SubscriptionDraftText.Token>()
         private val kept = mutableListOf<IntRange>()
 
         /** Washes the first (or [last]) place [regex] fits whole words and [use] accepts it. */
         fun take(kind: Kind, regex: Regex, last: Boolean = false, use: (Hit) -> Boolean): Boolean {
-            // The price is looked for with its "đ", everything else without diacritics.
-            val hits = regex.findAll(left(if (kind == Kind.AMOUNT) money else plain)).filter { whole(it.range) }
+            // Everything but amounts is looked for without diacritics: "đ" after a number is đồng, "đô" a dollar, "đồ" neither.
+            val hits = regex.findAll(left(if (kind == Kind.AMOUNT || kind == Kind.FOREIGN) low else plain)).filter { whole(it.range) }
                 .map { m -> Hit(m.range.first, m.range.last + 1, m.groupValues) }.toList()
             for (h in if (last) hits.asReversed() else hits) {
                 if (h.start in ignored) { kept += h.start until h.end; continue }
@@ -144,9 +145,6 @@ object SubscriptionParser {
             return false
         }
 
-        /** Like [plain], but "đ" (đồng) isn't a "d". */
-        private val money = buildString(low.length) { low.indices.forEach { append(if (low[it] == 'đ') 'đ' else plain[it]) } }
-
         /** What nobody has used yet: washed and dismissed words are blanked, so nothing is read across them. */
         private fun left(s: String): String = buildString(s.length) {
             append(s)
@@ -155,9 +153,9 @@ object SubscriptionParser {
         }
 
         private fun whole(r: IntRange): Boolean {
-            val before = low.getOrNull(r.first - 1)
-            val after = low.getOrNull(r.last + 1)
-            return !(before != null && before.isLetterOrDigit() && low[r.first].isLetterOrDigit()) && !(after != null && after.isLetterOrDigit() && low[r.last].isLetterOrDigit())
+            val before = plain.getOrNull(r.first - 1)
+            val after = plain.getOrNull(r.last + 1)
+            return !(before != null && before.isLetterOrDigit() && plain[r.first].isLetterOrDigit()) && !(after != null && after.isLetterOrDigit() && plain[r.last].isLetterOrDigit())
         }
 
         /** The name: everything that wasn't washed, without the commas and dashes that were between. */
@@ -170,16 +168,9 @@ object SubscriptionParser {
         }
     }
 
+    /** "Netflix 4K" is a plan, not 4,000. */
+    private val SCREENS = setOf("2K", "4K", "8K")
     private const val BLANK = '\u0001'
-
-    private fun currencyOf(text: String): String? = when (text) {
-        "" -> null
-        "$", "usd", "dollar", "dollars", "đo", "đo la" -> "USD"
-        "€", "eur", "euro", "euros" -> "EUR"
-        "£", "gbp" -> "GBP"
-        "¥", "jpy" -> "JPY"
-        else -> "VND"
-    }
 
     /** "quarterly" is every 3 months. */
     private fun unitOf(word: String): Pair<Int, String>? = when {

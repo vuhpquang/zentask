@@ -8,10 +8,10 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
 
-/** What a plan says: the price, how often, and how it is paid. [day] 0 = the day of the month it starts on. */
+/** What a plan says: the price if one was given, how often, and how it is paid. [day] 0 = the day of the month it starts on. */
 data class SubPlan(
-    val amount: Long,
-    val currency: String = Currencies.HOME,
+    /** Thousandths ([AmountText]); null = no amount. */
+    val amount: Long? = null,
     val every: Int = 1,
     /** [SubTerm.DAY], [SubTerm.WEEK], [SubTerm.MONTH] or [SubTerm.YEAR]. */
     val unit: String = SubTerm.MONTH,
@@ -21,7 +21,6 @@ data class SubPlan(
     /** [SubTerm.DUE] or [SubTerm.PAID]. */
     val counts: String = SubTerm.DUE,
 ) {
-    val price: Money get() = Money(amount, currency)
     val byHand: Boolean get() = pays == SubTerm.HAND
 }
 
@@ -43,16 +42,16 @@ data class SubDue(
     /** yyyyMMdd. */
     val due: Int,
     val state: DueState,
-    /** What it costs, or what was really taken. */
-    val price: Money,
-    /** The plan's price for this date. */
+    /** What it costs, or what was really taken; null = no amount. */
+    val amount: Long?,
+    /** The plan for this date. */
     val plan: SubPlan,
     val paidOn: Int? = null,
     /** The card recorded for this payment; null = the subscription's. */
     val cardId: String? = null,
 )
 
-internal val SubTerm.plan: SubPlan get() = SubPlan(amount, currency, every, unit, day, pays, counts)
+internal val SubTerm.plan: SubPlan get() = SubPlan(amount, every, unit, day, pays, counts)
 internal val SubTerm.priced: Boolean get() = unit in UNITS
 /** Paid by hand and counted from the day it is paid: nobody knows the next date before. */
 internal val SubTerm.restarts: Boolean get() = pays == SubTerm.HAND && counts == SubTerm.PAID
@@ -103,6 +102,9 @@ class SubSchedule(val sub: Sub, terms: List<SubTerm>, payments: List<SubPayment>
     fun past(): List<SubDue> = first()?.let { dates(it, today) }.orEmpty()
 
     internal fun planAt(stamp: Int): SubPlan? = termOn(stamp)?.plan
+
+    /** The first date on or after [stamp]. */
+    internal fun firstFrom(stamp: Int): Int? = Stamp.date(stamp)?.let { planned(it).firstOrNull() }?.let { Stamp.of(it.second) }
 
     /** What someone recorded as paid, whatever its date. */
     internal fun recordedPaid(): List<SubDue> = recorded.values.filter { it.state == SubPayment.PAID }.mapNotNull { on(it.due) }
@@ -165,11 +167,10 @@ class SubSchedule(val sub: Sub, terms: List<SubTerm>, payments: List<SubPayment>
             SubPayment.SKIPPED -> DueState.SKIPPED
             else -> if (stamp > now) DueState.COMING else if (auto) DueState.PAID else if (stamp == now) DueState.DUE else DueState.LATE
         }
-        if (state != DueState.PAID) return SubDue(stamp, state, t.plan.price, t.plan)
+        if (state != DueState.PAID) return SubDue(stamp, state, t.amount, t.plan)
         val own = p?.takeIf { it.state == SubPayment.PAID }
         return SubDue(
-            stamp, state, own?.amount?.let { Money(it, own.currency ?: t.currency) } ?: t.plan.price, t.plan,
-            paidOn = own?.paidOn ?: stamp, cardId = own?.cardId,
+            stamp, state, own?.amount ?: t.amount, t.plan, paidOn = own?.paidOn ?: stamp, cardId = own?.cardId,
         )
     }
 

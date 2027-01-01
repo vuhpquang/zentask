@@ -29,8 +29,8 @@ class SubscriptionActionsTest {
         fun refused(part: String, block: () -> Unit) = assertTrue(part in assertFailsWith<IllegalArgumentException> { block() }.message!!, part)
         refused("name") { d.add(name = "  ") }
         refused("price") { d.add(amount = 0) }
-        refused("price") { d.add(amount = Currencies.MAX + 1) }
-        refused("currency") { d.add(currency = "dollar") }
+        refused("price") { d.add(amount = 10_000_000_000) }
+        refused("currency") { d.center.setCurrency("dollar") }
         refused("often") { d.add(every = 0) }
         refused("often") { d.add(unit = "moon") }
         refused("date") { d.add(from = 20270231) }
@@ -57,32 +57,32 @@ class SubscriptionActionsTest {
         val before = d.actions.paid(s.id, 20270112)
         assertNull(before)
         val p = d.store.get(EntityTypes.subPayment, "pay_${s.id}_20270112")!!
-        assertEquals(listOf<Any?>(SubPayment.PAID, 20270114, 275_000L, "VND"), listOf(p.state, p.paidOn, p.amount, p.currency))
+        assertEquals(listOf<Any?>(SubPayment.PAID, 20270114, 275_000_000L), listOf(p.state, p.paidOn, p.amount))
         assertEquals(20270212, d.row(s.id).due)
         d.actions.restore(s.id, 20270112, before)
         assertEquals(SubNeed.LATE, d.row(s.id).need)
         // Again, and then put right: what it was before the correction comes back.
         d.actions.paid(s.id, 20270112)
-        val first = d.actions.paid(s.id, 20270112, 20270113, 300_000, "VND", null)
-        assertEquals(300_000, d.schedule(s.id).dates(day(20270112), day(20270112)).single().price.amount)
+        val first = d.actions.paid(s.id, 20270112, 20270113, 300_000_000, null)
+        assertEquals(300_000, d.schedule(s.id).dates(day(20270112), day(20270112)).single().cost)
         d.actions.restore(s.id, 20270112, first)
-        assertEquals(275_000, d.schedule(s.id).dates(day(20270112), day(20270112)).single().price.amount)
+        assertEquals(275_000, d.schedule(s.id).dates(day(20270112), day(20270112)).single().cost)
         d.actions.clear(s.id, 20270112)
         assertEquals(SubNeed.LATE, d.row(s.id).need)
     }
 
     @Test
     fun anAutomaticOneIsPutRight() {
-        val s = d.add("Figma", 1_500, 20270113, currency = "USD")
+        val s = d.add("Figma", 390_000, 20270113)
         d.goTo(20270114)
         d.actions.failed(s.id, 20270113)
         assertEquals("Charge failed Wed 13 Jan", d.row(s.id).line)
-        d.actions.paid(s.id, 20270113, null, 392_500, "VND", null)
+        d.actions.paid(s.id, 20270113, null, 392_500_000, null)
         val got = d.schedule(s.id).dates(day(20270113), day(20270113)).single()
-        assertEquals("392,500 ₫", got.price.text)
+        assertEquals(392_500, got.cost)
         assertEquals(20270114, got.paidOn, "after a failed charge: today")
         d.goTo(20270220)
-        d.actions.paid(s.id, 20270213, null, 1_400, "USD", null)
+        d.actions.paid(s.id, 20270213, null, 380_000_000, null)
         assertEquals(20270213, d.schedule(s.id).dates(day(20270213), day(20270213)).single().paidOn, "it paid itself: on its own day")
         d.actions.skip(s.id, 20270313)
         assertEquals(listOf(20270413), listOf(d.schedule(s.id).next()!!.due))
@@ -109,20 +109,20 @@ class SubscriptionActionsTest {
         d.actions.paid(s.id, 20270210)
         assertEquals(20270313, d.row(s.id).due)
         // The first payment is put right afterwards: what came later stays where it was.
-        d.actions.paid(s.id, 20270104, 20270106, null, null, null)
+        d.actions.paid(s.id, 20270104, 20270106, null, null)
         assertEquals(listOf(20270104, 20270210, 20270313), d.schedule(s.id).stamps(20270101, 20270331))
         // The last one may still move.
-        d.actions.paid(s.id, 20270210, 20270212, null, null, null)
+        d.actions.paid(s.id, 20270210, 20270212, null, null)
         assertEquals(20270312, d.row(s.id).due)
         d.actions.clear(s.id, 20270210)
         assertEquals(20270210, d.row(s.id).due)
         assertEquals("3 days late", d.row(s.id).line)
         // A new price from the next date, then paid: the price stays.
-        d.actions.paid(s.id, 20270210, 20270213, null, null, null)
-        d.actions.changePlan(s.id, d.schedule(s.id).plan!!.copy(amount = 500_000), 20270313)
+        d.actions.paid(s.id, 20270210, 20270213, null, null)
+        d.actions.changePlan(s.id, d.schedule(s.id).plan!!.copy(amount = 500_000_000), 20270313)
         d.goTo(20270315)
         d.actions.paid(s.id, 20270313)
-        assertEquals(20270415 to 500_000L, d.row(s.id).let { it.due to it.price.amount })
+        assertEquals(20270415 to "500,000 ₫", d.row(s.id).let { it.due to it.amountText })
     }
 
     @Test
@@ -134,7 +134,7 @@ class SubscriptionActionsTest {
         assertEquals(20270220, d.schedule(s.id).next()!!.due)
         // Putting the first payment right leaves what was moved alone, taking it back takes the move with it.
         d.goTo(20270106)
-        d.actions.paid(s.id, 20270104, 20270105, null, null, null)
+        d.actions.paid(s.id, 20270104, 20270105, null, null)
         assertEquals(20270220, d.schedule(s.id).next()!!.due)
         d.actions.clear(s.id, 20270104)
         assertEquals(listOf(20270104), d.schedule(s.id).stamps(20270101, 20270401))
@@ -158,10 +158,10 @@ class SubscriptionActionsTest {
         assertEquals("Usable until Sun 14 Feb", d.row(auto.id).line)
         assertEquals("Ended 14 Jan", d.row(hand.id).line)
         d.goTo(20270301)
-        for (s in listOf(hand, auto)) d.actions.renew(s.id, 20270305, d.schedule(s.id).plan!!.copy(amount = 1_000))
+        for (s in listOf(hand, auto)) d.actions.renew(s.id, 20270305, d.schedule(s.id).plan!!.copy(amount = 1_000_000))
         assertEquals(listOf(20270305, 20270405), d.schedule(hand.id).stamps(20270101, 20270430))
         assertEquals(listOf(20270114, 20270305, 20270405), d.schedule(auto.id).stamps(20270101, 20270430))
-        assertEquals(listOf(260_000L, 1_000L), d.center.details(auto.id)!!.prices.map { it.price.amount })
+        assertEquals(listOf("260,000 ₫", "1,000 ₫"), d.center.details(auto.id)!!.prices.map { it.text })
         assertFailsWith<IllegalArgumentException> { d.actions.renew(auto.id, 20270405, null) }
     }
 
@@ -170,7 +170,7 @@ class SubscriptionActionsTest {
         val s = d.add(from = 20270114)
         for (bad in listOf(20270115, 20270231, 0, 20270113)) assertFailsWith<IllegalArgumentException> { d.actions.paid(s.id, bad) }
         assertFailsWith<IllegalArgumentException> { d.actions.failed(s.id, 20270114) }
-        assertFailsWith<IllegalArgumentException> { d.actions.paid(s.id, 20270114, 20270102, null, null, null) }
+        assertFailsWith<IllegalArgumentException> { d.actions.paid(s.id, 20270114, 20270102, null, null) }
         assertFailsWith<IllegalArgumentException> { d.actions.paid("nope", 20270114) }
         assertFailsWith<IllegalArgumentException> { d.add(from = 20261231) }
         assertTrue(d.store.list(EntityTypes.subPayment).isEmpty())
@@ -192,7 +192,7 @@ class SubscriptionActionsTest {
         assertFailsWith<IllegalArgumentException> {
             d.actions.together {
                 d.actions.update(s, s.copy(name = "Renamed"))
-                d.actions.changePlan(s.id, d.schedule(s.id).plan!!.copy(amount = 1), 20270214)
+                d.actions.changePlan(s.id, d.schedule(s.id).plan!!.copy(amount = 1_000), 20270214)
                 d.actions.moveNext(s.id, d.schedule(s.id).plan!!, 20200101)
             }
         }
@@ -206,15 +206,15 @@ class SubscriptionActionsTest {
     fun aNewPriceKeepsTheOldOneAndTheThirtyFirst() {
         val s = d.add(from = 20270131)
         d.goTo(20270210)
-        d.actions.changePlan(s.id, d.schedule(s.id).plan!!.copy(amount = 300_000, day = 0), 20270228)
-        assertEquals(listOf(20270131 to 260_000L, 20270228 to 300_000L, 20270331 to 300_000L), d.schedule(s.id).dates(day(20270101), day(20270331)).map { it.due to it.price.amount })
-        assertEquals(listOf(260_000L, 300_000L), d.center.details(s.id)!!.prices.map { it.price.amount })
+        d.actions.changePlan(s.id, d.schedule(s.id).plan!!.copy(amount = 300_000_000, day = 0), 20270228)
+        assertEquals(listOf(20270131 to 260_000L, 20270228 to 300_000L, 20270331 to 300_000L), d.schedule(s.id).dates(day(20270101), day(20270331)).map { it.due to it.cost })
+        assertEquals(listOf("260,000 ₫", "300,000 ₫"), d.center.details(s.id)!!.prices.map { it.text })
         // A slip of the finger: the same day again overwrites, it doesn't add.
-        d.actions.changePlan(s.id, d.schedule(s.id).plan!!.copy(amount = 290_000), 20270228)
-        assertEquals(listOf(260_000L, 290_000L), d.center.details(s.id)!!.prices.map { it.price.amount })
+        d.actions.changePlan(s.id, d.schedule(s.id).plan!!.copy(amount = 290_000_000), 20270228)
+        assertEquals(listOf("260,000 ₫", "290,000 ₫"), d.center.details(s.id)!!.prices.map { it.text })
         d.actions.removePlan(s.id, 20270228)
         assertEquals(listOf(20270131, 20270228, 20270331), d.schedule(s.id).stamps(20270101, 20270331))
-        assertEquals(listOf(260_000L), d.center.details(s.id)!!.prices.map { it.price.amount })
+        assertEquals(listOf("260,000 ₫"), d.center.details(s.id)!!.prices.map { it.text })
         d.actions.removePlan(s.id, 20270131)
         assertEquals(1, d.store.list(EntityTypes.subTerm).size, "the last one stays")
     }
@@ -246,7 +246,7 @@ class SubscriptionActionsTest {
         assertNull(d.row(s.id).need)
         d.actions.cancel(s.id, null)
         assertEquals("Usable until Sun 10 Jan", d.row(s.id).line)
-        assertEquals(0, d.center.board().totals.year.amount)
+        assertEquals(0, d.center.board().totals!!.year)
         d.goTo(20270301)
         assertEquals("Ended 10 Jan", d.row(s.id).line)
         assertTrue(d.schedule(s.id).stamps(20270101, 20271231).isEmpty())
@@ -259,7 +259,7 @@ class SubscriptionActionsTest {
     fun cancelledThenRenewedInventsNoPayments() {
         val s = d.add(from = 20270114)
         d.goTo(20270210)
-        d.actions.changePlan(s.id, d.schedule(s.id).plan!!.copy(amount = 300_000), 20270514)
+        d.actions.changePlan(s.id, d.schedule(s.id).plan!!.copy(amount = 300_000_000), 20270514)
         d.actions.cancel(s.id, null)
         val cancelled = d.store.get(EntityTypes.sub, s.id)!!
         assertEquals(20270210 to 20270214, cancelled.cancelledOn to cancelled.usableUntil)
@@ -297,6 +297,16 @@ class SubscriptionActionsTest {
         assertEquals("Paid to 14 Jun", d.center.details(s.id)!!.people.single().line)
         d.actions.removePerson(lan.id)
         assertTrue(d.center.details(s.id)!!.people.isEmpty())
+        // Without an amount it is a number of payments, unless the part was fixed.
+        d.goTo(20270801)
+        val free = d.add("Spotify", null, 20270805)
+        d.actions.addPerson(free.id, "An", null)
+        d.actions.addPerson(free.id, "Bo", 30_000_000)
+        d.goTo(20270806)
+        assertEquals(listOf("Owes 1 payment", "Owes 30,000 ₫"), d.center.details(free.id)!!.people.map { it.line })
+        d.goTo(20270906)
+        assertEquals(listOf("Owes 2 payments", "Owes 60,000 ₫"), d.center.details(free.id)!!.people.map { it.line })
+        assertEquals(listOf(null, "30,000 ₫"), d.center.details(free.id)!!.people.map { it.partText })
     }
 
     @Test
@@ -330,20 +340,119 @@ class SubscriptionActionsTest {
 
     @Test
     fun settingsKeepWhatANewerAppWrote() {
-        d.center.setPrefs(SubPrefs(askEvery = 6, rates = mapOf("USD" to "25000")))
+        d.center.setPrefs(SubPrefs(askEvery = 6))
         val pref = d.store.get(EntityTypes.preference, SubPrefs.KEY)!!
         d.store.update(EntityTypes.preference, SubPrefs.KEY) { it.copy(value = pref.value.dropLast(1) + ",\"fromTheFuture\":[1]}") }
         d.center.setPrefs(d.center.prefs().copy(askEvery = 0))
         assertTrue("\"fromTheFuture\":[1]" in d.store.get(EntityTypes.preference, SubPrefs.KEY)!!.value)
-        assertEquals(0 to mapOf("USD" to "25000"), d.center.prefs().let { it.askEvery to it.rates })
+        assertEquals(0, d.center.prefs().askEvery)
         // Broken or impossible values are the defaults, not a crash.
         assertEquals(SubPrefs(), SubPrefs.parse("nonsense"))
-        val odd = SubPrefs.parse("""{"askEvery":-4,"renewalDays":900,"trialRemind":"soon","summaryDay":31,"rates":{"USD":"x","eur":"27000"}}""")
+        val odd = SubPrefs.parse("""{"askEvery":-4,"renewalDays":900,"trialRemind":"soon","summaryDay":31}""")
         assertEquals(SubPrefs(), odd)
-        // Typed the way people write a rate.
-        assertEquals("26001", SubPrefs().withRate("USD", "26.001").rates["USD"])
-        assertEquals("170.5", SubPrefs().withRate("JPY", "170,5").rates["JPY"])
-        assertTrue(SubPrefs().withRate("USD", "26.001").withRate("USD", "").rates.isEmpty())
-        assertTrue(SubPrefs().withRate("USD", "abc").rates.isEmpty())
+    }
+
+    @Test
+    fun nothingHappensUntilACurrencyIsPicked() {
+        val new = Desk(20270101, currency = null)
+        assertNull(new.center.currency())
+        assertNull(new.center.board().currency)
+        assertTrue(SubscriptionActions.NO_CURRENCY in assertFailsWith<IllegalArgumentException> { new.add() }.message!!)
+        assertNull(new.center.read("Netflix 260k", emptySet()))
+        assertNull(new.center.amount("260k", null))
+        assertNull(new.center.summary())
+        assertTrue(new.store.pending(10).isEmpty(), "and asking writes nothing")
+        assertNull(new.center.confirmCurrency("VND"), "the first pick needs no question")
+        new.center.setCurrency("VND")
+        assertEquals("VND", new.center.board().currency)
+        new.add()
+        assertEquals("260,000 ₫", new.center.board().all.single().amountText)
+        assertEquals("SGD", new.center.currencies("SGD").first())
+    }
+
+    @Test
+    fun anotherCurrencyKeepsEveryNumber() {
+        assertNull(d.center.confirmCurrency("USD"), "no amounts yet")
+        val s = d.add()
+        d.goTo(20270120)
+        d.actions.paid(s.id, 20270114, null, 255_000_000, null)
+        d.actions.addPerson(s.id, "Lan", 50_000_000)
+        d.store.markSynced(d.store.pending(100))
+        assertEquals("Amounts keep their numbers, nothing is converted: 260,000 ₫ becomes 260,000 USD", d.center.confirmCurrency("USD"))
+        assertNull(d.center.confirmCurrency("VND"))
+        val before = d.center.details(s.id)!!
+        d.center.setCurrency("USD")
+        assertEquals(1, d.store.pending(100).size, "only the setting changes")
+        val after = d.center.details(s.id)!!
+        assertEquals(listOf("260,000 USD · monthly", "255,000 USD", "50,000 USD"), listOf(after.plan, after.payments.single().amountText, after.people.single().partText))
+        d.center.setCurrency("VND")
+        assertEquals(before.plan to before.payments, d.center.details(s.id)!!.let { it.plan to it.payments })
+        // Cents survive a currency without them, also in a field nobody touched.
+        d.center.setCurrency("USD")
+        val c = d.actions.create(SubDraft("iCloud+", SubPlan(9_990), 20270122))
+        d.center.setCurrency("VND")
+        assertEquals("9.99 ₫", d.row(c.id).amountText)
+        assertEquals(9_990, d.center.amount("9.99", 9_990))
+        assertNull(d.center.amount("9.98", 9_990), "typed new it has to fit")
+        assertNull(d.center.amount("$10", null))
+        assertEquals(260_000_000, d.center.amount("260k", 9_990))
+    }
+
+    @Test
+    fun withoutAnAmountEverythingWorks() {
+        val s = d.add("Internet", null, 20270112, pays = SubTerm.HAND)
+        d.goTo(20270114)
+        assertEquals(listOf<Any?>(SubNeed.LATE, null, null), d.row(s.id).let { listOf(it.need, it.amount, it.amountText) })
+        d.actions.paid(s.id, 20270112)
+        assertEquals(SubPayment.PAID to null, d.store.get(EntityTypes.subPayment, "pay_${s.id}_20270112")!!.let { it.state to it.amount }, "Paid doesn't ask for one")
+        assertEquals("monthly", d.center.details(s.id)!!.plan)
+        assertEquals(listOf<Any?>("Paid 14 Jan", null), d.center.details(s.id)!!.payments.single().let { listOf(it.line, it.amountText) })
+        assertNull(d.center.board().totals!!.line)
+        // Put right afterwards: this one payment had an amount. Undo takes it away again.
+        fun paid() = d.center.details(s.id)!!.payments.single().amountText
+        val before = d.actions.correct(s.id, 20270112, 20270113, 275_000_000, null)
+        assertEquals("275,000 ₫", paid())
+        d.actions.restore(s.id, 20270112, before)
+        assertEquals(null to 20270114, paid() to d.center.details(s.id)!!.payments.single().paidOn)
+        d.actions.correct(s.id, 20270112, 20270114, 275_000_000, null)
+        d.actions.paid(s.id, 20270112)
+        assertEquals("275,000 ₫", paid(), "pressed again it stays")
+        d.actions.correct(s.id, 20270112, 20270114, null, null)
+        assertNull(paid())
+        d.actions.keep(s.id)
+        d.actions.moveNext(s.id, d.schedule(s.id).plan!!, 20270220)
+        d.actions.cancel(s.id, null)
+        assertEquals("Usable until Sat 20 Feb", d.row(s.id).line)
+        d.actions.renew(s.id, 20270301, null)
+        assertEquals(20270301, d.row(s.id).due)
+    }
+
+    @Test
+    fun aPriceGivenLater() {
+        val s = d.add(amount = null)
+        d.goTo(20270220)
+        val paid = { d.center.details(s.id)!!.payments.map { it.amountText } }
+        assertEquals(listOf(null, null), paid())
+        d.actions.setPrice(s.id, 260_000_000, null)
+        assertEquals(listOf<String?>("260,000 ₫", "260,000 ₫"), paid(), "where there was none it fills what went by")
+        assertEquals(1, d.store.list(EntityTypes.subTerm).size)
+        d.actions.setPrice(s.id, 300_000_000, null)
+        assertEquals(listOf("260,000 ₫" to "Jan 2027", "300,000 ₫" to "Mar 2027"), d.center.details(s.id)!!.prices.map { it.text to it.since }, "a new price starts at the next date")
+        d.actions.setPrice(s.id, 280_000_000, 20270214)
+        assertEquals(listOf<String?>("280,000 ₫", "260,000 ₫"), paid())
+        d.actions.setPrice(s.id, null, null)
+        assertNull(d.row(s.id).amount, "and it can go again")
+        assertEquals(listOf<String?>("280,000 ₫", "260,000 ₫"), paid())
+        assertFailsWith<IllegalArgumentException> { d.actions.setPrice(s.id, 0, null) }
+        // "From April": the 14th stays the day.
+        d.actions.setPrice(s.id, 310_000_000, 20270401)
+        assertEquals(listOf(20270314 to null, 20270414 to 310_000L, 20270514 to 310_000L), d.schedule(s.id).dates(day(20270301), day(20270531)).map { it.due to it.cost })
+        // One that counts from the day it is paid, and is late: the price of the date that waits.
+        val gym = d.add("Gym", 450_000, 20270220, pays = SubTerm.HAND, counts = SubTerm.PAID)
+        d.goTo(20270222)
+        d.actions.setPrice(gym.id, 500_000_000, null)
+        assertEquals(listOf(20270220 to 500_000L), d.schedule(gym.id).dates(day(20270201), day(20270630)).map { it.due to it.cost })
+        d.actions.cancel(gym.id, null)
+        assertFailsWith<IllegalArgumentException> { d.actions.setPrice(gym.id, 1_000, null) }
     }
 }

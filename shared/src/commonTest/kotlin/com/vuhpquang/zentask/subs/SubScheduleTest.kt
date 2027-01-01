@@ -27,7 +27,7 @@ class SubScheduleTest {
     fun aNewPriceInAShortMonthKeepsTheThirtyFirst() {
         val s = schedule(20270101, term(20270131, day = 31), term(20270228, 120_000, day = 31))
         assertEquals(listOf(20270131, 20270228, 20270331, 20270430), s.stamps(20270101, 20270430))
-        assertEquals(listOf(100_000L, 120_000L, 120_000L, 120_000L), s.dates(day(20270101), day(20270430)).map { it.price.amount })
+        assertEquals(listOf(100_000L, 120_000L, 120_000L, 120_000L), s.dates(day(20270101), day(20270430)).map { it.cost })
     }
 
     @Test
@@ -48,7 +48,7 @@ class SubScheduleTest {
         val s = schedule(20270101, term(20270114), term(20270314, 120_000))
         val dates = s.dates(day(20270101), day(20270430))
         assertEquals(listOf(20270114, 20270214, 20270314, 20270414), dates.map { it.due })
-        assertEquals(listOf(100_000L, 100_000L, 120_000L, 120_000L), dates.map { it.price.amount })
+        assertEquals(listOf(100_000L, 100_000L, 120_000L, 120_000L), dates.map { it.cost })
     }
 
     @Test
@@ -94,8 +94,17 @@ class SubScheduleTest {
             ),
         )
         assertEquals(listOf(DueState.PAID, DueState.FAILED, DueState.SKIPPED, DueState.PAID), s.dates(day(20270101), day(20270430)).map { it.state })
-        assertEquals(Money(92_500, "VND"), s.dates(day(20270101), day(20270120)).single().price)
+        assertEquals(92_500L, s.dates(day(20270101), day(20270120)).single().cost)
         assertEquals(listOf(20270214), s.open().map { it.due })
+    }
+
+    @Test
+    fun withoutAnAmountTheDatesAreTheSame() {
+        val s = schedule(20270216, term(20270114, null, pays = SubTerm.HAND), payments = listOf(payment(20270114, SubPayment.PAID, 20270115), payment(20270214, SubPayment.FAILED)))
+        assertEquals(listOf(DueState.PAID, DueState.FAILED, DueState.COMING), s.dates(day(20270101), day(20270331)).map { it.state })
+        assertTrue(s.dates(day(20270101), day(20270331)).all { it.amount == null })
+        // What was really taken is known even where the plan has no price.
+        assertEquals(90_000L, schedule(20270114, term(20270114, null), payments = listOf(payment(20270114, SubPayment.PAID, 20270114, 90_000))).past().single().cost)
     }
 
     @Test

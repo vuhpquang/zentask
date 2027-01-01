@@ -26,10 +26,10 @@ class SubBoardTest {
         sub("canva", "Canva Pro", "visa").copy(cancelledOn = 20270105, usableUntil = 20270202), sub("medium", "Medium").copy(cancelledOn = 20261120, usableUntil = 20261208),
     )
     private val terms = listOf(
-        term(20270112, 275_000, pays = SubTerm.HAND, sub = "internet"), term(20261213, 1_500, currency = "USD", sub = "figma"), term(20270116, 1_000, currency = "USD", sub = "notion"),
+        term(20270112, 275_000, pays = SubTerm.HAND, sub = "internet"), term(20261213, 390_000, sub = "figma"), term(20270116, 260_000, sub = "notion"),
         term(20260917, 89_000, sub = "duolingo"), term(20240314, 180_000, sub = "netflix"), term(20251014, 220_000, sub = "netflix"), term(20270114, 260_000, sub = "netflix"),
-        term(20270118, 249_000, sub = "icloud"), term(20270120, 450_000, every = 4, unit = SubTerm.WEEK, pays = SubTerm.HAND, sub = "gym"), term(20270122, 2_000, currency = "USD", sub = "claude"),
-        term(20270125, 59_000, sub = "spotify"), term(20270128, 149_000, sub = "youtube"), term(20270309, 16_900, unit = SubTerm.YEAR, currency = "USD", sub = "jetbrains"),
+        term(20270118, 249_000, sub = "icloud"), term(20270120, 450_000, every = 4, unit = SubTerm.WEEK, pays = SubTerm.HAND, sub = "gym"), term(20270122, 520_000, sub = "claude"),
+        term(20270125, 59_000, sub = "spotify"), term(20270128, 149_000, sub = "youtube"), term(20270309, 4_394_000, unit = SubTerm.YEAR, sub = "jetbrains"),
         term(20270620, 1_499_000, unit = SubTerm.YEAR, sub = "office"), term(20260202, 120_000, sub = "canva"), term(20260108, 130_000, sub = "medium"),
     )
     private val people = listOf(
@@ -38,8 +38,10 @@ class SubBoardTest {
     ) + (1..4).map { SubPerson(id = "y$it", subId = "youtube", name = "Y$it", paidUntil = 20270128) }
     private val payments = listOf(payment(20270113, SubPayment.FAILED, sub = "figma"))
 
-    private fun data(rates: List<com.vuhpquang.zentask.model.ExchangeRate> = listOf(rate("USD", "26000", 20270114))) =
-        SubData(subs, terms, payments, people, listOf(visa), rates)
+    private fun data(currency: String? = "VND") = SubData(currency, subs, terms, payments, people, listOf(visa))
+
+    private fun one(sub: Sub, vararg terms: SubTerm, payments: List<SubPayment> = emptyList(), people: List<SubPerson> = emptyList(), cards: List<PayCard> = emptyList()) =
+        SubData("VND", listOf(sub), terms.toList(), payments, people, cards)
 
     private fun board(data: SubData = data(), prefs: SubPrefs = SubPrefs(), on: Int = today) = SubBoard.build(data, prefs, day(on), VN)
 
@@ -71,10 +73,10 @@ class SubBoardTest {
         assertEquals("Expires 31 Jan", card.line)
         assertEquals(5, card.toMove.size, "Figma, Notion, Duolingo, Netflix, iCloud; a cancelled one doesn't have to move")
         val netflix = b.soon.first()
-        assertEquals(listOf<Any?>("260,000 ₫", null, "65,000 ₫"), listOf(netflix.price.text, netflix.homeText, netflix.partText))
+        assertEquals(listOf<Any?>("260,000 ₫", "65,000 ₫"), listOf(netflix.amountText, netflix.partText))
         assertEquals(SubSign.CHECK, netflix.sign)
         val claude = b.later.first()
-        assertEquals(listOf<Any?>("20 USD", "≈ 520,000 ₫", null), listOf(claude.price.text, claude.homeText, claude.partText))
+        assertEquals(listOf<Any?>("520,000 ₫", null), listOf(claude.amountText, claude.partText))
         assertEquals(SubSign.REPEAT, claude.sign)
         assertEquals(SubSign.RING, b.soon.last().sign)
         assertEquals("C", claude.letter)
@@ -82,73 +84,103 @@ class SubBoardTest {
     }
 
     @Test
-    fun theLineAboveAddsUp() {
-        val t = board().totals
-        assertEquals("≈ 2,657,000 ₫", t.month.text)
-        assertEquals("≈ 31,885,000 ₫", t.year.text)
-        assertEquals("≈ 2,062,000 ₫", t.left.text)
-        assertEquals(2_061_800, t.left.amount, "the sum underneath is kept in whole đồng")
+    fun theOneLineOfMoney() {
+        val t = board().totals!!
+        assertEquals("2,657,057 ₫ a month · 31,884,689 ₫ a year · 2,061,800 ₫ left in January", t.line)
+        assertEquals("2,657,057 ₫ a month · 2,061,800 ₫ left in January", t.shortLine)
+        assertEquals(0, t.withoutAmount)
     }
 
     @Test
-    fun withEverythingInDongNoRateShows() {
-        val vnd = SubData(subs, terms.filter { it.currency == "VND" }, emptyList(), people, emptyList(), emptyList())
-        val b = board(vnd)
-        assertFalse(b.totals.month.approx)
-        assertFalse("≈" in b.totals.month.text + b.totals.year.text + b.totals.left.text)
-        assertTrue(b.all.all { it.homeText == null })
-        assertFalse(b.totals.foreign)
-        assertTrue(board().totals.foreign)
+    fun withoutACurrencyThereIsOnlyThatChoice() {
+        val b = board(data(currency = null))
+        assertNull(b.currency)
+        assertTrue(b.isEmpty && b.needsCount == 0)
+        assertNull(b.totals)
+        assertNull(SubDetails.of(data(currency = null), SubPrefs(), day(today), VN, "netflix"))
+        assertNull(SubSummary.of(data(currency = null), SubPrefs(), day(today), VN))
+        assertEquals("VND", board().currency)
     }
 
+    /** The same page with every amount taken away: the same groups, lines and signs, and no money anywhere. */
     @Test
-    fun withNoRateTheAmountStaysInItsOwnCurrency() {
-        val t = board(data(rates = emptyList())).totals
-        // Figma 15 and Claude 20 a month, JetBrains 169 a year.
-        assertEquals(listOf(Money(58_900, "USD")), t.year.missing)
-        assertEquals("1,380,891 ₫ + 49.08 USD", t.month.text)
-        assertFalse(t.month.approx)
-        assertNull(board(data(rates = emptyList())).all.single { it.sub.id == "claude" }.homeText)
-        val typed = board(data(rates = emptyList()), SubPrefs(rates = mapOf("USD" to "26000"))).totals
-        assertEquals("≈ 2,657,000 ₫", typed.month.text)
+    fun withoutAmountsThePageIsTheSame() {
+        val bare = SubData("VND", subs, terms.map { it.copy(amount = null) }, payments, people, listOf(visa))
+        val (with, without) = board() to board(bare)
+        fun seen(b: SubBoard) = listOf(b.needs, b.soon, b.later, b.cancelled).map { g -> g.map { listOf(it.sub.name, it.need, it.line, it.due, it.sign) } }
+        assertEquals(seen(with), seen(without))
+        assertTrue(without.all.all { it.amount == null && it.amountText == null && it.partText == null })
+        assertNull(without.totals!!.line)
+        assertEquals(12, without.totals.withoutAmount)
+        // One of them without: left out, and the rest still adds up.
+        val t = board(SubData("VND", subs, terms.map { if (it.subId == "claude") it.copy(amount = null) else it }, payments, people, listOf(visa))).totals!!
+        assertEquals("2,137,057 ₫ a month · 1,541,800 ₫ left in January", t.shortLine)
+        assertEquals(1, t.withoutAmount)
+        val d = SubDetails.of(bare, SubPrefs(), day(today), VN, "netflix")!!
+        assertEquals("monthly", d.plan)
+        assertEquals(listOf("Paid to 14 Apr", "Owes 2 payments", "Paid to 14 Jan"), d.people.map { it.line })
+        assertTrue(d.prices.isEmpty() && d.monthText == null)
+        assertEquals(35, d.payments.size)
     }
 
     @Test
     fun yearlyPlansAreSpreadButWhatIsLeftIsNot() {
-        val d = SubData(listOf(sub("o", "Office")), listOf(term(20270120, 1_200_000, unit = SubTerm.YEAR, sub = "o")), emptyList(), emptyList(), emptyList(), emptyList())
-        val t = board(d).totals
-        assertEquals(listOf(100_000L, 1_200_000L, 1_200_000L), listOf(t.month.amount, t.year.amount, t.left.amount))
+        val t = board(one(sub("o", "Office"), term(20270120, 1_200_000, unit = SubTerm.YEAR, sub = "o"))).totals!!
+        assertEquals(listOf(100_000L, 1_200_000L, 1_200_000L), listOf(t.month, t.year, t.left).map { it / 1000 })
+        // Nothing left to pay this month is not said.
+        assertEquals("100,000 ₫ a month", board(one(sub("o", "Office"), term(20270320, 1_200_000, unit = SubTerm.YEAR, sub = "o"))).totals!!.shortLine)
     }
 
     @Test
-    fun theMonthSummary() {
-        val t = board().totals
-        // December: Netflix 220,000 shared by 4, Duolingo, Figma 15 USD at the only rate there is.
-        assertEquals(55_000L + 89_000 + 390_000 + 120_000, t.spent(202612).amount)
-        assertEquals(120_000L + 65_000, t.spent(202701).amount, "Canva on the 2nd, before it was cancelled, and Netflix today")
-        assertEquals(listOf("Netflix"), t.rises(202701).map { it.sub.name })
-        assertEquals("220,000 → 260,000 ₫", t.rises(202701).single().text)
-        assertTrue(t.rises(202612).isEmpty())
-        val feb = t.toPay(202702)
-        assertEquals(9, feb.count, "a trial counts nothing until it ends")
-        assertEquals("≈ 2,127,000 ₫", feb.total.text)
+    fun totalsAreRoundedToWhatTheCurrencyShows() {
+        fun line(code: String) = board(SubData(code, listOf(sub("x", "X")), listOf(term(20270120, sub = "x", unit = SubTerm.YEAR).copy(amount = 100_000)))).totals!!.line
+        assertEquals("8.33 USD a month · 100 USD a year · 100 USD left in January", line("USD"))
+        assertEquals("8.333 KWD a month · 100 KWD a year · 100 KWD left in January", line("KWD"))
+        assertEquals("8 JPY a month · 100 JPY a year · 100 JPY left in January", line("JPY"))
     }
 
     @Test
-    fun aRateOrAnotherPeriodIsNoRise() {
-        fun rises(vararg t: SubTerm) = board(SubData(listOf(sub("s", "S")), t.toList(), emptyList(), emptyList(), emptyList(), listOf(rate("USD", "25000", 20261201), rate("USD", "27000", 20270101)))).totals.rises(202701)
-        assertTrue(rises(term(20261201, 2_000, currency = "USD")).isEmpty())
+    fun theMonthSummarySaysWhatRenewsBeforeTheMoney() {
+        val s = SubSummary.of(data(), SubPrefs(), day(20270201), VN)!!
+        assertEquals("February: 10 renew, 3 need you", s.title)
+        assertEquals(
+            listOf(
+                "Needs you: Internet, Gym, Figma",
+                "Next: Internet 12 Feb, Figma 13 Feb, Netflix 14 Feb and 7 more",
+                "3,501,800 ₫ to pay · January 1,391,800 ₫ · December 654,000 ₫",
+                "Netflix 220,000 → 260,000 ₫",
+            ),
+            s.lines,
+        )
+        assertEquals(listOf("Internet", "Fri 12 Feb", "275,000 ₫"), s.renews.first().let { listOf(it.sub.name, it.day, it.amountText) })
+        assertEquals(listOf("Netflix"), s.rises.map { it.sub.name })
+        // Without amounts: the same without the money.
+        val bare = SubSummary.of(SubData("VND", subs, terms.map { it.copy(amount = null) }, payments, people, listOf(visa)), SubPrefs(), day(20270201), VN)!!
+        assertEquals(s.title, bare.title)
+        assertEquals(s.lines.take(2), bare.lines)
+        assertTrue(bare.rises.isEmpty())
+        // A trial renews nothing yet; what was cancelled neither.
+        assertFalse(SubSummary.of(data(), SubPrefs(), day(today), VN)!!.renews.any { it.sub.id in setOf("notion", "canva") })
+        assertEquals("January: 1 renews", SubSummary.of(one(sub("s", "S"), term(20270125)), SubPrefs(), day(today), VN)!!.title)
+        assertEquals("January: nothing renews", SubSummary.of(one(sub("s", "S"), term(20261210, unit = SubTerm.YEAR)), SubPrefs(), day(today), VN)!!.title)
+        assertNull(SubSummary.of(one(sub("s", "S"), term(20270609)), SubPrefs(), day(today), VN))
+    }
+
+    @Test
+    fun onlyAHigherPriceForTheSamePeriodWentUp() {
+        fun rises(vararg t: SubTerm) = SubSummary.of(one(sub("s", "S"), *t), SubPrefs(), day(20270201), VN)!!.rises.map { it.text }
+        assertTrue(rises(term(20261201, 20_000)).isEmpty())
         assertTrue(rises(term(20261201, 20_000), term(20270101, 200_000, unit = SubTerm.YEAR)).isEmpty())
         assertTrue(rises(term(20261201, 20_000), term(20270101, 15_000)).isEmpty())
-        assertTrue(rises(term(20261201, 20_000), term(20270101, 2_000, currency = "USD")).isEmpty())
-        assertEquals(1, rises(term(20261101, 20_000), term(20261201, unit = SubTerm.NONE), term(20270101, 25_000)).size, "a pause in between doesn't hide it")
+        assertTrue(rises(term(20261201, null), term(20270101, 15_000)).isEmpty(), "a price given for the first time is no rise")
+        assertEquals(listOf("20,000 → 25,000 ₫"), rises(term(20261101, 20_000), term(20261201, unit = SubTerm.NONE), term(20270101, 25_000)), "a pause in between doesn't hide it")
     }
 
     @Test
     fun stillUsingItComesThreeDaysBeforeOnceTheTimeIsUp() {
         fun need(on: Int, kept: Int? = null, ask: Int? = null, prefs: SubPrefs = SubPrefs(), every: Int = 1, from: Int = 20260917): SubNeed? {
             val s = Sub(id = "d", name = "D", createdAt = morning(20260917), keptOn = kept, askEvery = ask)
-            return board(SubData(listOf(s), listOf(term(from, every = every, sub = "d")), emptyList(), emptyList(), emptyList(), emptyList()), prefs, on).all.single().need
+            return board(one(s, term(from, every = every, sub = "d")), prefs, on).all.single().need
         }
         assertNull(need(20261213), "not yet three months")
         assertEquals(SubNeed.ASK, need(20270114))
@@ -170,7 +202,7 @@ class SubBoardTest {
     @Test
     fun aTrialAsksOnceAndThenBecomesANormalOne() {
         fun row(on: Int, kept: Int? = null, prefs: SubPrefs = SubPrefs(), remind: String? = null) = board(
-            SubData(listOf(Sub(id = "n", name = "N", createdAt = made, trialEnds = 20270116, keptOn = kept, trialRemind = remind)), listOf(term(20270116, sub = "n")), emptyList(), emptyList(), emptyList(), emptyList()), prefs, on,
+            one(Sub(id = "n", name = "N", createdAt = made, trialEnds = 20270116, keptOn = kept, trialRemind = remind), term(20270116, sub = "n")), prefs, on,
         ).all.single()
         assertNull(row(20270112).need)
         assertEquals("Free until Sat 16 Jan", row(20270112).line)
@@ -180,20 +212,20 @@ class SubBoardTest {
         assertNull(row(20270114, kept = 20270114).need)
         assertEquals("Paid today", row(20270116).line)
         assertFalse(row(20270116).trial)
-        assertEquals(0, board(SubData(listOf(Sub(id = "n", trialEnds = 20270116)), listOf(term(20270116, sub = "n")), emptyList(), emptyList(), emptyList(), emptyList()), on = 20270114).totals.year.amount)
+        assertEquals(0, board(one(Sub(id = "n", trialEnds = 20270116), term(20270116, sub = "n")), on = 20270114).totals!!.year)
     }
 
     @Test
     fun paidEarlyMovesTheRowToItsNextDate() {
-        val d = SubData(listOf(sub("c", "Claude")), listOf(term(20270122, sub = "c")), listOf(payment(20270122, SubPayment.PAID, today, sub = "c")), emptyList(), emptyList(), emptyList())
+        val d = one(sub("c", "Claude"), term(20270122, sub = "c"), payments = listOf(payment(20270122, SubPayment.PAID, today, sub = "c")))
         val row = board(d).later.single()
         assertEquals(20270222, row.due)
-        assertEquals(0, board(d).totals.left.amount)
+        assertEquals(0, board(d).totals!!.left)
     }
 
     @Test
     fun cardsAreSaidThirtyDaysBeforeAndAfterTheyExpired() {
-        fun cards(on: Int, card: PayCard = visa) = board(SubData(listOf(sub("c", "C", "visa")), listOf(term(20270125, sub = "c")), emptyList(), emptyList(), listOf(card), emptyList()), on = on).cards
+        fun cards(on: Int, card: PayCard = visa) = board(one(sub("c", "C", "visa"), term(20270125, sub = "c"), cards = listOf(card)), on = on).cards
         assertTrue(cards(20261231).isEmpty())
         assertEquals("Expires 31 Jan", cards(20270101).single().line)
         assertEquals("Expired 31 Jan", cards(20270201).single().line)
@@ -208,29 +240,32 @@ class SubBoardTest {
         assertEquals("260,000 ₫ · monthly", d.plan)
         assertEquals("65,000 ₫", d.row.partText)
         assertEquals(20270214 to 31, d.next to d.nextDays)
-        assertEquals(listOf("180,000 ₫" to "Mar 2024", "220,000 ₫" to "Oct 2025", "260,000 ₫" to "Jan 2027"), d.prices.map { it.price.text to it.since })
+        assertEquals(listOf("180,000 ₫" to "Mar 2024", "220,000 ₫" to "Oct 2025", "260,000 ₫" to "Jan 2027"), d.prices.map { it.text to it.since })
         assertEquals(listOf(20270114, 20261214, 20261114), d.payments.take(3).map { it.due })
         assertEquals(35, d.payments.size)
         assertEquals("Visa gold", d.card?.name)
         assertEquals("1 day before, 09:00", d.remind)
         // Lan's two parts are December's (220,000) and January's (260,000).
         assertEquals(listOf("Hùng" to "Paid to 14 Apr", "Lan" to "Owes 120,000 ₫", "Minh" to "Paid to 14 Jan"), d.people.map { it.person.name to it.line })
-        assertEquals(listOf(false, true, false), d.people.map { it.owes.isNotEmpty() })
-        assertEquals("65,000 ₫", d.month.text)
+        assertEquals(listOf(false, true, false), d.people.map { it.owes })
+        assertEquals("65,000 ₫", d.monthText, "shared: what is the owner's in a month")
+        assertEquals(listOf("Paid", "Paid"), d.payments.take(2).map { it.line })
         val figma = SubDetails.of(data(), SubPrefs(), day(today), VN, "figma")!!
-        assertEquals("≈ 390,000 ₫", figma.month.text)
-        assertEquals("1 week before, 09:00", SubDetails.of(data(), SubPrefs(), day(today), VN, "office")!!.remind)
+        assertNull(figma.monthText, "monthly and alone: that is the price")
+        assertEquals(listOf("Failed", "Paid"), figma.payments.map { it.line })
+        val office = SubDetails.of(data(), SubPrefs(), day(today), VN, "office")!!
+        assertEquals(listOf("1 week before, 09:00", "124,917 ₫"), listOf(office.remind, office.monthText))
         assertNull(SubDetails.of(data(), SubPrefs(renewalDays = SubPrefs.OFF), day(today), VN, "gym")!!.remind)
         assertNull(SubDetails.of(data(), SubPrefs(), day(today), VN, "nope"))
     }
 
     @Test
     fun nothingAtAll() {
-        val b = board(SubData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()))
+        val b = board(SubData("VND", emptyList(), emptyList()))
         assertTrue(b.isEmpty)
-        assertEquals("0 ₫", b.totals.month.text)
-        // A record whose price hasn't arrived yet is still on the page.
-        val half = board(SubData(listOf(sub("x", "X")), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()))
+        assertNull(b.totals!!.line)
+        // A record whose dates haven't arrived yet is still on the page.
+        val half = board(SubData("VND", listOf(sub("x", "X")), emptyList()))
         assertEquals(listOf("X"), half.later.map { it.sub.name })
         assertEquals("No date", half.later.single().line)
     }

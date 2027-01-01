@@ -70,6 +70,12 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   - `notify/ReminderRule` — "Remind me" for habits and tasks: cards (or) of lines (and), JSON in `remindWhen`; `RuleText` = its
     words. `setHabitRule`/`setTaskRule` also write the nearest old fields (`reminders`, `placeId`, …) for older apps. Event kinds
     (place, mac, power, after) fire live on a device, times are planned ahead.
+  - `subs/` — Subscriptions (spec `2027-01-01-subscriptions-design.md`; no screen yet): `core.subscriptions` = `SubCenter` is the one door for
+    the UIs and MCP: `board()` (`SubBoard`: the page's groups, words and amounts), `details`, `summary` (`SubSummary`, the month summary), `read` (one
+    line, `SubscriptionParser`), `amount` (an amount field), `actions` (`SubscriptionActions`; what it refuses is an `IllegalArgumentException` to show as it is).
+    **One currency for everything**, the Preference `subscriptions.currency`: null = not picked, then the board is empty and nothing can be created.
+    Amounts are thousandths (`Long`) without a currency, so changing it changes no record; null = no amount, which every part must work with.
+    What pays itself is never stored; dates come from `subTerm`s alone (`SubSchedule`), counted from a term's first day.
   - `calendar/` — `CalendarQueries` (Day/Week/Month content: visible events + dated tasks + countdowns + habits,
     all-day row, timed entries clipped per day with overlap columns; filtered by `CalendarViewOptions`, the
     synced Preference `calendar.view`: colours incl. one fixed habit/countdown colour, Classic/Modern item style,

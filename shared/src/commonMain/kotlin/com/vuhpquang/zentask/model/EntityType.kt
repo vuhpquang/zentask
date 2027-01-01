@@ -7,7 +7,7 @@ import kotlinx.serialization.json.jsonObject
 
 /**
  * One kind of synced record. [name] is the persisted entity name (file format: never rename).
- * [clientWritable] is false for records only the server produces (calendar data, exchange rates).
+ * [clientWritable] is false for records only the server produces (calendar data).
  */
 class EntityType<T : Entity>(
     val name: String,
@@ -44,13 +44,12 @@ object EntityTypes {
     val calendarAccount = EntityType("calendarAccount", CalendarAccount.serializer(), clientWritable = false)
     val calendarSource = EntityType("calendarSource", CalendarSource.serializer(), clientWritable = false)
     val calendarEvent = EntityType("calendarEvent", CalendarEvent.serializer(), clientWritable = false)
-    val exchangeRate = EntityType("exchangeRate", ExchangeRate.serializer(), clientWritable = false)
 
     val all: List<EntityType<*>> = listOf(
         projectGroup, project, column, task, checklistItem, tag, filter,
         habit, habitSection, habitCheckin, countdown, preference, focusRecord, taskTemplate, attachment, place, reward, coinEntry,
         sub, subTerm, subPayment, subPerson, payCard,
-        calendarAccount, calendarSource, calendarEvent, exchangeRate,
+        calendarAccount, calendarSource, calendarEvent,
     )
 
     private val byName = all.associateBy { it.name }

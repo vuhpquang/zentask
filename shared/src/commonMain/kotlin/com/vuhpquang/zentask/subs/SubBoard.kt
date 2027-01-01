@@ -45,11 +45,10 @@ data class SubRow(
     /** The date the row is about (yyyyMMdd): what Paid, Skip and Undo are called with. Null when there is none. */
     val due: Int?,
     val sign: SubSign,
-    /** The whole charge. */
-    val price: Money,
-    /** "≈ 520,000 ₫" for a price in another currency, when there is a rate. */
-    val homeText: String?,
-    /** The owner's part, when someone shares it. */
+    /** The whole charge, in thousandths and as text; null = no amount. */
+    val amount: Long?,
+    val amountText: String?,
+    /** The owner's part, when someone shares it and it has an amount. */
     val partText: String?,
     val plan: SubPlan?,
     val trial: Boolean,
@@ -79,6 +78,8 @@ object SubLook {
 
 /** The page, by what needs doing now. One pure function of the records and the day, so every app shows the same. */
 class SubBoard private constructor(
+    /** Null = not picked yet: the page shows that choice and nothing else, and everything below is empty. */
+    val currency: String?,
     /** Late, failed, trial ending, still using it?. */
     val needs: List<SubRow>,
     /** Shown after [needs], under the same heading. */
@@ -88,7 +89,8 @@ class SubBoard private constructor(
     val later: List<SubRow>,
     /** Still usable first, then the ones that ended, newest first. */
     val cancelled: List<SubRow>,
-    val totals: SubTotals,
+    /** One small line ([SubTotals.line]); null until there is a currency. */
+    val totals: SubTotals?,
 ) {
     val needsCount: Int get() = needs.size + cards.size
     val all: List<SubRow> get() = needs + soon + later + cancelled
@@ -105,9 +107,9 @@ class SubBoard private constructor(
         private const val SOON_DAYS = 6
 
         fun build(data: SubData, prefs: SubPrefs, today: LocalDate, zone: TimeZone): SubBoard {
-            val totals = SubTotals(data, prefs, today)
+            val currency = data.currency ?: return SubBoard(null, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), null)
             val subs = data.subs.filter { !it.deleted }
-            val rows = subs.map { row(it, data, totals, prefs, today, zone) }
+            val rows = subs.map { row(it, data, currency, prefs, today, zone) }
             val (ended, running) = rows.partition { it.sub.cancelledOn != null }
             val (needs, rest) = running.partition { it.need != null }
             val until = Stamp.of(today.plus(SOON_DAYS, DateTimeUnit.DAY))
@@ -115,14 +117,15 @@ class SubBoard private constructor(
             val now = Stamp.of(today)
             val (usable, over) = ended.partition { (it.due ?: 0) > now }
             return SubBoard(
+                currency = currency,
                 needs = needs.sortedWith(compareBy<SubRow> { it.need }.thenBy { it.due ?: Int.MAX_VALUE }.thenBy { it.sub.name.lowercase() }),
                 cards = cards(data, subs, today), soon = soon, later = later,
                 cancelled = usable.sortedBy { it.due } + over.sortedByDescending { it.due ?: 0 },
-                totals = totals,
+                totals = SubTotals(data, currency, today),
             )
         }
 
-        internal fun row(sub: Sub, data: SubData, totals: SubTotals, prefs: SubPrefs, today: LocalDate, zone: TimeZone): SubRow {
+        internal fun row(sub: Sub, data: SubData, currency: String, prefs: SubPrefs, today: LocalDate, zone: TimeZone): SubRow {
             val s = data.schedule(sub, today)
             val now = Stamp.of(today)
             val next = s.next()
@@ -154,9 +157,9 @@ class SubBoard private constructor(
                 else -> SubText.near(about.due, today)
             }
             val plan = s.plan
-            val price = about?.price ?: plan?.price ?: Money(0, Currencies.HOME)
+            val amount = if (about != null) about.amount else plan?.amount
             val people = data.people(sub)
-            val part = if (people.isEmpty()) null else (about?.plan ?: plan)?.let { p -> Money(SubShare.of(p.amount, people).ownOf(price.amount, p.amount), price.currency).text }
+            val part = if (people.isEmpty()) null else SubShare.of(amount, people, currency).own
             return SubRow(
                 sub = sub, need = need, line = line, due = if (cancelled != null) usable else about?.due,
                 sign = when {
@@ -164,7 +167,8 @@ class SubBoard private constructor(
                     about?.state == DueState.FAILED || (about?.plan ?: plan)?.byHand == true -> SubSign.RING
                     else -> SubSign.REPEAT
                 },
-                price = price, homeText = totals.home(price), partText = part, plan = plan, trial = s.trial,
+                amount = amount, amountText = amount?.let { AmountText.show(it, currency) }, partText = part?.let { AmountText.show(it, currency) },
+                plan = plan, trial = s.trial,
             )
         }
 
@@ -208,72 +212,103 @@ class SubBoard private constructor(
 }
 
 /** A price and the month it came in. */
-data class SubPrice(val price: Money, /** "Mar 2024". */ val since: String, /** yyyyMMdd. */ val from: Int)
+data class SubPrice(/** "260,000 ₫". */ val text: String, /** "Mar 2024". */ val since: String, /** yyyyMMdd. */ val from: Int)
+
+/** One date in the details: what became of it. */
+data class SubPaymentRow(
+    /** yyyyMMdd: what Paid, Failed, Skip and Undo are called with. */
+    val due: Int,
+    /** "Thu 14 Jan". */
+    val day: String,
+    val state: DueState,
+    /** "Paid", "Paid 16 Jan" when that was another day, "Late", "Failed", "Skipped". */
+    val line: String,
+    /** What it cost, or what was really taken, in thousandths and as text; null = no amount. */
+    val amount: Long?,
+    val amountText: String?,
+    val paidOn: Int?,
+    /** The card recorded for it; null = the subscription's. */
+    val cardId: String?,
+)
 
 /** Someone who shares it. */
 data class SubPersonRow(
     val person: SubPerson,
-    /** Their part of one date. */
-    val part: Money,
-    /** What they haven't paid yet, one amount per currency; empty when they are up to date. */
-    val owes: List<Money>,
-    /** "Paid to 14 Jan", "Owes 130,000 ₫". */
+    /** Their part of one date; null when there is no amount to share. */
+    val partText: String?,
+    /** They haven't paid for every date up to today. */
+    val owes: Boolean,
+    /** "Paid to 14 Jan", "Owes 130,000 ₫", without an amount "Owes 2 payments". */
     val line: String,
 )
 
 /** Everything the details show. */
 class SubDetails private constructor(
     val row: SubRow,
-    /** "260,000 ₫ · monthly". */
+    /** "260,000 ₫ · monthly", without an amount "monthly". */
     val plan: String,
     /** The next date (yyyyMMdd) and how many days away it is. */
     val next: Int?,
     val nextDays: Int?,
-    /** What it costs the owner in a month, spread. */
-    val month: SubSum,
-    /** Oldest first; an entry per price, not per term. */
+    /** What it costs the owner in a month, where that isn't simply the price: shared, or another period. */
+    val monthText: String?,
+    /** Oldest first; an entry per price, not per term. Empty without amounts. */
     val prices: List<SubPrice>,
     /** Dates up to today and what was recorded ahead, newest first. */
-    val payments: List<SubDue>,
+    val payments: List<SubPaymentRow>,
     val people: List<SubPersonRow>,
     val card: PayCard?,
     /** "1 day before, 09:00"; null = no reminder. */
     val remind: String?,
 ) {
     companion object {
+        /** Null when there is no such subscription, and until a currency is picked. */
         fun of(data: SubData, prefs: SubPrefs, today: LocalDate, zone: TimeZone, id: String): SubDetails? {
+            val currency = data.currency ?: return null
             val sub = data.subs.firstOrNull { it.id == id && !it.deleted } ?: return null
             val s = data.schedule(sub, today)
-            val totals = SubTotals(data, prefs, today)
-            val row = SubBoard.row(sub, data, totals, prefs, today, zone)
             val next = s.next()?.due
-            val prices = s.terms.filter { it.priced }.fold(emptyList<SubPrice>()) { list, t ->
-                if (list.lastOrNull()?.price == t.plan.price) list else list + SubPrice(t.plan.price, SubText.month(t.from), t.from)
-            }
+            val prices = s.terms.filter { it.priced && it.amount != null }.fold(emptyList<SubTerm>()) { list, t -> if (list.lastOrNull()?.amount == t.amount) list else list + t }
             val past = s.past()
             val people = data.people(sub)
-            val share = SubShare.of(s.plan?.amount ?: 0, people)
+            val parts = SubShare.of(s.plan?.amount, people, currency).parts
+            val simple = people.isEmpty() && s.plan?.let { it.unit == SubTerm.MONTH && it.every == 1 } == true
             return SubDetails(
-                row = row, plan = s.plan?.let(SubText::plan) ?: "No price", next = next, nextDays = next?.let { SubText.daysTo(it, today) },
-                month = totals.monthOf(sub, s), prices = prices, payments = (past + s.ahead()).sortedByDescending { it.due },
-                people = people.sortedBy { com.vuhpquang.zentask.tasks.QuickAddParser.fold(it.name.lowercase()) }
-                    .map { person(it, people, past, Money(share.parts[it.id] ?: 0, s.plan?.currency ?: Currencies.HOME), today, zone) },
+                row = SubBoard.row(sub, data, currency, prefs, today, zone), plan = s.plan?.let { SubText.plan(it, currency) }.orEmpty(),
+                next = next, nextDays = next?.let { SubText.daysTo(it, today) },
+                monthText = if (simple) null else SubTotals(data, currency, today).monthOf(sub, s)?.let { AmountText.show(it, currency) },
+                prices = prices.map { SubPrice(AmountText.show(it.amount!!, currency), SubText.month(it.from), it.from) },
+                payments = (past + s.ahead()).sortedByDescending { it.due }.map { payment(it, currency, today) },
+                people = people.sortedBy { com.vuhpquang.zentask.tasks.QuickAddParser.fold(it.name.lowercase()) }.map { person(it, people, past, parts[it.id], currency, today, zone) },
                 card = sub.cardId?.let { c -> data.cards.firstOrNull { it.id == c && !it.deleted } },
                 remind = remind(sub, s, prefs),
             )
         }
 
-        private fun person(p: SubPerson, people: List<SubPerson>, past: List<SubDue>, part: Money, today: LocalDate, zone: TimeZone): SubPersonRow {
+        private fun payment(d: SubDue, currency: String, today: LocalDate) = SubPaymentRow(
+            due = d.due, day = SubText.weekday(d.due, today), state = d.state,
+            line = when (d.state) {
+                DueState.PAID -> if (d.paidOn == null || d.paidOn == d.due) "Paid" else "Paid ${SubText.day(d.paidOn, today)}"
+                DueState.FAILED -> "Failed"
+                DueState.SKIPPED -> "Skipped"
+                DueState.LATE -> "Late"
+                DueState.DUE -> "Today"
+                DueState.COMING -> SubText.near(d.due, today)
+            },
+            amount = d.amount, amountText = d.amount?.let { AmountText.show(it, currency) }, paidOn = d.paidOn, cardId = d.cardId,
+        )
+
+        private fun person(p: SubPerson, people: List<SubPerson>, past: List<SubDue>, part: Long?, currency: String, today: LocalDate, zone: TimeZone): SubPersonRow {
             val until = p.paidUntil ?: Stamp.of(Instant.fromEpochMilliseconds(p.createdAt).toLocalDateTime(zone).date)
-            val owes = past.filter { it.due > until && it.state != DueState.FAILED && it.state != DueState.SKIPPED }
-                .map { Money(SubShare.of(it.plan.amount, people).personOf(p.id, it.price.amount, it.plan.amount), it.price.currency) }
-                .groupBy { it.currency }.map { (c, list) -> Money(list.sumOf { it.amount }, c) }.filter { it.amount > 0 }
+            // A part of nothing is nothing to owe.
+            val open = past.filter { it.due > until && it.state != DueState.FAILED && it.state != DueState.SKIPPED }
+                .map { SubShare.of(it.amount, people, currency).parts[p.id] }.filter { it != 0L }
             val line = when {
-                owes.isNotEmpty() -> "Owes " + owes.joinToString(" + ") { it.text }
-                p.paidUntil == null -> "Owes nothing"
-                else -> "Paid to " + SubText.day(until, today)
+                open.isEmpty() -> if (p.paidUntil == null) "Owes nothing" else "Paid to " + SubText.day(until, today)
+                null in open -> if (open.size == 1) "Owes 1 payment" else "Owes ${open.size} payments"
+                else -> "Owes " + AmountText.show(open.sumOf { it ?: 0 }, currency)
             }
-            return SubPersonRow(p, part, owes, line)
+            return SubPersonRow(p, part?.let { AmountText.show(it, currency) }, open.isNotEmpty(), line)
         }
 
         private fun remind(sub: Sub, s: SubSchedule, prefs: SubPrefs): String? {

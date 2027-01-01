@@ -7,8 +7,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 
 /**
- * Settings → Subscriptions, synced as one `Preference` row ([KEY]). Times are minutes after local midnight. Whether this
- * device notifies at all is the device's own setting and not here. Broken or impossible values read as the defaults.
+ * Settings → Subscriptions, synced as one `Preference` row ([KEY]). Times are minutes after local midnight. The currency
+ * has a row of its own ([CURRENCY]), so that saving these on a device that hasn't heard of it yet can't take it away;
+ * whether this device notifies at all is the device's own setting. Broken or impossible values read as the defaults.
  */
 @Serializable
 data class SubPrefs(
@@ -32,14 +33,7 @@ data class SubPrefs(
     /** Renewals on Today and in the Calendar. */
     val today: Boolean = true,
     val calendar: Boolean = true,
-    /** Typed rates: currency → ₫ for one unit, decimal text. A typed one always wins over the server's. */
-    val rates: Map<String, String> = emptyMap(),
 ) {
-    /** With [text] as typed ("26.001") for [currency]; blank takes the typed rate away. Anything that isn't a rate changes nothing. */
-    fun withRate(currency: String, text: String): SubPrefs =
-        if (text.isBlank()) copy(rates = rates - currency)
-        else AmountText.rate(text)?.takeIf { Currencies.isCode(currency) }?.let { copy(rates = rates + (currency to it)) } ?: this
-
     private fun checked(): SubPrefs {
         val d = SubPrefs()
         return SubPrefs(
@@ -53,7 +47,6 @@ data class SubPrefs(
             summaryDay = summaryDay.takeIf { it in 1..28 } ?: d.summaryDay,
             summaryMinutes = summaryMinutes.takeIf { it in MINUTES } ?: d.summaryMinutes,
             today = today, calendar = calendar,
-            rates = rates.filter { (currency, rate) -> Currencies.isCode(currency) && SubRates.scaled(rate) != null },
         )
     }
 
@@ -65,6 +58,8 @@ data class SubPrefs(
 
     companion object {
         const val KEY = "subscriptions"
+        /** An ISO code; no row = not picked yet. */
+        const val CURRENCY = "subscriptions.currency"
         const val OFF = -1
         private val MINUTES = 0 until 24 * 60
 

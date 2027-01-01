@@ -23,8 +23,9 @@ object SubText {
         else -> "paused"
     }
 
-    /** "260,000 ₫ · monthly". */
-    fun plan(p: SubPlan): String = "${p.price.text} · ${period(p.every, p.unit)}"
+    /** "260,000 ₫ · monthly", without an amount "monthly". */
+    fun plan(p: SubPlan, currency: String): String =
+        listOfNotNull(p.amount?.let { AmountText.show(it, currency) }, period(p.every, p.unit)).joinToString(" · ")
 
     /** "14 Jan"; with its year when that is ten months away or more. */
     fun day(stamp: Int, today: LocalDate): String = Stamp.date(stamp)?.let { "${it.day} ${MONTHS[it.month.ordinal]}${year(it, today)}" }.orEmpty()
@@ -38,6 +39,9 @@ object SubText {
         1 -> "Tomorrow"
         else -> weekday(stamp, today)
     }
+
+    /** "January" for a month (yyyyMM). */
+    internal fun monthName(month: Int): String = LocalDate(month / 100, month % 100, 1).month.name.lowercase().replaceFirstChar { it.uppercase() }
 
     /** "Jan 2027" for a day or a month (yyyyMM). */
     fun month(stamp: Int): String = (if (stamp > 999_999) stamp / 100 else stamp).let { m -> "${MONTHS.getOrElse(m % 100 - 1) { "?" }} ${m / 100}" }

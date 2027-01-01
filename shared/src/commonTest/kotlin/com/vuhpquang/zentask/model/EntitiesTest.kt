@@ -47,7 +47,7 @@ class EntitiesTest {
                 "projectGroup", "project", "column", "task", "checklistItem", "tag", "filter",
                 "habit", "habitSection", "habitCheckin", "countdown", "preference", "focusRecord", "taskTemplate", "attachment", "place", "reward", "coinEntry",
                 "subscription", "subTerm", "subPayment", "subPerson", "payCard",
-                "calendarAccount", "calendarSource", "calendarEvent", "exchangeRate",
+                "calendarAccount", "calendarSource", "calendarEvent",
             ),
             EntityTypes.all.map { it.name },
         )
@@ -56,9 +56,9 @@ class EntitiesTest {
     }
 
     @Test
-    fun calendarsAndRatesAreServerOwned() {
+    fun calendarTypesAreServerOwned() {
         assertEquals(
-            setOf("calendarAccount", "calendarSource", "calendarEvent", "exchangeRate"),
+            setOf("calendarAccount", "calendarSource", "calendarEvent"),
             EntityTypes.all.filterNot { it.clientWritable }.map { it.name }.toSet(),
         )
     }
@@ -69,15 +69,15 @@ class EntitiesTest {
         val common = setOf("id", "createdAt", "updatedAt", "deleted", "ticktickId")
         fun names(type: EntityType<*>) = (roundTripFields(type) - common).joinToString(" ")
         assertEquals("name iconId tone note cancelUrl cardId trialEnds trialRemind cancelledOn usableUntil askEvery keptOn sortOrder", names(EntityTypes.sub))
-        assertEquals("subId from amount currency every unit day pays counts", names(EntityTypes.subTerm))
-        assertEquals("subId due state paidOn amount currency cardId", names(EntityTypes.subPayment))
+        assertEquals("subId from amount every unit day pays counts", names(EntityTypes.subTerm))
+        assertEquals("subId due state paidOn amount cardId", names(EntityTypes.subPayment))
         assertEquals("subId name part paidUntil", names(EntityTypes.subPerson))
         assertEquals("name tone expires archived", names(EntityTypes.payCard))
-        assertEquals("currency rate day source", names(EntityTypes.exchangeRate))
         assertEquals(
-            "renewalDays renewalDaysYearly renewalMinutes dailyUntilPaid trials trialRemind askEvery cards summary summaryDay summaryMinutes today calendar rates",
+            "renewalDays renewalDaysYearly renewalMinutes dailyUntilPaid trials trialRemind askEvery cards summary summaryDay summaryMinutes today calendar",
             ZenJson.encodeToJsonElement(com.vuhpquang.zentask.subs.SubPrefs.serializer(), com.vuhpquang.zentask.subs.SubPrefs()).let { it as kotlinx.serialization.json.JsonObject }.keys.joinToString(" "),
         )
+        assertEquals("subscriptions" to "subscriptions.currency", com.vuhpquang.zentask.subs.SubPrefs.KEY to com.vuhpquang.zentask.subs.SubPrefs.CURRENCY)
     }
 
     @Suppress("UNCHECKED_CAST")

@@ -31,7 +31,7 @@ class SubscriptionSyncTest {
     private fun both(stamp: Int) { a.goTo(stamp); b.goTo(stamp); b.now += 60_000 } // B is a minute later
 
     private fun same(id: String, from: Int = 20270101, to: Int = 20271231) {
-        fun seen(d: Desk) = d.schedule(id).dates(day(from), day(to)).map { listOf(it.due, it.state, it.price, it.paidOn) }
+        fun seen(d: Desk) = d.schedule(id).dates(day(from), day(to)).map { listOf(it.due, it.state, it.amount, it.paidOn) }
         assertEquals(seen(a), seen(b))
     }
 
@@ -69,12 +69,12 @@ class SubscriptionSyncTest {
     fun paidAgainstFailedTheLaterPressWinsWhole() {
         val s = shared(pays = SubTerm.AUTO, from = 20270113)
         both(20270114)
-        a.actions.paid(s.id, 20270113, 20270114, 392_500, "VND", null)
+        a.actions.paid(s.id, 20270113, 20270114, 392_500_000, null)
         b.actions.failed(s.id, 20270113)
         meet()
         same(s.id)
         val p = a.store.list(EntityTypes.subPayment).single()
-        assertEquals(listOf<Any?>(SubPayment.FAILED, null, null, null), listOf(p.state, p.paidOn, p.amount, p.currency), "no amount of the press that lost")
+        assertEquals(listOf<Any?>(SubPayment.FAILED, null, null), listOf(p.state, p.paidOn, p.amount), "no amount of the press that lost")
         // And it can still be put right.
         a.now = b.now + 1000
         a.actions.paid(s.id, 20270113)
@@ -90,7 +90,7 @@ class SubscriptionSyncTest {
         meet()
         a.now += 1000
         a.actions.clear(s.id, 20270112) // earlier than B's press
-        b.actions.paid(s.id, 20270112, 20270113, null, null, null)
+        b.actions.paid(s.id, 20270112, 20270113, null, null)
         meet()
         same(s.id)
         assertEquals(DueState.PAID, a.schedule(s.id).dates(day(20270112), day(20270112)).single().state)
@@ -101,18 +101,18 @@ class SubscriptionSyncTest {
         val s = shared(pays = SubTerm.AUTO)
         both(20270201)
         val plan = a.schedule(s.id).plan!!
-        a.actions.changePlan(s.id, plan.copy(amount = 300_000, every = 2), 20270212)
-        b.actions.changePlan(s.id, plan.copy(amount = 310_000), 20270212)
+        a.actions.changePlan(s.id, plan.copy(amount = 300_000_000, every = 2), 20270212)
+        b.actions.changePlan(s.id, plan.copy(amount = 310_000_000), 20270212)
         meet()
         same(s.id)
         val won = a.store.get(EntityTypes.subTerm, "term_${s.id}_20270212")!!
-        assertEquals(310_000L to 1, won.amount to won.every, "one plan whole, not half of each")
+        assertEquals(310_000_000L to 1, won.amount to won.every, "one plan whole, not half of each")
         both(20270301)
-        a.actions.changePlan(s.id, plan.copy(amount = 320_000), 20270312)
-        b.actions.changePlan(s.id, plan.copy(amount = 330_000), 20270412)
+        a.actions.changePlan(s.id, plan.copy(amount = 320_000_000), 20270312)
+        b.actions.changePlan(s.id, plan.copy(amount = 330_000_000), 20270412)
         meet()
         same(s.id)
-        assertEquals(listOf(275_000L, 310_000L, 320_000L, 330_000L), b.center.details(s.id)!!.prices.map { it.price.amount }, "both are true")
+        assertEquals(listOf("275,000 ₫", "310,000 ₫", "320,000 ₫", "330,000 ₫"), b.center.details(s.id)!!.prices.map { it.text }, "both are true")
     }
 
     @Test
@@ -132,6 +132,24 @@ class SubscriptionSyncTest {
     }
 
     private fun com.vuhpquang.zentask.subs.SubSchedule.stamps4() = dates(day(20270101), day(20270420)).count { it.state == DueState.PAID }
+
+    @Test
+    fun twoCurrenciesPickedWhileApartEndUpAsOne() {
+        val first = Desk(20270101, currency = null); val second = Desk(20270101, currency = null)
+        first.center.setCurrency("VND")
+        val s = first.add("Internet", 275_000, 20270112)
+        second.now += 60_000
+        second.center.setCurrency("USD")
+        // Another setting saved where nobody knows of the pick yet must not take it away.
+        second.center.setPrefs(SubPrefs(askEvery = 6))
+        val (one, two) = first.store.pending(100) to second.store.pending(100)
+        second.store.applyRemote(one.map { it.record }); first.store.applyRemote(two.map { it.record })
+        for (d in listOf(first, second)) {
+            assertEquals("USD", d.center.currency(), "the one picked last")
+            assertEquals("275,000 USD", d.row(s.id).amountText, "the number stays")
+            assertEquals(6, d.center.prefs().askEvery)
+        }
+    }
 
     @Test
     fun cancelledHereAndMovedThereStayTogether() {
