@@ -21,8 +21,8 @@ and a matching Android app, **Today first** (UI revamp direction A, 2026-12-19, 
 `docs/superpowers/specs/2026-12-19-ui-revamp-design.md`, mock: Claude artifact REpizi2wAZP8J5NBfRiwDB). The four
 things the owner uses every day — calendar, adding/editing a task, reminders, habits — are up front:
 
-- **Mac**: no title bar; a **78 pt rail** with Today, Calendar, Habits, Rewards, Lists as icon + label (⌘1–4, Rewards ⌘8), the tools
-  Countdown, Focus, Matrix as icons at the bottom (⌘5–7, hideable in Settings → Look), a divider and Settings. Today =
+- **Mac**: no title bar; a **78 pt rail** with Today, Calendar, Habits, Lists as icon + label (⌘1–4), the tools
+  Rewards, Countdown, Focus, Matrix as icons at the bottom (⌘8, ⌘5–7, hideable in Settings → Look), a divider and Settings. Today =
   habits strip, Schedule, Any time + Overdue | task detail. Calendar = mini month, the day's habits and Not scheduled
   on the left | Day/Week/Month grid. Habits = List (cards per kind, seven day dots | detail), Day (three toned columns to
   drag in) or Gallery (level rings, heatmaps), the selected habit's details on the right in all three (owner), and Review (week or month). Rewards = quests, Habit Store, badges. Lists = the old

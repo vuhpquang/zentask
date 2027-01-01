@@ -114,7 +114,7 @@ swift scripts/make-icon.swift apps/macos/ZenTask/Assets.xcassets/AppIcon.appicon
   below Any time / Overdue: Suggestions (`TodayBoard.suggestions`: every undated open task, list chips, "show others", sun = `core.planToday`), Done today, Countdowns (both apps);
   on wide windows `Today/TodayTimeline.swift` sits between them: today's hours, blocks, now line; Any time / Overdue / Suggestions rows
   dropped on it get that time, 15-min steps; "Suggest times" shows ghost blocks there, or as lines in Schedule without it),
-  Calendar ⌘2, Habits ⌘3, Rewards ⌘8, Lists ⌘4, tools Countdown ⌘5 / Focus ⌘6 / Matrix ⌘7 (hidden via `features.<tab>`, Settings → Look),
+  Calendar ⌘2, Habits ⌘3, Lists ⌘4, tools Rewards ⌘8 / Countdown ⌘5 / Focus ⌘6 / Matrix ⌘7 (hidden via `features.<tab>`, Settings → Look),
   above the tools: Search (⌘K or ⌘P) and Sync (⌘S; turns while syncing, red when it failed or signed out → Settings); last area = UserDefaults `main.area`.
   Lists area = `Tasks/TasksView` (sidebar | list | detail) driven by `TasksModel`, which reloads the
   `TaskIndex` off the main thread on `core.recordChanges` (80 ms debounce). `Services/Reminders` schedules

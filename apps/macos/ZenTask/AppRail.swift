@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Main areas of the app, switched from the rail (spec 2026-12-19 §2). Today, Calendar, Habits, Rewards and Lists are
-/// always there; Countdown, Focus and Matrix are tools at the rail's bottom that Settings → Look can hide.
+/// Main areas of the app, switched from the rail (spec 2026-12-19 §2). Today, Calendar, Habits and Lists are always
+/// there; Rewards, Countdown, Focus and Matrix are tools at the rail's bottom that Settings → Look can hide.
 enum RailTab: String, Hashable, CaseIterable {
     case today, calendar, habits, rewards, lists, countdown, focus, matrix
 
@@ -49,15 +49,18 @@ enum RailTab: String, Hashable, CaseIterable {
     }
 
     /// The main areas, labelled at the top of the rail.
-    static let main: [RailTab] = [.today, .calendar, .habits, .rewards, .lists]
+    static let main: [RailTab] = [.today, .calendar, .habits, .lists]
     /// Icon-only tools at the bottom.
-    static let tools: [RailTab] = [.countdown, .focus, .matrix]
+    static let tools: [RailTab] = [.rewards, .countdown, .focus, .matrix]
 
     /// Settings → Look can hide the tools; the main areas always show.
     var canHide: Bool { Self.tools.contains(self) }
     /// Stored keys from before the revamp (`features.countdown` …): add, never rename.
     var featureKey: String { "features.\(rawValue)" }
     var isShown: Bool { !canHide || (UserDefaults.standard.object(forKey: featureKey) as? Bool ?? true) }
+
+    /// Name and key, as its tooltip says it.
+    var help: String { "\(title) (⌘\(String(shortcut.character)))" }
 
     var shortcut: KeyEquivalent {
         switch self {
@@ -85,6 +88,7 @@ struct AppRail: View {
     @AppStorage("features.countdown") private var f1 = true
     @AppStorage("features.matrix") private var f2 = true
     @AppStorage("features.focus") private var f3 = true
+    @AppStorage("features.rewards") private var f4 = true
     @Environment(\.themeColors) private var themeColors
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openSearch) private var openSearch
@@ -112,7 +116,7 @@ struct AppRail: View {
                      title: app.signedIn ? "Sync now (⌘S) · \(app.syncText)" : "Not signed in. Open Settings", selected: false, warning: warning, spinning: app.syncing, action: sync)
                 .keyboardShortcut("s", modifiers: .command)
             ForEach(RailTab.tools.filter { $0.isShown || $0 == tab }, id: \.self) { item in
-                RailIcon(symbol: item.symbol, title: item.title, selected: tab == item) { tab = item }
+                RailIcon(symbol: item.symbol, title: item.title, help: item.help, selected: tab == item) { tab = item }
                     .keyboardShortcut(item.shortcut, modifiers: .command)
             }
             Rectangle().fill(Palette.border).frame(width: Theme.Rail.dividerWidth, height: 1).padding(.vertical, Theme.Space.xs)
@@ -162,7 +166,7 @@ private struct RailItem: View {
         }
         .buttonStyle(.plain)
         .keyboardShortcut(tab.shortcut, modifiers: .command)
-        .help("\(tab.title) (⌘\(String(tab.shortcut.character)))")
+        .help(tab.help)
         .accessibilityLabel(tab.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -177,6 +181,7 @@ private struct RailItem: View {
 private struct RailIcon: View {
     let symbol: String
     let title: String
+    var help: String? = nil
     let selected: Bool
     var warning = false
     var spinning = false
@@ -197,7 +202,7 @@ private struct RailIcon: View {
                 .contentShape(RoundedRectangle(cornerRadius: Theme.Rail.toolRadius, style: .continuous))
         }
         .buttonStyle(.plain)
-        .help(title)
+        .help(help ?? title)
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

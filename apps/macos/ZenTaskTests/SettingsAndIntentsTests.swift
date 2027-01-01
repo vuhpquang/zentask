@@ -51,4 +51,16 @@ final class SettingsAndIntentsTests: XCTestCase {
         XCTAssertFalse(RailTab.matrix.isShown)
         XCTAssertTrue(RailTab.lists.isShown, "Lists can't be hidden")
     }
+
+    /// Rewards moved to the tools (Subscriptions, 2027-01): what is stored about it, its key and its dashboard id stay.
+    func testRewardsIsAToolUnderItsOldNames() {
+        XCTAssertEqual(RailTab.tools.first, .rewards)
+        XCTAssertFalse(RailTab.main.contains(.rewards))
+        XCTAssertEqual(RailTab(rawValue: "rewards"), .rewards, "who was on Rewards opens on Rewards")
+        XCTAssertEqual(RailTab.rewards.featureKey, "features.rewards")
+        XCTAssertEqual(RailTab.rewards.feature, "rewards")
+        XCTAssertEqual(RailTab.rewards.shortcut, "8")
+        XCTAssertEqual(Set(RailTab.main + RailTab.tools), Set(RailTab.allCases), "every area has its place in the rail")
+        XCTAssertEqual(Set(RailTab.allCases.map(\.shortcut.character)).count, RailTab.allCases.count, "no key twice")
+    }
 }
