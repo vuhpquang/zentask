@@ -79,11 +79,12 @@ fun verifyEd25519(publicKeyB64: String, message: ByteArray, signature: ByteArray
 /**
  * The root step of a Linux install, run through pkexec (one password prompt). The .deb is copied into a directory that
  * only root can write, checked against the verified checksum there, and only then installed. Checking the file where
- * the user can still replace it would leave a window for a swap before root reads it.
+ * the user can still replace it would leave a window for a swap before root reads it. A file of its own, so the installer
+ * check in CI (`scripts/desktop/try-linux.sh`) runs the very same step.
  */
-internal const val ROOT_INSTALL_SCRIPT = """d=${'$'}(mktemp -d) || exit 1
-trap 'rm -rf "${'$'}d"' EXIT
-cp -- "${'$'}1" "${'$'}d/zentask.deb" && printf '%s  %s\n' "${'$'}2" "${'$'}d/zentask.deb" | sha256sum -c --status - && apt-get install -y "${'$'}d/zentask.deb" """
+internal val ROOT_INSTALL_SCRIPT: String by lazy {
+    checkNotNull(ZenTaskApp::class.java.getResource("/install-update.sh")) { "no install-update.sh in the app" }.readText()
+}
 
 /**
  * In-app update for the Windows and Linux app. Finds the newest `desktop-vX.Y.Z` GitHub release (never Latest, so the
@@ -144,6 +145,11 @@ class DesktopUpdater(
         } catch (e: Exception) {
             if (!silent) _state.value = UpdateState.Failed("Couldn't check for updates. Check the connection and try again.")
         }
+    }
+
+    /** The notes of the running version, from its GitHub release. Throws when they can't be had. */
+    suspend fun releaseNotes(): String = withContext(Dispatchers.IO) {
+        AppUpdates.notes(fetch("${AppUpdates.TAGGED_URL}${AppUpdates.DESKTOP_TAG_PREFIX}$currentVersion").decodeToString())
     }
 
     /** Downloads the update, verifies it, and hands it to the system installer. */

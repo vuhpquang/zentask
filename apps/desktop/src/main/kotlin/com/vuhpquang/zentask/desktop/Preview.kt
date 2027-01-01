@@ -5,16 +5,31 @@ import com.vuhpquang.zentask.model.EntityTypes
 import com.vuhpquang.zentask.model.Habit
 import com.vuhpquang.zentask.tasks.SmartList
 import com.vuhpquang.zentask.tasks.TaskFilter
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 
 /**
  * Development only (`ZENTASK_DESKTOP_PREVIEW=1`): a throwaway database with made-up tasks and habits and no sign-in, so the
- * screens can be looked at without the owner's server or data. Never used by the installed app.
+ * screens can be looked at without the owner's server or data. An installed copy does it too: that is how the installers are
+ * tried (`scripts/desktop/`).
  */
 internal object Preview {
     val enabled: Boolean get() = System.getenv("ZENTASK_DESKTOP_PREVIEW") == "1"
+
+    /** `ZENTASK_DESKTOP_OPEN=about`: a preview that starts with About open. */
+    val opensAbout: Boolean get() = enabled && System.getenv("ZENTASK_DESKTOP_OPEN") == "about"
+
+    /**
+     * New each time, or with `ZENTASK_DESKTOP_DATA_DIR` the one of that folder, kept as it is: so a try can look at the data
+     * an older version left there, without signing in.
+     */
+    fun database(): File {
+        System.getenv("ZENTASK_DESKTOP_DATA_DIR")?.takeIf { it.isNotBlank() }?.let { return File(it, "zentask.db") }
+        val dir = File(System.getProperty("java.io.tmpdir"), "zentask-preview").apply { mkdirs() }
+        return File(dir, "preview.db").apply { delete() }
+    }
 
     private fun millis(d: LocalDate, t: LocalTime) = d.atTime(t).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 

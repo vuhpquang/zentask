@@ -309,4 +309,4 @@ fun PasswordDialog(problem: String?, onDismiss: () -> Unit, onPassword: (String)
 }
 
 @Composable
-private fun accentButton() = ButtonDefaults.buttonColors(containerColor = Zen.colors.accent, contentColor = Zen.colors.onAccent)
+internal fun accentButton() = ButtonDefaults.buttonColors(containerColor = Zen.colors.accent, contentColor = Zen.colors.onAccent)

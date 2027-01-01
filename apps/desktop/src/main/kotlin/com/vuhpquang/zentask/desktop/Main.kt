@@ -4,7 +4,6 @@ import androidx.compose.ui.draw.clip
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.vuhpquang.zentask.ZenTaskCore
@@ -50,6 +50,8 @@ import com.vuhpquang.zentask.account.QrSignIn
 import com.vuhpquang.zentask.account.QrStep
 import com.vuhpquang.zentask.account.SignedOut
 import com.vuhpquang.zentask.account.SwitchSet
+import com.vuhpquang.zentask.desktop.ui.AboutCard
+import com.vuhpquang.zentask.desktop.ui.AboutDialog
 import com.vuhpquang.zentask.desktop.ui.ArrivalBar
 import com.vuhpquang.zentask.desktop.ui.DevicesCards
 import com.vuhpquang.zentask.desktop.ui.PasswordDialog
@@ -62,19 +64,25 @@ import com.vuhpquang.zentask.sync.SyncException
 import com.vuhpquang.zentask.sync.SyncStatus
 import com.vuhpquang.zentask.tasks.SmartList
 import com.vuhpquang.zentask.tasks.TaskFilter
+import com.vuhpquang.zentask.update.AvailableUpdate
 import com.vuhpquang.zentask.desktop.ui.Area
 import com.vuhpquang.zentask.desktop.ui.CardBox
 import com.vuhpquang.zentask.desktop.ui.CardCaption
 import com.vuhpquang.zentask.desktop.ui.Rail
 import com.vuhpquang.zentask.desktop.ui.TodayArea
 import com.vuhpquang.zentask.desktop.ui.TodayData
-import com.vuhpquang.zentask.desktop.ui.TodayArea
+import com.vuhpquang.zentask.desktop.ui.UpdateAction
+import com.vuhpquang.zentask.desktop.ui.UpdateStatus
+import com.vuhpquang.zentask.desktop.ui.WhatsNewCard
+import com.vuhpquang.zentask.desktop.ui.WhatsNewDialog
 import com.vuhpquang.zentask.desktop.ui.Zen
 import com.vuhpquang.zentask.desktop.ui.ZenTheme
+import com.vuhpquang.zentask.desktop.ui.appPicture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
+import java.awt.GraphicsEnvironment
 import java.io.File
 import java.net.InetAddress
 import java.util.prefs.Preferences
@@ -86,6 +94,7 @@ fun main() {
         Snapshot.render("today", dark = false) { ShellPreview(state.core, data) }
         Snapshot.render("today", dark = true) { ShellPreview(state.core, data) }
         accountShots()
+        aboutShots()
         state.core.stopSync()
         return
     }
@@ -117,6 +126,25 @@ private fun accountShots() {
     }
 }
 
+/** About in the states it is mostly seen in, and the notes. */
+private fun aboutShots() {
+    val states = mapOf(
+        "about" to UpdateState.UpToDate,
+        "about-update" to UpdateState.Available(AvailableUpdate("1.9.0", "", "")),
+        "about-failed" to UpdateState.Failed("Couldn't check for updates. Check the connection and try again."),
+    )
+    val notes = "## What's new\n- ZenTask has an About page, with a button that looks for a new version.\n\n## Fixes\n- ZenTask starts on Windows and Linux."
+    for (dark in listOf(false, true)) {
+        for ((name, update) in states) Snapshot.render(name, dark) { Centered { AboutCard(update, {}, {}, {}, Modifier.width(Zen.About.width)) } }
+        Snapshot.render("whatsnew", dark) { Centered { WhatsNewCard(Result.success(notes), {}) } }
+    }
+}
+
+@Composable
+private fun Centered(content: @Composable () -> Unit) = Box(Modifier.fillMaxSize().background(Zen.colors.card), contentAlignment = Alignment.Center) {
+    Box(Modifier.clipCard().background(Zen.colors.window)) { content() }
+}
+
 @Composable
 private fun ShellPreview(core: com.vuhpquang.zentask.ZenTaskCore, data: TodayData) {
     Row(Modifier.fillMaxSize().background(Zen.colors.window)) {
@@ -136,20 +164,52 @@ private fun desktopApp() = application {
     val state = remember { DesktopState.open() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { state.updater.start(scope) }
-    val window = rememberWindowState(width = 1280.dp, height = 800.dp)
+    // The Mac's size, or what the screen has beside the taskbar: on a small laptop the window's lower edge was out of reach.
+    val screen = remember { GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }
+    val window = rememberWindowState(
+        width = minOf(1280, screen.width).dp, height = minOf(800, screen.height).dp, position = WindowPosition(Alignment.Center),
+    )
     Window(
         onCloseRequest = {
             state.core.stopSync()
             exitApplication()
         },
         title = "ZenTask",
+        icon = remember { appPicture("zentask.png") },
         state = window,
     ) {
         ZenTheme {
-            App(state, minimized = window.isMinimized, onQuit = {
+            Root(state, minimized = window.isMinimized, onQuit = {
                 state.core.stopSync()
                 exitApplication()
             })
+        }
+    }
+}
+
+/** The app or the sign-in card, and over either of them what belongs to ZenTask itself: About, What's New, an update. */
+@Composable
+private fun Root(state: DesktopState, minimized: Boolean, onQuit: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val updater = state.updater
+    val update by updater.state.collectAsState()
+    var about by remember { mutableStateOf(Preview.opensAbout) }
+    var notes by remember { mutableStateOf(state.showsWhatsNew) }
+
+    App(state, minimized, onAbout = { about = true })
+    if (about) AboutDialog(
+        update,
+        onCheck = { scope.launch { updater.checkForUpdate() } },
+        onInstall = { scope.launch { updater.install() } },
+        onWhatsNew = { notes = true },
+        onDismiss = { about = false },
+    )
+    if (notes) WhatsNewDialog(load = updater::releaseNotes, onDismiss = { notes = false })
+    // The installer is running: ZenTask closes so it can replace the files.
+    LaunchedEffect(update) {
+        if (update is UpdateState.HandedToInstaller) {
+            delay(1500)
+            onQuit()
         }
     }
 }
@@ -160,6 +220,8 @@ class DesktopState(
     private val prefs: Preferences,
     val updater: DesktopUpdater,
     previewSignedIn: Boolean = false,
+    /** The first start after an update. */
+    val showsWhatsNew: Boolean = false,
 ) {
     var signedIn by mutableStateOf(previewSignedIn)
         private set
@@ -235,17 +297,21 @@ class DesktopState(
             val dir = System.getenv("ZENTASK_DESKTOP_DATA_DIR")?.takeIf { it.isNotBlank() }?.let(::File)
                 ?: dataDir(System.getProperty("os.name"), System.getProperty("user.home"), System.getenv())
             dir.mkdirs()
-            if (Preview.enabled) {
-                val tmp = File(System.getProperty("java.io.tmpdir"), "zentask-preview").apply { mkdirs() }
-                File(tmp, "preview.db").delete()
-                val core = ZenTaskCore(dbPath = File(tmp, "preview.db").absolutePath)
-                Preview.seed(core)
-                return DesktopState(core, Preferences.userRoot().node("zentask-preview"), DesktopUpdater(null, DesktopBuild.VERSION, tmp, Preferences.userRoot().node("zentask-preview")), previewSignedIn = true)
-            }
+            if (Preview.enabled) return preview()
             val core = ZenTaskCore(dbPath = File(dir, "zentask.db").absolutePath)
             val prefs = Preferences.userRoot().node("com/vuhpquang/zentask")
-            val updater = DesktopUpdater(desktopPlatform(System.getProperty("os.name")), DesktopBuild.VERSION, dir, prefs)
-            return DesktopState(core, prefs, updater)
+            val updater = DesktopUpdater(desktopPlatform(System.getProperty("os.name")), ZenTaskApp.VERSION, dir, prefs)
+            return DesktopState(core, prefs, updater, showsWhatsNew = WhatsNewTracker(prefs, ZenTaskApp.VERSION).firstStartOfNewVersion())
+        }
+
+        /** Made-up data and no sign-in ([Preview]). */
+        private fun preview(): DesktopState {
+            val db = Preview.database()
+            val fresh = !db.exists()
+            val core = ZenTaskCore(dbPath = db.absolutePath)
+            if (fresh) Preview.seed(core)
+            val prefs = Preferences.userRoot().node("zentask-preview")
+            return DesktopState(core, prefs, DesktopUpdater(null, ZenTaskApp.VERSION, db.parentFile, prefs), previewSignedIn = true)
         }
 
         private fun platform(): String = if (System.getProperty("os.name").startsWith("Windows")) DevicePlatform.WINDOWS else DevicePlatform.LINUX
@@ -259,9 +325,9 @@ class DesktopState(
 }
 
 @Composable
-private fun App(state: DesktopState, minimized: Boolean, onQuit: () -> Unit) {
+private fun App(state: DesktopState, minimized: Boolean, onAbout: () -> Unit) {
     if (!state.signedIn) {
-        LoginScreen(state, minimized)
+        LoginScreen(state, minimized, onAbout)
         return
     }
     val core = state.core
@@ -328,12 +394,12 @@ private fun App(state: DesktopState, minimized: Boolean, onQuit: () -> Unit) {
         )
     }
     if (settings) {
-        SettingsDialog(state, sync, onDismiss = { settings = false }, onQuit = onQuit)
+        SettingsDialog(state, sync, onDismiss = { settings = false }, onAbout = { settings = false; onAbout() })
     }
 }
 
 @Composable
-private fun LoginScreen(state: DesktopState, minimized: Boolean) {
+private fun LoginScreen(state: DesktopState, minimized: Boolean, onAbout: () -> Unit) {
     var error by remember { mutableStateOf(state.ended) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -351,7 +417,7 @@ private fun LoginScreen(state: DesktopState, minimized: Boolean) {
             state.enter()
         }
     }
-    SignInPage {
+    SignInPage(onAbout) {
         SignInCard(step, error, busy, onNewCode = qr::renew, onPassword = { password ->
             busy = true
             error = null
@@ -363,11 +429,15 @@ private fun LoginScreen(state: DesktopState, minimized: Boolean) {
     }
 }
 
+/** About is here too: signed out, it is the only way to a new version. */
 @Composable
-private fun SignInPage(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Zen.colors.window).padding(Zen.Space.xxl), Arrangement.spacedBy(Zen.Space.xl, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Text("ZenTask", color = Zen.colors.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        content()
+private fun SignInPage(onAbout: () -> Unit = {}, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Zen.colors.window)) {
+        Column(Modifier.fillMaxSize().padding(Zen.Space.xxl), Arrangement.spacedBy(Zen.Space.xl, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            Text("ZenTask", color = Zen.colors.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            content()
+        }
+        TextButton(onAbout, Modifier.align(Alignment.BottomCenter).padding(Zen.Space.s)) { Text("About ZenTask") }
     }
 }
 
@@ -410,7 +480,7 @@ private fun QuickAddDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
 }
 
 @Composable
-private fun SettingsDialog(state: DesktopState, sync: SyncStatus, onDismiss: () -> Unit, onQuit: () -> Unit) {
+private fun SettingsDialog(state: DesktopState, sync: SyncStatus, onDismiss: () -> Unit, onAbout: () -> Unit) {
     val updater = state.updater
     val update by updater.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -432,17 +502,9 @@ private fun SettingsDialog(state: DesktopState, sync: SyncStatus, onDismiss: () 
             CardCaption("Updates")
             CardBox {
                 Column(Modifier.fillMaxWidth().padding(horizontal = Zen.Card.rowPadding, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(updateText(update), color = Zen.colors.text, fontSize = 13.sp)
+                    UpdateStatus(update)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        when (val s = update) {
-                            is UpdateState.Available -> Button(
-                                onClick = { scope.launch { updater.install() } },
-                                colors = ButtonDefaults.buttonColors(containerColor = Zen.colors.accent, contentColor = Zen.colors.onAccent),
-                            ) { Text("Install update") }
-                            is UpdateState.Failed -> OutlinedButton(onClick = { scope.launch { updater.checkForUpdate() } }) { Text("Try again") }
-                            UpdateState.Checking, is UpdateState.Downloading, is UpdateState.HandedToInstaller -> Unit
-                            else -> OutlinedButton(onClick = { scope.launch { updater.checkForUpdate() } }) { Text("Check for updates") }
-                        }
+                        UpdateAction(update, onCheck = { scope.launch { updater.checkForUpdate() } }, onInstall = { scope.launch { updater.install() } })
                         Spacer(Modifier.weight(1f))
                         Checkbox(
                             checked = autoCheck,
@@ -454,16 +516,9 @@ private fun SettingsDialog(state: DesktopState, sync: SyncStatus, onDismiss: () 
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("ZenTask ${DesktopBuild.VERSION}", color = Zen.colors.secondary, fontSize = 11.sp)
+                TextButton(onClick = onAbout) { Text("About ZenTask") }
                 TextButton(onClick = onDismiss) { Text("Done") }
             }
-        }
-    }
-    // The installer is running: ZenTask closes so it can replace the files.
-    LaunchedEffect(update) {
-        if (update is UpdateState.HandedToInstaller) {
-            kotlinx.coroutines.delay(1500)
-            onQuit()
         }
     }
 }
@@ -524,16 +579,6 @@ private fun syncText(s: SyncStatus): String = when (s) {
     SyncStatus.Syncing -> "Syncing…"
     is SyncStatus.Synced -> "Synced"
     is SyncStatus.Failed -> "Sync failed: ${s.message}"
-}
-
-private fun updateText(s: UpdateState): String = when (s) {
-    UpdateState.Idle, UpdateState.UpToDate -> "ZenTask is up to date."
-    UpdateState.Checking -> "Checking for updates…"
-    is UpdateState.Available -> "Version ${s.update.version} is ready to install."
-    is UpdateState.Downloading -> "Downloading ${s.version}…"
-    is UpdateState.HandedToInstaller -> "The installer is open. ZenTask will close."
-    is UpdateState.Installed -> "${s.version} installed. Restart ZenTask to use it."
-    is UpdateState.Failed -> s.message
 }
 
 private fun Modifier.clipCard(): Modifier = this.clip(RoundedCornerShape(Zen.Card.radius))

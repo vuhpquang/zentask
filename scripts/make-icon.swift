@@ -1,15 +1,19 @@
 // Renders the ZenTask logo: a brush-stroke ensō whose gap is closed by a check mark, on a blue→violet squircle.
-//   swift scripts/make-icon.swift <AppIcon.appiconset> [logo.png] [ZenTask.icon]
+//   swift scripts/make-icon.swift <AppIcon.appiconset> [logo.png] [ZenTask.icon] [apps/desktop]
 // Writes every macOS icon size + Contents.json, optionally a 1024 px logo PNG, and optionally an Icon
 // Composer bundle (the macOS 26 app icon): the white mark as its own layer over a gradient fill set for
 // light AND dark, so the system's dark icon style keeps ZenTask's colours instead of recolouring a flat PNG.
+// With the desktop module's folder it also writes the Windows and Linux icon: the same squircle without the Mac's wide
+// margin, which would make it smaller than its neighbours in a taskbar. "-" skips an output.
 import AppKit
 
 let args = CommandLine.arguments
-guard args.count >= 2 else { fatalError("usage: make-icon.swift <AppIcon.appiconset> [logo.png] [ZenTask.icon]") }
-let iconSet = URL(fileURLWithPath: args[1])
-let logoURL = args.count >= 3 ? URL(fileURLWithPath: args[2]) : nil
-let composerURL = args.count >= 4 ? URL(fileURLWithPath: args[3]) : nil
+guard args.count >= 2 else { fatalError("usage: make-icon.swift <AppIcon.appiconset> [logo.png] [ZenTask.icon] [apps/desktop]") }
+func output(_ i: Int) -> URL? { args.count > i && args[i] != "-" ? URL(fileURLWithPath: args[i]) : nil }
+let iconSet = output(1)
+let logoURL = output(2)
+let composerURL = output(3)
+let desktopURL = output(4)
 
 func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> NSColor {
     NSColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: a)
@@ -89,7 +93,8 @@ func bitmap(_ px: Int, _ draw: () -> Void) -> Data {
     return rep.representation(using: .png, properties: [:])!
 }
 
-func render(_ px: Int) -> Data {
+/// [margin]: the empty edge on each side, in 1024ths (100 = the macOS icon grid, 824/1024 body).
+func render(_ px: Int, margin: CGFloat = 100) -> Data {
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8,
                                samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
@@ -100,8 +105,7 @@ func render(_ px: Int) -> Data {
     ctx.cgContext.setShouldAntialias(true)
 
     let s = CGFloat(px)
-    // macOS icon grid: 824/1024 body, centred.
-    let inset = s * 100 / 1024
+    let inset = s * margin / 1024
     let body = NSRect(x: inset, y: inset, width: s - 2 * inset, height: s - 2 * inset)
     let squircle = NSBezierPath(roundedRect: body, xRadius: body.width * 0.225, yRadius: body.width * 0.225)
 
@@ -148,23 +152,25 @@ func render(_ px: Int) -> Data {
     inkShadow.shadowBlurRadius = s * 0.012
     inkShadow.shadowOffset = NSSize(width: 0, height: -s * 0.006)
     inkShadow.set()
-    drawMark(center: NSPoint(x: s * 0.5, y: s * 0.5), scale: s)
+    drawMark(center: NSPoint(x: s * 0.5, y: s * 0.5), scale: body.width * 1024 / 824)
     NSGraphicsContext.restoreGraphicsState()
 
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])!
 }
 
-let sizes: [(Int, Int)] = [(16, 1), (16, 2), (32, 1), (32, 2), (128, 1), (128, 2), (256, 1), (256, 2), (512, 1), (512, 2)]
-var images: [[String: String]] = []
-for (pt, scale) in sizes {
-    let name = "icon_\(pt)x\(pt)\(scale == 2 ? "@2x" : "").png"
-    try! render(pt * scale).write(to: iconSet.appendingPathComponent(name))
-    images.append(["idiom": "mac", "size": "\(pt)x\(pt)", "scale": "\(scale)x", "filename": name])
+if let iconSet {
+    let sizes: [(Int, Int)] = [(16, 1), (16, 2), (32, 1), (32, 2), (128, 1), (128, 2), (256, 1), (256, 2), (512, 1), (512, 2)]
+    var images: [[String: String]] = []
+    for (pt, scale) in sizes {
+        let name = "icon_\(pt)x\(pt)\(scale == 2 ? "@2x" : "").png"
+        try! render(pt * scale).write(to: iconSet.appendingPathComponent(name))
+        images.append(["idiom": "mac", "size": "\(pt)x\(pt)", "scale": "\(scale)x", "filename": name])
+    }
+    let json: [String: Any] = ["images": images, "info": ["author": "xcode", "version": 1]]
+    try! JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys])
+        .write(to: iconSet.appendingPathComponent("Contents.json"))
 }
-let json: [String: Any] = ["images": images, "info": ["author": "xcode", "version": 1]]
-try! JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys])
-    .write(to: iconSet.appendingPathComponent("Contents.json"))
 
 if let logoURL {
     try! FileManager.default.createDirectory(at: logoURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -197,4 +203,40 @@ if let composerURL {
     ]
     try! JSONSerialization.data(withJSONObject: icon, options: [.prettyPrinted, .sortedKeys])
         .write(to: composerURL.appendingPathComponent("icon.json"))
+}
+
+/// A Windows icon file: 32-bit bitmaps (what every reader of .ico understands), the 256 px one as a PNG.
+func ico(_ sizes: [Int], _ png: (Int) -> Data) -> Data {
+    func le(_ v: Int, _ bytes: Int) -> Data { Data((0..<bytes).map { UInt8((v >> (8 * $0)) & 0xFF) }) }
+    func dib(_ px: Int) -> Data {
+        let rep = NSBitmapImageRep(data: png(px))!
+        // Header: the height counts the colours and the 1-bit mask; the mask stays empty, the alpha channel says it all.
+        var d = le(40, 4) + le(px, 4) + le(px * 2, 4) + le(1, 2) + le(32, 2) + le(0, 4) + le(px * px * 4, 4) + le(0, 16)
+        for y in (0..<px).reversed() {
+            for x in 0..<px {
+                let c = rep.colorAt(x: x, y: y)!
+                d += Data([c.blueComponent, c.greenComponent, c.redComponent, c.alphaComponent].map { UInt8(($0 * 255).rounded()) })
+            }
+        }
+        return d + Data(count: (px + 31) / 32 * 4 * px)
+    }
+    let images = sizes.map { $0 >= 256 ? png($0) : dib($0) }
+    var file = le(0, 2) + le(1, 2) + le(sizes.count, 2)
+    var at = 6 + 16 * sizes.count
+    for (px, data) in zip(sizes, images) {
+        file += le(px % 256, 1) + le(px % 256, 1) + le(0, 2) + le(1, 2) + le(32, 2) + le(data.count, 4) + le(at, 4)
+        at += data.count
+    }
+    return images.reduce(file, +)
+}
+
+if let desktopURL {
+    let margin: CGFloat = 36 // Room for the soft shadow, no more.
+    let png = desktopURL.appendingPathComponent("src/main/resources/zentask.png")
+    let windows = desktopURL.appendingPathComponent("packaging/zentask.ico")
+    for file in [png, windows] {
+        try! FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    }
+    try! render(512, margin: margin).write(to: png)
+    try! ico([16, 20, 24, 32, 40, 48, 64, 128, 256]) { render($0, margin: margin) }.write(to: windows)
 }

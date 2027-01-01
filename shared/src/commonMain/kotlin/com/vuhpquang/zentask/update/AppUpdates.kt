@@ -18,6 +18,9 @@ object AppUpdates {
     /** Recent releases, newest first: the watch looks for its own `wear-v…` tag among them. */
     const val RELEASES_URL = "https://api.github.com/repos/$REPO/releases?per_page=100"
 
+    /** One release by its tag: `TAGGED_URL + "desktop-v1.0.0"`. */
+    const val TAGGED_URL = "https://api.github.com/repos/$REPO/releases/tags/"
+
     /**
      * The Wear OS app has its own version line (owner, 2026-12-19: Watch app 0.1.0): tags `wear-vX.Y.Z`, never marked
      * Latest, so the Mac and phone updaters (which read [LATEST_URL]) never see them.
@@ -83,6 +86,9 @@ object AppUpdates {
         val asset = newest.assets.firstOrNull { it.name == assetName(platform, version) } ?: return null
         return AvailableUpdate(version, asset.url, newest.body.orEmpty())
     }
+
+    /** What a release says about itself, from [releaseJson] (the `/releases/tags/…` body). */
+    fun notes(releaseJson: String): String = json.decodeFromString(Release.serializer(), releaseJson).body.orEmpty()
 
     private val json = Json { ignoreUnknownKeys = true }
 

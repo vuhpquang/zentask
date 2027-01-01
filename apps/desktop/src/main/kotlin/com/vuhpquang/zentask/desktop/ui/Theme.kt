@@ -131,6 +131,18 @@ object Zen {
         const val TICK_STAYS_MS = 1_200L
     }
 
+    /** About and What's New (app-shell's `ShellTokens.Size`). */
+    object About {
+        val width = 420.dp
+        val icon = 112.dp
+        val author = 32.dp
+        val sign = 16.dp
+        val button = 28.dp
+        val buttonRadius = 7.dp
+        val notesWidth = 480.dp
+        val notesHeight = 420.dp
+    }
+
     object AddButton {
         val size = 32.dp
         val radius = 8.dp
