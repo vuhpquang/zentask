@@ -1,8 +1,11 @@
 name: Desktop build (Windows, Linux)
 
-# Builds the ZenTask Windows (.msi) and Linux (.deb) app. Run by hand from the Actions tab, or by scripts/release-desktop.sh.
-#   - release_tag empty: builds main, uploads run artifacts only (kept 14 days).
-#   - release_tag = desktop-vX.Y.Z: builds that tag and attaches the files and SHA256SUMS to its GitHub release.
+# Builds the ZenTask Windows (.msi) and Linux (.deb) app and tries the installers on clean machines (scripts/desktop/):
+# install, start, pictures, update over the release before, remove. Run by hand from the Actions tab, or by
+# scripts/release-desktop.sh.
+#   - release_tag empty: builds the chosen branch, uploads run artifacts only.
+#   - release_tag = desktop-vX.Y.Z: builds that tag and attaches the files and SHA256SUMS to its GitHub release, only
+#     when they passed.
 #     The names carry the version, as the in-app updater expects (AppUpdates.assetName).
 
 on:
@@ -19,6 +22,9 @@ permissions:
 jobs:
   check-input:
     runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.versions.outputs.version }}
+      older: ${{ steps.versions.outputs.older }}
     steps:
       - name: Validate release_tag
         env:
@@ -28,6 +34,44 @@ jobs:
             echo "release_tag must look like desktop-v1.2.3, got: $RELEASE_TAG" >&2
             exit 1
           fi
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+          persist-credentials: false
+      - name: This version, and the release before it
+        id: versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(tr -d '[:space:]' < apps/desktop/VERSION)"
+          older="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            -q '.[] | select((.tag_name | startswith("desktop-v")) and (.assets | length > 0)) | .tag_name | ltrimstr("desktop-v")' \
+            | { cat; echo "$version"; } | sort -uV | grep -FxB1 "$version" | head -n 1)"
+          [ "$older" != "$version" ] || older=""
+          echo "version=$version, older=$older"
+          { echo "version=$version"; echo "older=$older"; } >> "$GITHUB_OUTPUT"
+      # Its installers run next to the new ones, so only files signed with ZenTask's release key get that far.
+      - name: Fetch the release before it and check its signature
+        if: steps.versions.outputs.older != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLDER: ${{ steps.versions.outputs.older }}
+        run: |
+          gh release download "desktop-v$OLDER" -R "$GITHUB_REPOSITORY" -D older
+          key="$(sed -n 's/^const val DESKTOP_PUBLIC_KEY_B64 = "\(.*\)"$/\1/p' apps/desktop/src/main/kotlin/com/vuhpquang/zentask/desktop/Updater.kt)"
+          # An Ed25519 public key as openssl wants it: a fixed head, then the 32 bytes.
+          { printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; base64 -d <<< "$key"; } > key.der
+          cd older
+          openssl pkeyutl -verify -pubin -keyform DER -inkey ../key.der -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
+          grep -E "  ZenTask-$OLDER-(windows\.msi|linux\.deb)$" SHA256SUMS > wanted
+          [ "$(wc -l < wanted)" -eq 2 ]
+          sha256sum -c --strict wanted
+      - uses: actions/upload-artifact@v4
+        if: steps.versions.outputs.older != ''
+        with:
+          name: release-before
+          path: older/ZenTask-*
+          if-no-files-found: error
 
   test:
     needs: check-input
@@ -54,11 +98,15 @@ jobs:
             task: :desktop:packageMsi
             ext: msi
             asset: windows
-          - os: ubuntu-24.04
+          # The oldest Ubuntu in use: the package asks for the library names it finds here, which newer ones still know.
+          - os: ubuntu-22.04
             task: :desktop:packageDeb
             ext: deb
             asset: linux
     runs-on: ${{ matrix.os }}
+    outputs:
+      windows: ${{ steps.file.outputs.windows }}
+      linux: ${{ steps.file.outputs.linux }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -73,8 +121,11 @@ jobs:
         shell: bash
         env:
           TASK: ${{ matrix.task }}
+          # jpackage reads its settings in the system's character set; on Windows "©" came out as "Â©".
+          JAVA_TOOL_OPTIONS: -Dfile.encoding=UTF-8
         run: ./gradlew "$TASK" --no-daemon
       - name: Name the file for the release (version from apps/desktop/VERSION)
+        id: file
         shell: bash
         env:
           EXT: ${{ matrix.ext }}
@@ -86,16 +137,86 @@ jobs:
           [ -n "$src" ] || { echo "no .$EXT bundle found" >&2; exit 1; }
           cp "$src" "release-files/ZenTask-${VERSION}-${ASSET}.${EXT}"
           ls -la release-files
+          # Noted before anything is installed next to it: `attach` takes only these.
+          echo "$ASSET=$(sha256sum < "release-files/ZenTask-${VERSION}-${ASSET}.${EXT}" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: zentask-desktop-${{ matrix.asset }}
           path: release-files/*
           if-no-files-found: error
 
+  try-linux:
+    needs: [check-input, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: ["24.04", "22.04"]
+    runs-on: ubuntu-24.04
+    container: ubuntu:${{ matrix.ubuntu }}
+    env:
+      VERSION: ${{ needs.check-input.outputs.version }}
+      OLDER: ${{ needs.check-input.outputs.older }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: zentask-desktop-linux
+          path: new
+      - uses: actions/download-artifact@v4
+        if: env.OLDER != ''
+        with:
+          name: release-before
+          path: old
+      - name: Install, start, update, remove
+        shell: bash
+        run: |
+          args=("new/ZenTask-$VERSION-linux.deb" "$VERSION")
+          [ -z "$OLDER" ] || args+=("old/ZenTask-$OLDER-linux.deb" "$OLDER")
+          scripts/desktop/try-linux.sh "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-ubuntu-${{ matrix.ubuntu }}
+          path: shots
+
+  try-windows:
+    needs: [check-input, build]
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.check-input.outputs.version }}
+      OLDER: ${{ needs.check-input.outputs.older }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: zentask-desktop-windows
+          path: new
+      - uses: actions/download-artifact@v4
+        if: env.OLDER != ''
+        with:
+          name: release-before
+          path: old
+      - name: Install, start, update, remove
+        shell: pwsh
+        run: |
+          $more = if ($env:OLDER) { @{ Old = "old/ZenTask-$env:OLDER-windows.msi"; OldVersion = $env:OLDER } } else { @{} }
+          ./scripts/desktop/try-windows.ps1 -New "new/ZenTask-$env:VERSION-windows.msi" -Version $env:VERSION @more
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-windows
+          path: shots
+
   attach:
-    # Only for a release: downloads the two bundles, writes SHA256SUMS and attaches them. No checkout, no build.
+    # Only for a release whose installers passed: downloads the two bundles, writes SHA256SUMS and attaches them. No checkout, no build.
     if: inputs.release_tag != ''
-    needs: build
+    needs: [check-input, build, try-linux, try-windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -108,9 +229,16 @@ jobs:
           pattern: zentask-desktop-*
           path: release-files
           merge-multiple: true
-      - name: Checksums
+      - name: Checksums, the same as right after the build
         working-directory: release-files
-        run: sha256sum ZenTask-* > SHA256SUMS && cat SHA256SUMS
+        env:
+          VERSION: ${{ needs.check-input.outputs.version }}
+          WINDOWS: ${{ needs.build.outputs.windows }}
+          LINUX: ${{ needs.build.outputs.linux }}
+        run: |
+          printf '%s  %s\n' "$LINUX" "ZenTask-$VERSION-linux.deb" "$WINDOWS" "ZenTask-$VERSION-windows.msi" > SHA256SUMS
+          files=(ZenTask-*); [ "${#files[@]}" -eq 2 ]
+          sha256sum -c --strict SHA256SUMS
       - name: Attach to the release
         working-directory: release-files
         run: gh release upload "$RELEASE_TAG" ZenTask-* SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
