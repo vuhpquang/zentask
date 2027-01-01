@@ -436,7 +436,7 @@ boards: https://claude.ai/artifact/KNzRkBtBFZHsg1E44F8xu8 (direction A).
   Calendar list's rows). `SubNotices.kt`: notifications and their buttons, this phone's switch `ZenApp.subNotify` (prefs `zentask` `subs.notify`, on by default),
   `outdated` after each sync. `SubWidgets.kt`: `SubscriptionsWidget`, no amounts.
   Debug (.dev, refused while signed in): `… DebugSeedReceiver --es subs seed` (one of every kind, `DebugSubs.kt`), `--es subs 200` (a long list),
-  `--es notify subs` (one of each notification); `DebugWidgetActivity --es show subs:<w>x<h>`.
+  `--es notify subs` (one of each notification), `--es notify month` (only the summary); `DebugWidgetActivity --es show subs:<w>x<h>`.
 - Calendar (P9c, `ui/CalendarScreens.kt`): Day / 3 days / Week time grid (all-day row, now line, opens at the hour in
   Settings → Calendar, tap an empty slot = the add card at that time), Month grid (tap a day = Day view), List (2 weeks),
   long-press a task = handles to change its time, swipe left/right to page, pinch to zoom the hours (prefs `zentask.calendar` / `hourHeight`, 28–160 dp; two-finger

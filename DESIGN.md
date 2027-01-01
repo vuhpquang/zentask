@@ -214,6 +214,9 @@ Calendar hour 52 pt (28–160, pinch/zoom). Comfortable, not dense — the owner
 Detail column: Today and Subs 340–400, Lists 340–460, Habits 320–380. Pages of text (Settings, Search, Statistics, Review…) stop at 720;
 sheets at 640, dialogs at 560 (Material's own). A page, its scroll and typed text survive rotating, splitting and resizing.
 
+Android text above 1.3: a row's buttons go under its words (Subs), tiles take one column, an amount never parts from its sign, a letter
+on a tile keeps its size. The names of the tabs stop growing at 1.15 (bar) and 1.3 (rail): "Calendar" has no more room.
+
 ## 7. Depth, materials, glass
 
 Mostly flat: themed background and surface colours, cards filled with `.background` (mixed from the
