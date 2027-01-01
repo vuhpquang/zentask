@@ -935,7 +935,7 @@ private fun StartRemindingChip(app: ZenApp, task: Task, expanded: Boolean, open:
         DetailRow(Icons.Filled.EventRepeat, if (value == null) "Start reminding: only on the day" else "Remind " + remindFromLabel(monthly, value).replaceFirstChar { it.lowercase() },
             onClick = open, placeholder = value == null)
         DropdownMenu(expanded = expanded, onDismissRequest = close) {
-            if (task.reminders.isEmpty()) DropdownMenuItem(text = { Text("Add a reminder time first") }, onClick = {}, enabled = false)
+            if (task.reminders.isEmpty() && task.remindWhen == null) DropdownMenuItem(text = { Text("Add a reminder time first") }, onClick = {}, enabled = false)
             for (d in remindFromChoices(monthly)) {
                 DropdownMenuItem(text = { Text(remindFromLabel(monthly, d, none = "Only on the day")) }, onClick = { app.core.actions.setRemindFrom(task.id, d); close() })
             }
